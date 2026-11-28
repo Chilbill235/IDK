@@ -14,7 +14,7 @@
   }
 
   async function checkSelf(fingerprint) {
-    try { const res = await API.checkSelfIP(); return res; } catch (e) { return { banned: false }; }
+    try { const res = await API.checkSelfIP(); return res.entry; } catch (e) { return null; }
   }
 
   window.IPBan = { list, ban, unban, checkSelf, listHardwareBans: () => [] };

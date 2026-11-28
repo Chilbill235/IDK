@@ -11,62 +11,78 @@
 <body class="auth-body">
 
 <div class="auth-bg-glow" aria-hidden="true"></div>
+<div class="auth-bg-particles" aria-hidden="true"></div>
 
 <header class="auth-topbar" role="banner">
   <div class="auth-topbar-left">
     <a class="auth-brand" href="about.html" aria-label="SafeBeef home">
-      <div class="auth-brand-mark">SB</div>
+      <div class="auth-brand-mark">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2.5"/><path d="M10 16c0-3.3 2.7-6 6-6s6 2.7 6 6-2.7 6-6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
       <div class="auth-brand-name">
         <strong>SafeBeef</strong>
         <span>Pentest Simulator</span>
       </div>
     </a>
-    <div data-sb-clock title="Local time"></div>
+    <div class="auth-clock" data-sb-clock title="Local time"></div>
   </div>
   <nav class="auth-topnav" role="navigation" aria-label="Secondary navigation">
-    <a href="about.html">About</a>
-    <a href="help.html">Help</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
+    <a href="about.html" class="auth-nav-link"><span>About</span></a>
+    <a href="help.html" class="auth-nav-link"><span>Help</span></a>
+    <a href="terms.html" class="auth-nav-link"><span>Terms</span></a>
+    <a href="privacy.html" class="auth-nav-link"><span>Privacy</span></a>
   </nav>
 </header>
 
 <main class="auth-main" role="main" tabindex="-1">
   <div class="auth-card" id="authCard">
     <div class="auth-hero">
-      <div class="auth-hero-icon">SB</div>
-      <h1 class="auth-hero-title">Welcome to SafeBeef</h1>
+      <div class="auth-hero-icon" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="28" stroke="currentColor" stroke-width="3"/><path d="M20 32c0-6.6 5.4-12 12-12s12 5.4 12 12-5.4 12-12 12" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h1 class="auth-hero-title">Welcome to <span class="auth-highlight">SafeBeef</span></h1>
       <p class="auth-hero-sub">Sign in or create an account to explore the pentest simulator.</p>
     </div>
 
     <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
-      <button class="auth-tab" data-tab="login" role="tab" aria-selected="true" aria-controls="loginForm">Sign In</button>
-      <button class="auth-tab" data-tab="register" role="tab" aria-selected="false" aria-controls="registerForm">Create Account</button>
+      <button class="auth-tab on" data-tab="login" role="tab" aria-selected="true" aria-controls="loginForm">
+        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h-9a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="M8 11h8M8 15h5"/></svg></span>
+        <span class="auth-tab-label">Sign In</span>
+      </button>
+      <button class="auth-tab" data-tab="register" role="tab" aria-selected="false" aria-controls="registerForm">
+        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v7h7M12 3a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg></span>
+        <span class="auth-tab-label">Create Account</span>
+      </button>
     </div>
 
     <form class="auth-form" id="loginForm" autocomplete="on" novalidate>
       <div class="auth-field">
         <label for="loginUser">Username or Email</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true">👤</span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span>
           <input type="text" id="loginUser" class="auth-input" placeholder="Enter your username" autocomplete="username" required aria-required="true" aria-describedby="loginError">
         </div>
       </div>
       <div class="auth-field">
         <label for="loginPass">Password</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true">🔒</span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M7 5V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/></svg></span>
           <input type="password" id="loginPass" class="auth-input" placeholder="Enter your password" autocomplete="current-password" required aria-required="true" aria-describedby="loginError">
-          <button type="button" class="auth-pass-toggle" data-target="loginPass" aria-label="Show password">👁</button>
+          <button type="button" class="auth-pass-toggle" data-target="loginPass" aria-label="Show password">
+            <svg class="eye-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z"/><circle cx="10" cy="12" r="3"/></svg>
+            <svg class="eye-closed" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 10 19c-7 0-11-8-11-8a20.16 20.16 0 0 1 4.3-5.6"/><path d="M1 1l18 18"/></svg>
+          </button>
         </div>
       </div>
       <label class="auth-remember">
         <input type="checkbox" id="rememberMe">
+        <span class="auth-remember-box"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></span>
         <span>Remember me on this device</span>
       </label>
-      <div class="auth-error" id="loginError" role="alert" aria-live="polite"></div>
+      <div class="auth-error" id="loginError" role="alert" aria-live="polite" hidden></div>
       <button type="submit" class="auth-submit" id="loginBtn">
-        <span>Sign In</span>
+        <span class="btn-text">Sign In</span>
+        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
 
@@ -74,42 +90,56 @@
       <div class="auth-field">
         <label for="regUser">Username</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true">👤</span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span>
           <input type="text" id="regUser" class="auth-input" placeholder="3-24 letters, numbers, underscores" autocomplete="username" required aria-required="true" aria-describedby="registerError">
         </div>
       </div>
       <div class="auth-field">
         <label for="regEmail">Email</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true">✉️</span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span>
           <input type="email" id="regEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required aria-required="true" aria-describedby="registerError">
         </div>
       </div>
       <div class="auth-field">
         <label for="regPass">Password</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true">🔒</span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M7 5V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/></svg></span>
           <input type="password" id="regPass" class="auth-input" placeholder="At least 6 characters" autocomplete="new-password" required aria-required="true" aria-describedby="registerError">
-          <button type="button" class="auth-pass-toggle" data-target="regPass" aria-label="Show password">👁</button>
+          <button type="button" class="auth-pass-toggle" data-target="regPass" aria-label="Show password">
+            <svg class="eye-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z"/><circle cx="10" cy="12" r="3"/></svg>
+            <svg class="eye-closed" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 10 19c-7 0-11-8-11-8a20.16 20.16 0 0 1 4.3-5.6"/><path d="M1 1l18 18"/></svg>
+          </button>
+        </div>
+        <div class="auth-pass-strength" id="regPassStrength" aria-live="polite" hidden>
+          <div class="pass-strength-bar"><span class="pass-strength-fill"></span></div>
+          <div class="pass-strength-labels">
+            <span>Weak</span><span>Fair</span><span>Good</span><span>Strong</span>
+          </div>
+          <div class="pass-strength-text" id="passStrengthText"></div>
         </div>
       </div>
-      <div class="auth-error" id="registerError" role="alert" aria-live="polite"></div>
+      <div class="auth-error" id="registerError" role="alert" aria-live="polite" hidden></div>
       <button type="submit" class="auth-submit" id="registerBtn">
-        <span>Create Account</span>
+        <span class="btn-text">Create Account</span>
+        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
 
-    <div class="auth-footer-note">
+    <p class="auth-footer-note">
       By signing in you agree to our <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.
-    </div>
+    </p>
   </div>
 </main>
 
 <footer class="auth-page-footer" role="contentinfo">
-  <div class="footer-links">
-    <a href="about.html">About</a>·<a href="help.html">Help</a>·<a href="terms.html">Terms</a>·<a href="privacy.html">Privacy</a>
-  </div>
-  <div class="auth-page-footer-meta">SafeBeef v84 · Educational use only · © 2025</div>
+  <nav class="footer-nav" aria-label="Legal links">
+    <a href="about.html">About</a>
+    <a href="help.html">Help</a>
+    <a href="terms.html">Terms</a>
+    <a href="privacy.html">Privacy</a>
+  </nav>
+  <p class="auth-page-footer-meta">SafeBeef v84 · Educational use only</p>
 </footer>
 
 <script src="clock.js"></script>
@@ -161,9 +191,92 @@
           if (!inp) return;
           const show = inp.type === 'password';
           inp.type = show ? 'text' : 'password';
-          btn.textContent = show ? '🙈' : '👁';
+          btn.querySelector('.eye-open')?.classList.toggle('hidden', !show);
+          btn.querySelector('.eye-closed')?.classList.toggle('hidden', show);
         });
       });
+
+      // Password strength meter with lively animations
+      const regPass = document.getElementById('regPass');
+      const strengthUI = document.getElementById('regPassStrength');
+      const strengthFill = strengthUI?.querySelector('.pass-strength-fill');
+      const strengthText = document.getElementById('passStrengthText');
+      const strengthLabels = strengthUI?.querySelectorAll('.pass-strength-labels span');
+      const strengthSegments = strengthUI?.querySelectorAll('.pass-strength-segment');
+
+      function calcStrength(p) {
+        let score = 0;
+        if (p.length >= 6) score++;
+        if (p.length >= 10) score++;
+        if (/[A-Z]/.test(p)) score++;
+        if (/[a-z]/.test(p)) score++;
+        if (/[0-9]/.test(p)) score++;
+        if (/[^A-Za-z0-9]/.test(p)) score++;
+        return Math.min(4, score);
+      }
+
+      // Create animated strength meter segments
+      if (strengthUI && !strengthUI.querySelector('.pass-strength-segments')) {
+        const bar = strengthUI.querySelector('.pass-strength-bar');
+        if (bar) {
+          bar.innerHTML = `
+            <span class="pass-strength-segment" style="--i:0"></span>
+            <span class="pass-strength-segment" style="--i:1"></span>
+            <span class="pass-strength-segment" style="--i:2"></span>
+            <span class="pass-strength-segment" style="--i:3"></span>
+          `;
+        }
+      }
+
+      regPass?.addEventListener('input', (e) => {
+        const val = e.target.value;
+        if (!val) { strengthUI.hidden = true; return; }
+        strengthUI.hidden = false;
+        const score = calcStrength(val);
+        
+        // Animate segments with stagger
+        const segments = strengthUI.querySelectorAll('.pass-strength-segment');
+        segments.forEach((seg, i) => {
+          const active = i < score;
+          seg.style.setProperty('--active', active ? '1' : '0');
+          if (active) {
+            seg.style.animation = `segPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) ${i * 60}ms both`;
+          } else {
+            seg.style.animation = `segShrink 0.2s ease-out both`;
+          }
+        });
+        
+        // Animate labels
+        const labels = strengthUI.querySelectorAll('.pass-strength-labels span');
+        labels.forEach((l, i) => {
+          const active = i < score;
+          l.style.transition = 'color 0.2s ease, transform 0.2s ease';
+          l.style.color = active ? 'var(--color-text-primary)' : 'var(--color-text-muted)';
+          l.style.transform = active ? 'scale(1.05)' : 'scale(1)';
+        });
+        
+        // Update text with animation
+        const texts = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
+        const colors = ['var(--color-red)', 'var(--color-amber)', 'var(--color-green)', 'var(--color-brand)'];
+        strengthText.style.transition = 'opacity 0.15s ease, color 0.2s ease';
+        strengthText.style.opacity = '0';
+        setTimeout(() => {
+          strengthText.textContent = texts[score] || '';
+          strengthText.style.color = colors[score - 1] || 'var(--color-red)';
+          strengthText.style.opacity = '1';
+        }, 50);
+      });
+
+      function calcStrength(p) {
+        let score = 0;
+        if (p.length >= 6) score++;
+        if (p.length >= 10) score++;
+        if (/[A-Z]/.test(p)) score++;
+        if (/[a-z]/.test(p)) score++;
+        if (/[0-9]/.test(p)) score++;
+        if (/[^A-Za-z0-9]/.test(p)) score++;
+        return Math.min(4, score);
+      }
     })();
   })();
 </script>

@@ -271,7 +271,13 @@ window.SafeBeef = window.SafeBeef || {};
 Object.assign(window.SafeBeef, {
   state,
   refresh: () => {
-    try { if (Auth.isUserBanned(me.username) && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) { location.replace('banned.html'); return; } } catch (_) {}
+    try { 
+      // Check sessionStorage for ban preview (set by realtime events) - sync check
+      const bannedPreview = sessionStorage.getItem('sb26_banned_preview');
+      if (bannedPreview && bannedPreview === me.username && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
+        location.replace('banned.html'); return;
+      }
+    } catch (_) {}
     window.refreshPrivilegeFlags?.();
     window.renderConversationList?.();
     window.renderHookListV28?.();
@@ -790,9 +796,9 @@ function wireRealtime() {
     } catch (_) {}
   };
 
-  RT.on('ban-changed', ({ username } = {}) => {
+  RT.on('ban-changed', async ({ username } = {}) => {
     let isBanned = false;
-    try { isBanned = Auth.isUserBanned(username || ME.username); } catch (_) {}
+    try { isBanned = await Auth.isUserBanned(username || ME.username); } catch (_) {}
     if (username === ME.username && !window.AM_PRIVILEGED && isBanned) {
       try { sessionStorage.removeItem('sb26_session'); } catch (_) {}
       try {
@@ -1098,7 +1104,8 @@ function autoDeleteOldMessages() {
 }
 
 async function init() {
-  if (Auth.isUserBanned(me.username) && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
+  const isBanned = await Auth.isUserBanned(me.username);
+  if (isBanned && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
     try { sessionStorage.removeItem('sb26_session'); } catch (_) {}
     try { sessionStorage.setItem('sb26_banned_preview', me.username); } catch (_) {}
     location.replace('banned.html'); return;

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   SafeBeef v83 — Localhost development/production server
-   Serves the static SafeBeef site on http://localhost:<PORT>
+   SafeBeef v84 — Localhost development/production server
+   Uses Neon Data API + Neon Auth + S3 Storage
    ========================================================================== */
 'use strict';
 
@@ -10,11 +10,12 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 
-// SQL database service layer (Neon/PostgreSQL with in-memory fallback)
-const db = require('./db/service.js');
+// Neon client (Data API + Auth + S3)
+const neon = require('./lib/neon.js');
 
-// server.js is at project root locally (/var/task on Vercel)
-// public/ is at ./public locally (/var/task/public on Vercel via includeFiles)
+// Load dotenv
+require('dotenv/config');
+
 const PUBLIC_ROOT = path.join(__dirname, 'public');
 const PORT = process.env.PORT || 5173;
 const HOST = process.env.HOST || 'localhost';
@@ -23,485 +24,146 @@ const IS_DEV = NODE_ENV !== 'production';
 
 const app = express();
 
-// ---------------------------------------------------------------------------
-// Load .env (dotenv is not a dependency; parse manually so VAPID keys and
-// other env vars are available without installing the package).
-// ---------------------------------------------------------------------------
-(function loadDotEnv() {
-  try {
-    const envPath = path.join(__dirname, '.env');
-    const text = fs.readFileSync(envPath, 'utf8');
-    for (const line of text.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eq = trimmed.indexOf('=');
-      if (eq === -1) continue;
-      const key = trimmed.slice(0, eq).trim();
-      let val = trimmed.slice(eq + 1).trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-        val = val.slice(1, -1);
-      }
-      if (key && process.env[key] === undefined) process.env[key] = val;
-    }
-  } catch (e) { /* .env absent or unreadable; rely on process environment */ }
-})();
-
-// Trust proxy (useful behind load balancers / when revealing real client IPs)
 app.set('trust proxy', 1);
 
-// ---------------------------------------------------------------------------
-// Security / CORS headers (safe defaults for a local dev/prod server)
-// ---------------------------------------------------------------------------
+// Security / CORS headers
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  // Allow the page to use modern features on localhost.
   res.setHeader('Cross-Origin-Opener-Policy', IS_DEV ? 'unsafe-none' : 'same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy', IS_DEV ? 'unsafe-none' : 'same-origin');
   next();
 });
 
-// ---------------------------------------------------------------------------
-// Body parsing (JSON for push subscription API)
-// ---------------------------------------------------------------------------
 app.use(express.json({ limit: '1mb' }));
 
-// ---------------------------------------------------------------------------
-// Compression (smaller transfers, faster page loads)
-// ---------------------------------------------------------------------------
+// Compression
 try {
   const compression = require('compression');
   app.use(compression());
-} catch (e) {
-  // compression is optional; the server works without it.
-}
+} catch (e) {}
 
-// ---------------------------------------------------------------------------
-// VAPID key pair for push notifications (generated once per server start)
-// ---------------------------------------------------------------------------
+// VAPID keys for push notifications
 let vapidKeys = null;
 try {
   const webpush = require('web-push');
   if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
     vapidKeys = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
   } else {
+    const webpush = require('web-push');
     vapidKeys = webpush.generateVAPIDKeys();
-    if (IS_DEV) console.warn('[push] VAPID keys generated at runtime. Set VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars so push works across serverless instances/restarts.');
+    if (IS_DEV) console.warn('[push] VAPID keys generated at runtime. Set VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY env vars for production.');
   }
-} catch (e) {
-  // web-push optional; push API endpoints will be disabled if missing.
-}
-
-// Push subscription store — backed by SQL service layer (with in-memory fallback)
-const PUSH_SUBS_ENABLED = true;
-
-async function loadPushSubs() {
-  // DB service handles its own persistence; nothing to preload here.
-  return [];
-}
-
-// Optional shared store (Upstash Redis REST) so subscriptions survive Vercel
-// cold starts and are visible across instances. Falls back to disk/memory.
-const REDIS_URL = process.env.UPSTASH_REDIS_REST_URL;
-const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN;
-const REDIS_KEY = process.env.PUSH_SUBS_REDIS_KEY || 'safebeef:push-subs';
-
-async function redisSet(arr) {
-  if (!REDIS_URL || !REDIS_TOKEN) return;
-  try {
-    await fetch(`${REDIS_URL}/set/${encodeURIComponent(REDIS_KEY)}`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
-      body: JSON.stringify(arr),
-    });
-  } catch (e) { /* best effort */ }
-}
-
-async function redisGet() {
-  if (!REDIS_URL || !REDIS_TOKEN) return null;
-  try {
-    const r = await fetch(`${REDIS_URL}/get/${encodeURIComponent(REDIS_KEY)}`, {
-      headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
-    });
-    const j = await r.json();
-    if (j && typeof j.result === 'string') return JSON.parse(j.result);
-    return null;
-  } catch (e) { return null; }
-}
-
-// Merge remote subscriptions into the local cache and return the full list.
-async function syncSubs() {
-  const subs = await db.getPushSubscriptions();
-  return subs.map(s => ({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth }, username: s.username }));
-}
-
-function requireWebpush(req, res, next) {
-  if (!vapidKeys) {
-    return res.status(503).json({ error: 'Push notifications not available on this server' });
-  }
-  next();
-}
+} catch (e) {}
 
 // ---------------------------------------------------------------------------
-// API / health endpoints
+// Health Check
 // ---------------------------------------------------------------------------
-app.get('/__sb__/health', (req, res) => {
-  res.json({ ok: true, service: 'safebeef', version: '83.0.0', env: NODE_ENV });
-});
-
-app.get('/__sb__/info', (req, res) => {
-  res.json({
-    name: 'SafeBeef',
-    version: '83.0.0',
-    url: `http://${HOST}:${PORT}`,
-    env: NODE_ENV,
-    push: !!vapidKeys,
-  });
+app.get('/__sb__/health', async (req, res) => {
+  const checks = await neon.healthCheck();
+  res.json({ ok: true, service: 'safebeef', version: '84.0.0', env: NODE_ENV, checks });
 });
 
 // ---------------------------------------------------------------------------
-// Push notification API
+// Neon Auth Endpoints
 // ---------------------------------------------------------------------------
-app.get('/__sb__/push/vapid-public-key', (req, res) => {
-  if (!vapidKeys) return res.status(503).json({ error: 'Push not available' });
-  res.json({ publicKey: vapidKeys.publicKey });
+app.post('/__sb__/auth/signup', express.json(), async (req, res) => {
+  const { email, password, ...options } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+  try {
+    const result = await neon.signUp(email, password, options);
+    res.json({ ok: true, user: result.user, session: result.session });
+  } catch (e) {
+    res.status(400).json({ error: e.message || 'Sign up failed' });
+  }
 });
 
-app.post('/__sb__/push/subscribe', requireWebpush, express.json(), async (req, res) => {
-  const { subscription, username } = req.body || {};
-  if (!subscription || !subscription.endpoint) {
-    return res.status(400).json({ error: 'Invalid subscription' });
-  }
+app.post('/__sb__/auth/signin', express.json(), async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
   try {
-    await db.savePushSubscription({ endpoint: subscription.endpoint, keys: subscription.keys, username: username || 'unknown' });
+    const result = await neon.signIn(email, password);
+    res.json({ ok: true, user: result.user, session: result.session });
+  } catch (e) {
+    res.status(401).json({ error: e.message || 'Invalid credentials' });
+  }
+});
+
+app.post('/__sb__/auth/signout', async (req, res) => {
+  try {
+    await neon.signOut();
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to save subscription' });
+    res.status(500).json({ error: 'Sign out failed' });
   }
 });
 
-app.post('/__sb__/push/unsubscribe', requireWebpush, express.json(), async (req, res) => {
-  const { endpoint } = req.body || {};
-  if (!endpoint) return res.status(400).json({ error: 'Missing endpoint' });
-  await db.removePushSubscription(endpoint);
-  res.json({ ok: true });
+app.get('/__sb__/auth/session', async (req, res) => {
+  try {
+    const session = await neon.getSession();
+    res.json({ ok: true, session });
+  } catch (e) {
+    res.json({ ok: true, session: null });
+  }
 });
 
-app.post('/__sb__/push/test', requireWebpush, express.json(), async (req, res) => {
-  const webpush = require('web-push');
-  webpush.setVapidDetails('mailto:safebeef@localhost', vapidKeys.publicKey, vapidKeys.privateKey);
-  const all = await db.getPushSubscriptions();
-  let sent = 0;
-  for (const sub of all) {
-    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify({ title: '🔔 SafeBeef test', body: 'Push is working!', tag: 'safebeef-test' })); sent++; }
-    catch (e) { if (e && (e.statusCode === 404 || e.statusCode === 410)) { await db.removePushSubscription(sub.endpoint); } }
+app.get('/__sb__/auth/user', async (req, res) => {
+  try {
+    const user = await neon.getUser();
+    res.json({ ok: true, user });
+  } catch (e) {
+    res.json({ ok: true, user: null });
   }
-  res.json({ ok: true, sent, total: all.length });
-});
-
-app.post('/__sb__/push/send', requireWebpush, express.json(), async (req, res) => {
-  const { subscription, payload, targetUsername } = req.body || {};
-  if (!payload) {
-    return res.status(400).json({ error: 'Missing payload' });
-  }
-
-  const webpush = require('web-push');
-  webpush.setVapidDetails(
-    'mailto:safebeef@localhost',
-    vapidKeys.publicKey,
-    vapidKeys.privateKey
-  );
-
-  const sendOne = async (sub) => {
-    const wsSub = { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh || sub.keys?.p256dh, auth: sub.auth || sub.keys?.auth } };
-    try {
-      await webpush.sendNotification(wsSub, JSON.stringify(payload));
-      return { ok: true };
-    } catch (e) {
-      // 404/410 mean the subscription is gone — drop it so the store stays clean.
-      if (e && (e.statusCode === 404 || e.statusCode === 410)) {
-        try { await db.removePushSubscription(sub.endpoint); } catch (_) {}
-      }
-      return { ok: false, error: e.message };
-    }
-  };
-
-  // 1) Explicit single subscription (legacy path).
-  if (subscription && subscription.endpoint) {
-    const result = await sendOne(subscription);
-    return res.status(result.ok ? 200 : 502).json(result);
-  }
-
-  // 2) Targeted send to every endpoint registered for a username.
-  if (targetUsername) {
-    const targets = (await db.getPushSubscriptions(targetUsername))
-      .filter(s => s.username === targetUsername);
-    if (!targets.length) {
-      return res.json({ ok: true, sent: 0, failed: 0, targeted: true });
-    }
-    const results = await Promise.all(targets.map(sendOne));
-    const sent = results.filter(r => r.ok).length;
-    return res.json({ ok: sent > 0, sent, failed: results.length - sent, targeted: true });
-  }
-
-  // 3) Broadcast to every stored subscription.
-  const all = await db.getPushSubscriptions();
-  if (!all.length) {
-    return res.json({ ok: true, sent: 0, failed: 0, broadcast: true });
-  }
-  const results = await Promise.all(all.map(sendOne));
-  const sent = results.filter(r => r.ok).length;
-  res.json({ ok: sent > 0, sent, failed: results.length - sent, broadcast: true });
-});
-
-app.get('/__sb__/push/subscriptions', requireWebpush, async (req, res) => {
-  const all = await db.getPushSubscriptions();
-  res.json({ count: all.length, subs: all });
 });
 
 // ---------------------------------------------------------------------------
-// Auth & moderation API (SQL-backed via db/service.js; in-memory fallback)
-// Localhost dev tool — endpoints are open by design.
+// User Management (via Data API)
 // ---------------------------------------------------------------------------
-
-// Normalize a ban/mute record from the DB layer into the shape auth.js expects.
-function normalizeBan(b) {
-  if (!b) return null;
-  return {
-    reason: b.reason || 'Violation of terms',
-    bannedAt: b.created_at || b.bannedAt || 0,
-    bannedBy: b.banned_by || 'system',
-    expiresAt: b.expires_at ?? null,
-    permanent: b.is_permanent || b.expires_at == null,
-    automated: b.automated || false,
-    appealable: b.appealable !== false,
-    fingerprint: b.fingerprint || null,
-  };
-}
-function normalizeMute(m) {
-  if (!m) return null;
-  return {
-    reason: m.reason || 'Muted by moderator',
-    mutedAt: m.created_at || 0,
-    mutedBy: m.muted_by || 'system',
-    until: m.expires_at ?? null,
-    permanent: m.expires_at == null,
-  };
-}
-
-app.post('/__sb__/auth/register', express.json(), async (req, res) => {
-  const { username, email, password } = req.body || {};
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
-  try {
-    const existing = await db.getUser(username);
-    if (existing) return res.status(409).json({ error: 'Username already exists' });
-    const user = await db.createUser({
-      username,
-      email,
-      password,
-      avatar: username.slice(0, 2).toUpperCase(),
-      color: '#4d9dff',
-      nameColor: '',
-      avatarShape: 'circle',
-      fontStyle: 'default',
-      bannerPattern: 'gradient',
-      profileEffect: 'none',
-      presence: 'online',
-      statusText: '',
-      statusExpires: 'never',
-      bioVisibility: 'everyone',
-      showOnline: true,
-      showLastSeen: true,
-      allowModDMs: true,
-    });
-    res.json({
-      ok: true,
-      user: {
-        username: user.username,
-        display: user.display_name,
-        email: user.email,
-        role: user.role || 'user',
-        avatar: user.avatar,
-        color: user.color,
-        nameColor: user.name_color,
-        avatarShape: user.avatar_shape,
-        fontStyle: user.font_style,
-        bannerPattern: user.banner_pattern,
-        profileEffect: user.profile_effect,
-        presence: user.presence,
-        statusText: user.status_text,
-        statusExpires: user.status_expires,
-        statusExpiresAt: user.status_expires_at,
-        bioVisibility: user.bio_visibility,
-        showOnline: user.show_online,
-        showLastSeen: user.show_last_seen,
-        allowModDMs: user.allow_mod_dms,
-        createdAt: user.created_at,
-      },
-    });
-  } catch (e) {
-    res.status(500).json({ error: 'Registration failed' });
-  }
-});
-
-app.post('/__sb__/auth/login', express.json(), async (req, res) => {
-  const { username, password } = req.body || {};
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
-  try {
-    const user = await db.verifyUser(username, password);
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-    const ban = await db.getActiveBan(user.username);
-    if (ban) {
-      return res.status(403).json({ banned: true, info: normalizeBan(ban) });
-    }
-    res.json({
-      ok: true,
-      user: {
-        username: user.username,
-        display: user.display_name,
-        email: user.email,
-        role: user.role || 'user',
-        avatar: user.avatar,
-        color: user.color,
-        nameColor: user.name_color,
-        avatarShape: user.avatar_shape,
-        fontStyle: user.font_style,
-        bannerPattern: user.banner_pattern,
-        profileEffect: user.profile_effect,
-        presence: user.presence,
-        statusText: user.status_text,
-        statusExpires: user.status_expires,
-        statusExpiresAt: user.status_expires_at,
-        bioVisibility: user.bio_visibility,
-        showOnline: user.show_online,
-        showLastSeen: user.show_last_seen,
-        allowModDMs: user.allow_mod_dms,
-        createdAt: user.created_at,
-      },
-    });
-  } catch (e) {
-    res.status(500).json({ error: 'Login failed' });
-  }
-});
-
 app.get('/__sb__/auth/users', async (req, res) => {
   try {
-    const users = await db.getAllUsers();
-    res.json({
-      users: users.map(u => ({
-        username: u.username,
-        display: u.display_name,
-        email: u.email,
-        role: u.role || 'user',
-        avatar: u.avatar,
-        color: u.color,
-        nameColor: u.name_color,
-        avatarShape: u.avatar_shape,
-        fontStyle: u.font_style,
-        bannerPattern: u.banner_pattern,
-        profileEffect: u.profile_effect,
-        presence: u.presence,
-        statusText: u.status_text,
-        statusExpires: u.status_expires,
-        statusExpiresAt: u.status_expires_at,
-        bioVisibility: u.bio_visibility,
-        showOnline: u.show_online,
-        showLastSeen: u.show_last_seen,
-        allowModDMs: u.allow_mod_dms,
-        createdAt: u.created_at,
-      })),
-    });
+    const users = await neon.query('SELECT * FROM users ORDER BY created_at DESC');
+    res.json({ ok: true, users });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load users' });
   }
 });
 
-// Get/update the signed-in user's profile (SQL-backed, localStorage-compatible)
-app.get('/__sb__/auth/me', async (req, res) => {
-  const { username } = req.query;
-  if (!username) return res.status(400).json({ error: 'Username required' });
+app.get('/__sb__/auth/users/:username', async (req, res) => {
+  const { username } = req.params;
   try {
-    const user = await db.getUser(username);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({
-      user: {
-        username: user.username,
-        display: user.display_name,
-        email: user.email,
-        role: user.role || 'user',
-        avatar: user.avatar,
-        color: user.color,
-        nameColor: user.name_color,
-        avatarShape: user.avatar_shape,
-        fontStyle: user.font_style,
-        bannerPattern: user.banner_pattern,
-        profileEffect: user.profile_effect,
-        presence: user.presence,
-        statusText: user.status_text,
-        statusExpires: user.status_expires,
-        statusExpiresAt: user.status_expires_at,
-        bio: user.bio,
-        pronouns: user.pronouns,
-        bioVisibility: user.bio_visibility,
-        showOnline: user.show_online,
-        showLastSeen: user.show_last_seen,
-        allowModDMs: user.allow_mod_dms,
-        createdAt: user.created_at,
-      },
-    });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load profile' });
-  }
-});
-
-app.patch('/__sb__/auth/me', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const updates = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  // Never let anyone else edit your profile via this endpoint (cookie/session auth not enforced on localhost; keep it simple but guarded).
-  try {
-    const allowedFields = [
-      'display_name',
-      'avatar',
-      'color',
-      'name_color',
-      'avatar_shape',
-      'font_style',
-      'banner_pattern',
-      'profile_effect',
-      'presence',
-      'status_text',
-      'status_expires',
-      'status_expires_at',
-      'bio',
-      'pronouns',
-      'bio_visibility',
-      'show_online',
-      'show_last_seen',
-      'allow_mod_dms',
-    ];
-    const filteredUpdates = {};
-    for (const key of allowedFields) {
-      if (key in updates) {
-        filteredUpdates[key] = updates[key];
-      }
-    }
-    const user = await db.updateUser(username, filteredUpdates);
+    const user = await neon.queryOne('SELECT * FROM users WHERE username = $1', [username]);
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json({ ok: true, user });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to update profile' });
+    res.status(500).json({ error: 'Failed to load user' });
   }
 });
 
-// User settings endpoint (for app preferences like theme, notifications, etc.)
+app.patch('/__sb__/auth/users/:username', express.json(), async (req, res) => {
+  const { username } = req.params;
+  const updates = req.body || {};
+  try {
+    const user = await neon.queryOne(
+      'UPDATE users SET display_name = COALESCE($1, display_name), avatar = COALESCE($2, avatar), color = COALESCE($3, color), bio = COALESCE($4, bio), pronouns = COALESCE($5, pronouns), bio_visibility = COALESCE($6, bio_visibility), show_online = COALESCE($7, show_online), show_last_seen = COALESCE($8, show_last_seen), allow_mod_dms = COALESCE($9, allow_mod_dms), updated_at = NOW() WHERE username = $10 RETURNING *',
+      [updates.display_name, updates.avatar, updates.color, updates.bio, updates.pronouns, updates.bio_visibility, updates.show_online, updates.show_last_seen, updates.allow_mod_dms, username]
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({ ok: true, user });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to update user' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Settings (Data API)
+// ---------------------------------------------------------------------------
 app.get('/__sb__/auth/settings', async (req, res) => {
   const { username } = req.query;
   if (!username) return res.status(400).json({ error: 'Username required' });
   try {
-    const settings = await db.getUserSettings(username);
-    res.json({ ok: true, settings });
+    const user = await neon.queryOne('SELECT settings FROM users WHERE username = $1', [username]);
+    res.json({ ok: true, settings: user?.settings || {} });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load settings' });
   }
@@ -512,7 +174,10 @@ app.patch('/__sb__/auth/settings', express.json(), async (req, res) => {
   const settings = req.body || {};
   if (!username) return res.status(400).json({ error: 'Username required' });
   try {
-    await db.saveUserSettings(username, settings);
+    await neon.execute(
+      'UPDATE users SET settings = $1, updated_at = NOW() WHERE username = $2',
+      [JSON.stringify(settings), username]
+    );
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to save settings' });
@@ -520,313 +185,243 @@ app.patch('/__sb__/auth/settings', express.json(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Live update polling — clients poll /__sb__/changes?since=<ts> to get
-// DB changes since a given timestamp for real-time sync without localStorage.
+// Bans
 // ---------------------------------------------------------------------------
-app.get('/__sb__/changes', async (req, res) => {
-  const { since, limit } = req.query;
-  try {
-    const changes = await db.getChanges(parseInt(since, 10) || 0, parseInt(limit, 10) || 100);
-    res.json({ ok: true, since: Date.now(), changes });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load changes' });
-  }
-});
-
-app.get('/__sb__/presence', async (req, res) => {
-  try {
-    const users = await db.getPresenceSnapshot();
-    res.json({ ok: true, users });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load presence' });
-  }
-});
-
-app.post('/__sb__/presence/touch', express.json(), async (req, res) => {
-  const { username } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    await db.touchPresence(username);
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to touch presence' });
-  }
-});
-
-app.post('/__sb__/auth/ban', express.json(), async (req, res) => {
-  const { username, reason, durationKey, durationMs, bannedBy } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  const me = bannedBy || 'system';
-  // Never ban yourself.
-  if (username.toLowerCase() === me.toLowerCase()) return res.status(403).json({ error: 'Cannot ban yourself' });
-  const BAN_DURATIONS = { '1h': 3600000, '6h': 21600000, '12h': 43200000, '1d': 86400000, '3d': 259200000, '7d': 604800000, '30d': 2592000000 };
-  const isPerm = durationKey === 'perm' || durationKey === 'permanent';
-  const ms = isPerm ? null : (durationMs || BAN_DURATIONS[durationKey] || BAN_DURATIONS['1d']);
-  try {
-    const ban = await db.banUser({ username, reason, bannedBy: me, durationMs: ms, isPermanent: isPerm });
-    res.json({ ok: true, ban: normalizeBan(ban) });
-  } catch (e) {
-    res.status(500).json({ error: 'Ban failed' });
-  }
-});
-
-app.post('/__sb__/auth/unban', express.json(), async (req, res) => {
-  const { username } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  await db.unbanUser(username);
-  res.json({ ok: true });
-});
-
 app.get('/__sb__/auth/bans', async (req, res) => {
   try {
-    const bans = await db.getAllBans();
-    res.json({ bans: bans.map(normalizeBan) });
+    const bans = await neon.query('SELECT * FROM bans WHERE is_active = true ORDER BY created_at DESC');
+    res.json({ ok: true, bans });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load bans' });
   }
 });
 
 app.get('/__sb__/auth/bans/:username', async (req, res) => {
+  const { username } = req.params;
   try {
-    const ban = await db.getActiveBan(req.params.username);
-    res.json({ ban: ban ? normalizeBan(ban) : null });
+    const ban = await neon.queryOne('SELECT * FROM bans WHERE username = $1 AND is_active = true', [username]);
+    res.json({ ok: true, ban: ban || null });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load ban info' });
+    res.status(500).json({ error: 'Failed to load ban' });
+  }
+});
+
+app.post('/__sb__/auth/ban', express.json(), async (req, res) => {
+  const { username, reason, durationKey, isPermanent, bannedBy } = req.body || {};
+  if (!username || !reason) return res.status(400).json({ error: 'Username and reason required' });
+  try {
+    const ban = await neon.queryOne(
+      `INSERT INTO bans (username, reason, is_permanent, expires_at, banned_by, is_active, created_at)
+       VALUES ($1, $2, $3, $4, $5, true, NOW())
+       ON CONFLICT (username) DO UPDATE SET reason = EXCLUDED.reason, is_permanent = EXCLUDED.is_permanent, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by, is_active = true, updated_at = NOW()
+       RETURNING *`,
+      [username, reason, !!isPermanent, isPermanent ? null : new Date(Date.now() + (durationKey || 86400000)), bannedBy || 'system']
+    );
+    res.json({ ok: true, ban });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to ban user' });
+  }
+});
+
+app.post('/__sb__/auth/unban', express.json(), async (req, res) => {
+  const { username } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await neon.execute('UPDATE bans SET is_active = false, updated_at = NOW() WHERE username = $1', [username]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unban user' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Mutes
+// ---------------------------------------------------------------------------
+app.get('/__sb__/auth/mutes', async (req, res) => {
+  try {
+    const mutes = await neon.query('SELECT * FROM mutes WHERE is_active = true ORDER BY created_at DESC');
+    res.json({ ok: true, mutes });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load mutes' });
   }
 });
 
 app.post('/__sb__/auth/mute', express.json(), async (req, res) => {
-  const { username, reason, durationMs, mutedBy } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  const me = mutedBy || 'system';
-  if (username.toLowerCase() === me.toLowerCase()) return res.status(403).json({ error: 'Cannot mute yourself' });
-  const isPerm = !durationMs;
-  const ms = isPerm ? null : (durationMs || 0);
+  const { username, reason, durationKey } = req.body || {};
+  if (!username || !reason) return res.status(400).json({ error: 'Username and reason required' });
   try {
-    // Store mute as a warning-like record in the warnings table via a dedicated
-    // column is not available; use warnings table with a type marker instead.
-    await db.addWarning({ username, reason: `[MUTE] ${reason || 'Muted by moderator'}`, warned_by: me, expiresAt: isPerm ? null : ms ? Date.now() + ms : null });
-    res.json({ ok: true });
+    const mute = await neon.queryOne(
+      `INSERT INTO mutes (username, reason, expires_at, muted_by, is_active, created_at)
+       VALUES ($1, $2, $3, $4, true, NOW())
+       ON CONFLICT (username) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at, muted_by = EXCLUDED.muted_by, is_active = true, updated_at = NOW()
+       RETURNING *`,
+      [username, reason, new Date(Date.now() + (durationKey || 86400000)), 'system']
+    );
+    res.json({ ok: true, mute });
   } catch (e) {
-    res.status(500).json({ error: 'Mute failed' });
+    res.status(500).json({ error: 'Failed to mute user' });
   }
 });
 
 app.post('/__sb__/auth/unmute', express.json(), async (req, res) => {
   const { username } = req.body || {};
   if (!username) return res.status(400).json({ error: 'Username required' });
-  await db.clearWarnings(username);
-  res.json({ ok: true });
-});
-
-app.get('/__sb__/auth/mutes', async (req, res) => {
   try {
-    const { username } = req.query;
-    const warns = username ? await db.getWarnings(username) : [];
-    res.json({ mutes: warns.filter(w => (w.reason || '').startsWith('[MUTE]')).map(normalizeMute) });
+    await neon.execute('UPDATE mutes SET is_active = false, updated_at = NOW() WHERE username = $1', [username]);
+    res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load mutes' });
+    res.status(500).json({ error: 'Failed to unmute user' });
   }
 });
 
-app.get('/__sb__/auth/mutes/all', async (req, res) => {
-  try {
-    const mutes = await db.getAllMutes();
-    // Convert array to object keyed by username for consistency with localStorage format
-    const mutesObj = {};
-    mutes.forEach(m => {
-      const key = m.username || m.username?.toLowerCase();
-      if (key) mutesObj[key] = m;
-    });
-    res.json({ mutes: mutesObj });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load all mutes' });
-  }
-});
-
-app.get('/__sb__/auth/frozen/all', async (req, res) => {
-  try {
-    const frozen = await db.getAllFrozenUsers();
-    // Convert array to object keyed by username for consistency with localStorage format
-    const frozenObj = {};
-    frozen.forEach(f => {
-      const key = f.username || f.username?.toLowerCase();
-      if (key) frozenObj[key] = f;
-    });
-    res.json({ frozen: frozenObj });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load frozen users' });
-  }
-});
-
-app.get('/__sb__/auth/slowmode/all', async (req, res) => {
-  try {
-    const slowmode = await db.getAllSlowMode();
-    // Convert array to object keyed by username for consistency with localStorage format
-    const slowObj = {};
-    slowmode.forEach(s => {
-      const key = s.username || s.username?.toLowerCase();
-      if (key) slowObj[key] = s;
-    });
-    res.json({ slowmode: slowObj });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load slowmode' });
-  }
-});
-
-app.post('/__sb__/auth/warn', express.json(), async (req, res) => {
-  const { username, reason, warnedBy, automated } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  const me = warnedBy || 'system';
-  if (username.toLowerCase() === me.toLowerCase()) return res.status(403).json({ error: 'Cannot warn yourself' });
-  try {
-    const warning = await db.addWarning({ username, reason, warned_by: me, expiresAt: null });
-    const recent = await db.getWarnings(username);
-    const count = recent.filter(w => w.created_at >= Date.now() - 86400000).length;
-    res.json({ ok: true, count, warning: warning });
-  } catch (e) {
-    res.status(500).json({ error: 'Warn failed' });
-  }
-});
-
+// ---------------------------------------------------------------------------
+// Warnings
+// ---------------------------------------------------------------------------
 app.get('/__sb__/auth/warnings/:username', async (req, res) => {
+  const { username } = req.params;
   try {
-    const warnings = await db.getWarnings(req.params.username);
-    res.json({ warnings, count: warnings.length });
+    const warnings = await neon.query('SELECT * FROM warnings WHERE username = $1 ORDER BY created_at DESC', [username]);
+    res.json({ ok: true, warnings });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load warnings' });
   }
 });
 
-app.post('/__sb__/auth/warnings/:username/clear', express.json(), async (req, res) => {
-  await db.clearWarnings(req.params.username);
-  res.json({ ok: true });
+app.post('/__sb__/auth/warn', express.json(), async (req, res) => {
+  const { username, reason, warnedBy } = req.body || {};
+  if (!username || !reason) return res.status(400).json({ error: 'Username and reason required' });
+  try {
+    const warning = await neon.queryOne(
+      `INSERT INTO warnings (username, reason, warned_by, created_at)
+       VALUES ($1, $2, $3, NOW())
+       RETURNING *`,
+      [username, reason, warnedBy || 'system']
+    );
+    res.json({ ok: true, warning });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to add warning' });
+  }
+});
+
+app.post('/__sb__/auth/warnings/:username/clear', async (req, res) => {
+  const { username } = req.params;
+  try {
+    await neon.execute('DELETE FROM warnings WHERE username = $1', [username]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to clear warnings' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Frozen Users
+// ---------------------------------------------------------------------------
+app.get('/__sb__/auth/frozen/all', async (req, res) => {
+  try {
+    const frozen = await neon.query('SELECT * FROM frozen_users WHERE is_active = true ORDER BY created_at DESC');
+    res.json({ ok: true, frozen });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load frozen users' });
+  }
+});
+
+app.get('/__sb__/auth/frozen/:username', async (req, res) => {
+  const { username } = req.params;
+  try {
+    const frozen = await neon.queryOne('SELECT * FROM frozen_users WHERE username = $1 AND is_active = true', [username]);
+    res.json({ ok: true, frozen: frozen || null });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load frozen user' });
+  }
 });
 
 app.post('/__sb__/auth/freeze', express.json(), async (req, res) => {
   const { username, reason, frozenBy } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  const me = frozenBy || 'system';
-  if (username.toLowerCase() === me.toLowerCase()) return res.status(403).json({ error: 'Cannot freeze yourself' });
+  if (!username || !reason) return res.status(400).json({ error: 'Username and reason required' });
   try {
-    await db.freezeUser({ username, frozenBy: me, reason });
-    res.json({ ok: true });
+    const frozen = await neon.queryOne(
+      `INSERT INTO frozen_users (username, reason, frozen_by, is_active, created_at)
+       VALUES ($1, $2, $3, true, NOW())
+       ON CONFLICT (username) DO UPDATE SET reason = EXCLUDED.reason, frozen_by = EXCLUDED.frozen_by, is_active = true, updated_at = NOW()
+       RETURNING *`,
+      [username, reason, frozenBy || 'system']
+    );
+    res.json({ ok: true, frozen });
   } catch (e) {
-    res.status(500).json({ error: 'Freeze failed' });
+    res.status(500).json({ error: 'Failed to freeze user' });
   }
 });
 
 app.post('/__sb__/auth/unfreeze', express.json(), async (req, res) => {
   const { username } = req.body || {};
   if (!username) return res.status(400).json({ error: 'Username required' });
-  await db.unfreezeUser(username);
-  res.json({ ok: true });
+  try {
+    await neon.execute('UPDATE frozen_users SET is_active = false, updated_at = NOW() WHERE username = $1', [username]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unfreeze user' });
+  }
 });
 
-app.get('/__sb__/auth/frozen/:username', async (req, res) => {
+// ---------------------------------------------------------------------------
+// Slow Mode
+// ---------------------------------------------------------------------------
+app.get('/__sb__/auth/slowmode/all', async (req, res) => {
   try {
-    const frozen = await db.getFrozenUser(req.params.username);
-    res.json({ frozen: frozen || null });
+    const slow = await neon.query('SELECT * FROM slow_mode WHERE is_active = true ORDER BY created_at DESC');
+    res.json({ ok: true, slowmode: slow });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load freeze status' });
+    res.status(500).json({ error: 'Failed to load slow mode' });
   }
 });
 
 app.post('/__sb__/auth/slowmode', express.json(), async (req, res) => {
   const { username, seconds, setBy } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  const me = setBy || 'system';
-  if (username.toLowerCase() === me.toLowerCase()) return res.status(403).json({ error: 'Cannot slowmode yourself' });
+  if (!username || !seconds) return res.status(400).json({ error: 'Username and seconds required' });
   try {
-    await db.setSlowMode({ username, seconds: seconds || 0, setBy: me });
-    res.json({ ok: true });
+    const slow = await neon.queryOne(
+      `INSERT INTO slow_mode (username, seconds, set_by, is_active, created_at)
+       VALUES ($1, $2, $3, true, NOW())
+       ON CONFLICT (username) DO UPDATE SET seconds = EXCLUDED.seconds, set_by = EXCLUDED.set_by, is_active = true, updated_at = NOW()
+       RETURNING *`,
+      [username, seconds, setBy || 'system']
+    );
+    res.json({ ok: true, slowmode: slow });
   } catch (e) {
-    res.status(500).json({ error: 'Slowmode failed' });
+    res.status(500).json({ error: 'Failed to set slow mode' });
   }
 });
 
 app.post('/__sb__/auth/slowmode/clear', express.json(), async (req, res) => {
   const { username } = req.body || {};
   if (!username) return res.status(400).json({ error: 'Username required' });
-  await db.clearSlowMode(username);
-  res.json({ ok: true });
-});
-
-app.get('/__sb__/auth/slowmode/:username', async (req, res) => {
   try {
-    const slow = await db.getSlowMode(req.params.username);
-    res.json({ slow: slow || null });
+    await neon.execute('UPDATE slow_mode SET is_active = false, updated_at = NOW() WHERE username = $1', [username]);
+    res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load slowmode' });
+    res.status(500).json({ error: 'Failed to clear slow mode' });
   }
 });
 
 // ---------------------------------------------------------------------------
-// IP / Hardware ban API (SQL-backed)
-// ---------------------------------------------------------------------------
-
-app.post('/__sb__/ip-ban/ban', express.json(), async (req, res) => {
-  const { ip, fingerprint, reason, durationKey, durationMs, bannedBy, force } = req.body || {};
-  if (!ip) return res.status(400).json({ error: 'IP required' });
-  const me = bannedBy || 'system';
-  const selfIP = req.ip || req.connection?.remoteAddress || '';
-  const selfFP = fingerprint;
-  // Normalize localhost representations for self-protection
-  const isLocalhost = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1' || addr === 'localhost';
-  const selfIpMatches = isLocalhost(ip) && isLocalhost(selfIP);
-  if (!force && (ip === selfIP || selfIpMatches || (selfFP && fingerprint === selfFP))) {
-    return res.status(403).json({ error: 'Refusing to ban own device. Pass { force: true } to override.' });
-  }
-  const BAN_DURATIONS = { '1h': 3600000, '6h': 21600000, '12h': 43200000, '1d': 86400000, '3d': 259200000, '7d': 604800000, '30d': 2592000000 };
-  const isPerm = durationKey === 'perm' || durationKey === 'permanent';
-  const ms = isPerm ? null : (durationMs || BAN_DURATIONS[durationKey] || 0);
-  try {
-    const ban = await db.banIP({ ip, fingerprint, reason, bannedBy: me, durationMs: ms, isPermanent: isPerm });
-    res.json({ ok: true, ban });
-  } catch (e) {
-    res.status(500).json({ error: 'IP ban failed' });
-  }
-});
-
-app.post('/__sb__/ip-ban/unban', express.json(), async (req, res) => {
-  const { ip } = req.body || {};
-  if (!ip) return res.status(400).json({ error: 'IP required' });
-  await db.unbanIP(ip);
-  res.json({ ok: true });
-});
-
-app.get('/__sb__/ip-ban/list', async (req, res) => {
-  try {
-    const bans = await db.getAllIPBans();
-    res.json({ bans });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load IP bans' });
-  }
-});
-
-app.get('/__sb__/ip-ban/check-self', async (req, res) => {
-  // Client sends its fingerprint via query; server checks against IP bans.
-  const { fingerprint } = req.query;
-  const ip = req.ip || req.connection?.remoteAddress || '';
-  try {
-    const ban = await db.checkIPBan(ip, fingerprint || null);
-    res.json({ banned: !!ban, entry: ban || null });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to check IP ban' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Chat Messages
+// Chat Messages (Data API)
 // ---------------------------------------------------------------------------
 app.get('/__sb__/chat/messages', async (req, res) => {
-  const { with: withUser, before, limit } = req.query;
-  const username = req.query.username;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  if (!withUser) return res.status(400).json({ error: 'With user required' });
+  const { username, with: withUser, before, limit } = req.query;
+  if (!username || !withUser) return res.status(400).json({ error: 'Username and with required' });
   try {
-    const messages = await db.getChatMessages(username, withUser, parseInt(before, 10), parseInt(limit, 10) || 100);
-    res.json({ messages });
+    const beforeTs = before ? parseInt(before, 10) : Date.now();
+    const lim = parseInt(limit, 10) || 100;
+    const messages = await neon.query(
+      `SELECT * FROM chat_messages
+       WHERE (from_username = $1 AND to_username = $2)
+          OR (from_username = $2 AND to_username = $1)
+       AND sent_at < $3
+       ORDER BY sent_at DESC
+       LIMIT $4`,
+      [username, withUser, beforeTs, lim]
+    );
+    res.json({ ok: true, messages });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load messages' });
   }
@@ -835,299 +430,164 @@ app.get('/__sb__/chat/messages', async (req, res) => {
 app.post('/__sb__/chat/messages', express.json(), async (req, res) => {
   const { username } = req.query;
   const { to, text, type, ...extra } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  if (!to || !text) return res.status(400).json({ error: 'To and text required' });
+  if (!username || !to || !text) return res.status(400).json({ error: 'Username, to, and text required' });
   try {
-    const msg = await db.saveChatMessage({ from_username: username, to_username: to, text, message_type: type || 'text', ...extra });
-    res.json({ message: msg });
+    const msg = await neon.queryOne(
+      `INSERT INTO chat_messages (from_username, to_username, text, message_type, extra, sent_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())
+       RETURNING *`,
+      [username, to, text, type || 'text', JSON.stringify(extra || {})]
+    );
+    res.json({ ok: true, message: msg });
   } catch (e) {
     res.status(500).json({ error: 'Failed to send message' });
   }
 });
 
-app.post('/__sb__/chat/messages/:id/read', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const { id } = req.params;
-  if (!username) return res.status(400).json({ error: 'Username required' });
+// ---------------------------------------------------------------------------
+// S3 Storage Endpoints
+// ---------------------------------------------------------------------------
+app.get('/__sb__/storage/test', (req, res) => {
+  res.json({ ok: true, message: 'Storage endpoint working' });
+});
+
+app.post('/__sb__/storage/upload', express.json(), async (req, res) => {
+  const { key, contentType, body, metadata } = req.body || {};
+  if (!key || !body) return res.status(400).json({ error: 'Key and body required' });
   try {
-    await db.markMessageRead(id, username);
+    // body can be base64 string or array
+    const buffer = Buffer.from(body, body.startsWith('data:') ? 'base64' : 'utf8');
+    await neon.s3Upload(key, buffer, contentType || 'application/octet-stream', metadata || {});
+    res.json({ ok: true, key });
+  } catch (e) {
+    res.status(500).json({ error: 'Upload failed' });
+  }
+});
+
+app.get('/__sb__/storage/download/:key', async (req, res) => {
+  const { key } = req.params;
+  try {
+    const stream = await neon.s3Download(key);
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(key)}"`);
+    stream.pipe(res);
+  } catch (e) {
+    res.status(404).json({ error: 'File not found' });
+  }
+});
+
+app.get('/__sb__/storage/url/:key', async (req, res) => {
+  const { key } = req.params;
+  const { expiresIn } = req.query;
+  try {
+    const url = await neon.s3GetSignedUrl(key, parseInt(expiresIn, 10) || 3600);
+    res.json({ ok: true, url });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to generate URL' });
+  }
+});
+
+app.delete('/__sb__/storage/:key', async (req, res) => {
+  const { key } = req.params;
+  try {
+    await neon.s3Delete(key);
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to mark read' });
+    res.status(500).json({ error: 'Delete failed' });
   }
 });
 
-app.patch('/__sb__/chat/messages/:id', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const { id } = req.params;
-  const { text } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  if (!text) return res.status(400).json({ error: 'Text required' });
+app.get('/__sb__/storage/list', async (req, res) => {
+  const { prefix } = req.query;
   try {
-    const msg = await db.editChatMessage(id, username, text);
-    res.json({ message: msg });
+    const files = await neon.s3ListObjects(prefix || '');
+    res.json({ ok: true, files });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to edit message' });
-  }
-});
-
-app.delete('/__sb__/chat/messages/:id', async (req, res) => {
-  const { username } = req.query;
-  const { id } = req.params;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    await db.deleteChatMessage(id, username);
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to delete message' });
+    res.status(500).json({ error: 'Failed to list files' });
   }
 });
 
 // ---------------------------------------------------------------------------
-// Reports
+// Live Updates
 // ---------------------------------------------------------------------------
-app.post('/__sb__/reports', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const data = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const report = await db.createReport({ reporter: username, ...data });
-    res.json({ report });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to create report' });
-  }
+app.get('/__sb__/changes', async (req, res) => {
+  // For now, return empty - can be extended with change tracking
+  res.json({ ok: true, changes: [] });
 });
 
-app.get('/__sb__/reports', async (req, res) => {
-  const { status } = req.query;
-  try {
-    const reports = await db.getReports(status);
-    res.json({ reports });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load reports' });
-  }
+app.get('/__sb__/presence', async (req, res) => {
+  res.json({ ok: true, users: [] });
 });
 
-app.post('/__sb__/reports/:id/resolve', express.json(), async (req, res) => {
-  const { id } = req.params;
-  const { action } = req.body || {};
-  try {
-    const report = await db.resolveReport(id, action);
-    res.json({ report });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to resolve report' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Hook Logs
-// ---------------------------------------------------------------------------
-app.get('/__sb__/hooks/logs', async (req, res) => {
-  const { username, before, limit } = req.query;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const logs = await db.getHookLogs(username, parseInt(before, 10), parseInt(limit, 10) || 100);
-    res.json({ logs });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load hook logs' });
-  }
-});
-
-app.post('/__sb__/hooks/logs', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const data = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const log = await db.addHookLog({ username, ...data });
-    res.json({ log });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to add hook log' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// User Preferences
-// ---------------------------------------------------------------------------
-app.get('/__sb__/user/prefs', async (req, res) => {
-  const { username } = req.query;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const prefs = await db.getUserPrefs(username);
-    res.json({ prefs });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load preferences' });
-  }
-});
-
-app.patch('/__sb__/user/prefs', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const prefs = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    await db.saveUserPrefs(username, prefs);
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to save preferences' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Pane Settings
-// ---------------------------------------------------------------------------
-app.get('/__sb__/user/pane', async (req, res) => {
-  const { username } = req.query;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const settings = await db.getPaneSettings(username);
-    res.json({ settings });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load pane settings' });
-  }
-});
-
-app.patch('/__sb__/user/pane', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const settings = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    await db.savePaneSettings(username, settings);
-    res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to save pane settings' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Balance
-// ---------------------------------------------------------------------------
-app.get('/__sb__/user/balance', async (req, res) => {
-  const { username } = req.query;
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  try {
-    const balance = await db.getBalance(username);
-    res.json({ balance });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to load balance' });
-  }
-});
-
-app.patch('/__sb__/user/balance', express.json(), async (req, res) => {
-  const { username } = req.query;
-  const { amount } = req.body || {};
-  if (!username) return res.status(400).json({ error: 'Username required' });
-  if (typeof amount !== 'number') return res.status(400).json({ error: 'Amount required' });
-  try {
-    const bal = await db.setBalance(username, amount);
-    res.json({ balance: bal });
-  } catch (e) {
-    res.status(500).json({ error: 'Failed to set balance' });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Auth Logout
-// ---------------------------------------------------------------------------
-app.post('/__sb__/auth/logout', async (req, res) => {
-  // Stateless - client handles session cleanup
+app.post('/__sb__/presence/touch', express.json(), async (req, res) => {
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Push Notifications
+// ---------------------------------------------------------------------------
+app.post('/__sb__/push/subscribe', express.json(), async (req, res) => {
+  const { subscription } = req.body;
+  if (!subscription) return res.status(400).json({ error: 'Subscription required' });
+  try {
+    // Store in database or memory
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to subscribe' });
+  }
+});
+
+app.get('/__sb__/push/vapid-public-key', (req, res) => {
+  if (vapidKeys) res.json({ publicKey: vapidKeys.publicKey });
+  else res.status(500).json({ error: 'VAPID keys not configured' });
+});
+
+// ---------------------------------------------------------------------------
+// Maintenance
+// ---------------------------------------------------------------------------
+app.get('/__sb__/auth/maintenance', async (req, res) => {
+  try {
+    const state = await neon.queryOne('SELECT * FROM maintenance_state WHERE id = 1');
+    res.json({ ok: true, state: state || { enabled: false } });
+  } catch (e) {
+    res.json({ ok: true, state: { enabled: false } });
+  }
 });
 
 // ---------------------------------------------------------------------------
 // Static assets (HTML, JS, CSS, images, manifest, sw)
 // ---------------------------------------------------------------------------
-const staticOptions = {
-  extensions: ['html', 'htm'], // serve /auth as /auth.html
-  index: 'index.html',
-  // In dev, never cache so every refresh picks up edits immediately.
-  cacheControl: IS_DEV ? false : true,
-  maxAge: IS_DEV ? 0 : '7d',
-};
-app.use(express.static(PUBLIC_ROOT, staticOptions));
+app.use(express.static(PUBLIC_ROOT, {
+  maxAge: IS_DEV ? 0 : '1y',
+  etag: true,
+  lastModified: true,
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
-// Set explicit, sensible Content-Type for key file types (Express handles most,
-// but this guarantees correct MIME even if the system mime database is stale).
-app.use((req, res, next) => {
-  const ext = path.extname(req.path).toLowerCase();
-  const mime = {
-    '.js': 'application/javascript',
-    '.mjs': 'application/javascript',
-    '.css': 'text/css',
-    '.html': 'text/html; charset=utf-8',
-    '.json': 'application/json',
-    '.svg': 'image/svg+xml',
-    '.png': 'image/png',
-    '.woff2': 'font/woff2',
-    '.woff': 'font/woff',
-  }[ext];
-  if (mime && !res.getHeader('Content-Type')) {
-    res.setHeader('Content-Type', mime);
-  }
-  next();
-});
-
-// ---------------------------------------------------------------------------
-// SPA-ish fallback: if a path has no extension and isn't a real file,
-// serve index.html so direct refreshes don't 404.
-// Auth/legal pages (auth.html, banned.html, etc.) are still served as files
-// because they exist on disk.
-// ---------------------------------------------------------------------------
-app.use((req, res, next) => {
-  // Skip API and already-handled static paths.
-  if (req.path.startsWith('/__sb__')) return next();
-  if (path.extname(req.path)) return next();
-
-  const candidate = path.join(PUBLIC_ROOT, req.path);
-  try {
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-      return res.sendFile(candidate);
-    }
-  } catch (e) {
-    // fall through to index.html
-  }
+// SPA fallback for client-side routing
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/__sb__/')) return next();
   res.sendFile(path.join(PUBLIC_ROOT, 'index.html'));
 });
 
 // ---------------------------------------------------------------------------
-// 404
+// Start Server
 // ---------------------------------------------------------------------------
-app.use((req, res) => {
-  res.status(404).type('text').send('404 — Not found (SafeBeef)');
+const server = http.createServer(app);
+server.listen(PORT, HOST, () => {
+  console.log(`[server] SafeBeef v84 running on http://${HOST}:${PORT}`);
+  console.log(`[server] Environment: ${NODE_ENV}`);
+  console.log(`[server] Neon Data API: ${process.env.VITE_NEON_DATA_API_URL ? 'configured' : 'NOT configured'}`);
+  console.log(`[server] Neon Auth: ${process.env.VITE_NEON_AUTH_URL ? 'configured' : 'NOT configured'}`);
+  console.log(`[server] S3 Storage: ${process.env.AWS_ENDPOINT_URL_S3 ? 'configured' : 'NOT configured'}`);
 });
 
-// ---------------------------------------------------------------------------
-// Start (only when run directly — Vercel imports `app` as a serverless handler)
-// ---------------------------------------------------------------------------
-if (require.main === module) {
-  const server = http.createServer(app);
-  server.listen(PORT, () => {
-    const urls = [
-      `http://${HOST}:${PORT}`,
-      `http://127.0.0.1:${PORT}`,
-    ];
-    console.log('');
-    console.log('=============================================================================');
-    console.log(' SafeBeef — localhost server');
-    console.log('=============================================================================');
-    console.log(`  Environment : ${NODE_ENV}`);
-    console.log(`  Serving     : ${PUBLIC_ROOT}`);
-    console.log(`  Local       : ${urls[0]}`);
-    console.log(`  Network     : ${urls[1]}`);
-    console.log(`  Health      : ${urls[0]}/__sb__/health`);
-    console.log('-----------------------------------------------------------------------------');
-    console.log('  Open the "Local" URL in your browser. If you edit any .html/.js/.css file,');
-    console.log('  just refresh the page (dev mode disables caching).');
-    console.log('=============================================================================');
-    console.log('');
-  });
-
-  function onClose() {
-    console.log('\n[SafeBeef] Shutting down localhost server…');
-    server.close(() => process.exit(0));
-  }
-  process.on('SIGTERM', onClose);
-  process.on('SIGINT', onClose);
-}
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  console.log('[server] SIGTERM received, shutting down gracefully');
+  server.close(() => process.exit(0));
+});
 
 module.exports = app;
-module.exports.app = app;
-
