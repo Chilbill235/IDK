@@ -6,21 +6,20 @@
 <meta name="theme-color" content="#04060a">
 <title>Privacy Policy — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="pages.css">
 </head>
-<body class="legal-page">
+<body class="standalone-page">
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<header class="legal-topbar" role="banner">
-  <div class="legal-topbar-left">
-    <a class="legal-topbar-brand" href="index.html" aria-label="SafeBeef home">
+<header class="topbar" role="banner">
+  <div class="topbar-left">
+    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
       <div class="logo">🐝</div>
       <span>SafeBeef</span>
     </a>
     <div data-sb-clock title="Local time"></div>
   </div>
-  <nav class="legal-topbar-nav" role="navigation" aria-label="Main navigation">
+  <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
     <a href="about.html">About</a>
     <a href="help.html">Help</a>
     <a href="terms.html">Terms</a>
@@ -29,35 +28,39 @@
   </nav>
 </header>
 
-<section class="legal-hero" aria-labelledby="privacy-title">
-  <div class="legal-hero-icon">🔒</div>
-  <h1 id="privacy-title">Privacy Policy</h1>
-  <p>SafeBeef collects nothing, sends nothing, and stores everything in your own browser.</p>
-  <div class="legal-hero-meta">Last updated · November 2025</div>
-</section>
-
-<main class="legal-main" id="main-content" role="main" tabindex="-1">
-  <div class="legal-updated">
-    <span>📅</span>
-    Effective: <strong>November 2025</strong> · Version <strong>76</strong>
+<main class="page-content" id="main-content" role="main" tabindex="-1">
+  <div class="page-hero">
+    <div class="page-hero-icon">🔒</div>
+    <h1 class="page-hero-title">Privacy Policy</h1>
+    <p class="page-hero-desc">SafeBeef collects nothing, sends nothing, and stores everything in your own browser.</p>
+    <div class="page-hero-meta">Last updated · November 2026</div>
   </div>
 
-  <div class="legal-body">
-    <div class="callout success">
-      <span class="callout-ico">✓</span>
-      <div>
-        <div class="callout-title">The Short Version</div>
-        No servers. No analytics. No tracking. No third parties. Everything you do stays in your browser's local storage. Clearing site data wipes it all permanently.
+  <div class="card">
+    <div class="card-body">
+      <div class="card-meta" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3)">
+        <span>📅</span>
+        <span>Effective: <strong>November 2026</strong> · Version <strong>84</strong></span>
       </div>
     </div>
+  </div>
 
+  <div class="alert alert-success">
+    <span class="alert-icon">✓</span>
+    <div>
+      <div class="alert-title">The Short Version</div>
+      No servers. No analytics. No tracking. No third parties. Everything you do stays in your browser's local storage. Clearing site data wipes it all permanently.
+    </div>
+  </div>
+
+  <article class="legal-body">
     <h2 id="overview">1. Overview</h2>
     <p>SafeBeef is a fully client-side web application. It has no backend server, no database, and no user accounts on any remote system. All data you create — usernames, messages, settings, ban records, moderation actions — is stored exclusively in your own browser using <code>localStorage</code> and <code>sessionStorage</code>.</p>
     <p>This means: <strong>we</strong> (the developers) <strong>have no access to your data</strong>. We never see it, cannot see it, and cannot transmit or sell it.</p>
 
     <h2 id="what-we-store">2. What Is Stored Locally</h2>
     <p>The following information is stored in your browser:</p>
-    <ul>
+    <ul class="list">
       <li><strong>Account information</strong> — username, display name, avatar color, and role (stored under <code>sb26_users</code>)</li>
       <li><strong>Session state</strong> — your current signed-in user (stored in <code>sessionStorage</code> under <code>sb26_session</code>)</li>
       <li><strong>Messages and chat history</strong> — stored under <code>sb26_chat_*</code> keys</li>
@@ -72,7 +75,7 @@
 
     <h2 id="third-party">4. Third-Party Services</h2>
     <p>Some "Live Data" modules make <strong>read-only GET requests</strong> to public demo APIs to fetch content that makes the module feel real (for example, inspirational quotes, weather, or Pokémon data). These requests:</p>
-    <ul>
+    <ul class="list">
       <li>Do not include any personal information</li>
       <li>Do not include identifiers tied to your account</li>
       <li>Are visible to the API provider as a normal page visit (same as opening that API in a browser tab)</li>
@@ -88,7 +91,7 @@
 
     <h2 id="retention">7. Data Retention & Deletion</h2>
     <p>Local data persists until one of the following occurs:</p>
-    <ul>
+    <ul class="list">
       <li>You clear your browser's site data</li>
       <li>You use a "Clear data" option in your browser settings</li>
       <li>You open SafeBeef in a private/incognito window (data is discarded when the window closes)</li>
@@ -108,27 +111,29 @@
     <h2 id="contact">11. Contact</h2>
     <p>Questions or concerns about privacy? Because SafeBeef is a community project without an official support team, please contact the original distributor through their published channel.</p>
 
-    <div class="callout info" style="margin-top:32px">
-      <span class="callout-ico">ℹ</span>
+    <div class="alert alert-info" style="margin-top:32px">
+      <span class="alert-icon">ℹ</span>
       <div>
-        <div class="callout-title">Educational Demo</div>
+        <div class="alert-title">Educational Demo</div>
         SafeBeef is a simulated penetration-testing training environment. It is not a real service, has no backend, and collects no user data. Treat it as an interactive educational artifact.
       </div>
     </div>
-  </div>
+  </article>
 
-  <div class="page-cta">
-    <h3>Need more detail?</h3>
-    <p>Read the Terms of Service or check out Help.</p>
-    <div class="page-cta-btns">
-      <a href="terms.html" class="page-cta-btn primary">Terms of Service</a>
-      <a href="help.html" class="page-cta-btn secondary">Help</a>
+  <div class="card card-primary">
+    <div class="card-body">
+      <h3 class="card-title">Need more detail?</h3>
+      <p class="card-desc">Read the Terms of Service or check out Help.</p>
+      <div class="button-group">
+        <a href="terms.html" class="btn btn-primary">Terms of Service</a>
+        <a href="help.html" class="btn btn-secondary">Help</a>
+      </div>
     </div>
   </div>
 </main>
 
-<footer class="legal-footer" role="contentinfo">
-  <div class="legal-footer-meta">🐝 SafeBeef v83 · Educational use only · © 2025</div>
+<footer class="page-footer" role="contentinfo">
+  <div class="page-footer-meta">🐝 SafeBeef v84 · Educational use only · © 2026</div>
 </footer>
 
 <script src="clock.js" onerror="void 0"></script>

@@ -1,50 +1,7 @@
-const CACHE_NAME = 'safebeef-v37';
-const ASSETS = [
-  './',
-  './index.html',
-  './auth.html',
-  './styles.css',
-  './auth.js',
-  './module.js',
-  './prank-engine.js',
-  './real-apis.js',
-  './app.js',
-  './push.js',
-  './manifest.json',
-];
-
-self.addEventListener('install', (e) => {
-  self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS).catch(() => {})));
-});
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then(keys => Promise.all(
-      keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
-    )).then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
-  // Network-first for same-origin assets so edits apply immediately (the dev
-  // server disables HTTP caching); fall back to the cache when offline.
-  if (url.origin === self.location.origin) {
-    e.respondWith(
-      fetch(e.request).then(res => {
-        try {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then(c => c.put(e.request, copy)).catch(() => {});
-        } catch (_) {}
-        return res;
-      }).catch(() => caches.match(e.request))
-    );
-    return;
-  }
-  e.respondWith(caches.match(e.request).then(res => res || fetch(e.request).catch(() => res)));
-});
+/* ==========================================================================
+   SafeBeef v84 — Service Worker (push notifications only)
+   Cache code removed — network-only for same-origin assets
+   ========================================================================== */
 
 self.addEventListener('push', (e) => {
   let data = { title: 'SafeBeef', body: 'You have a new notification.', type: 'info', url: './index.html', tag: 'safebeef' };

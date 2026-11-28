@@ -6,21 +6,20 @@
 <meta name="theme-color" content="#04060a">
 <title>Help — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="pages.css">
 </head>
-<body class="help-page">
+<body class="standalone-page">
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<header class="help-topbar" role="banner">
-  <div class="help-topbar-left">
-    <a class="help-topbar-brand" href="index.html" aria-label="SafeBeef home">
+<header class="topbar" role="banner">
+  <div class="topbar-left">
+    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
       <div class="logo">🐝</div>
       <span>SafeBeef</span>
     </a>
     <div data-sb-clock title="Local time"></div>
   </div>
-  <nav class="help-topbar-nav" role="navigation" aria-label="Main navigation">
+  <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
     <a href="about.html">About</a>
     <a href="help.html" class="active" aria-current="page">Help</a>
     <a href="terms.html">Terms</a>
@@ -29,31 +28,33 @@
   </nav>
 </header>
 
-<section class="help-hero" aria-labelledby="help-title">
-  <div class="help-hero-icon">❓</div>
-  <h1 id="help-title">Help & FAQ</h1>
-  <p>Everything you need to know to get the most out of SafeBeef.</p>
-  <div class="help-hero-meta">Support · Tips · Troubleshooting</div>
-</section>
+<main class="page-content" id="main-content" role="main" tabindex="-1">
+  <div class="page-hero">
+    <div class="page-hero-icon">❓</div>
+    <h1 class="page-hero-title">Help & FAQ</h1>
+    <p class="page-hero-desc">Everything you need to know to get the most out of SafeBeef.</p>
+    <div class="page-hero-meta">Support · Tips · Troubleshooting</div>
+  </div>
 
-<main class="help-main" id="main-content" role="main" tabindex="-1">
-  <div class="toc">
-    <div class="toc-title">Jump to</div>
-    <div class="toc-list">
-      <a href="#start">Getting started</a>
-      <a href="#shortcuts">Keyboard shortcuts</a>
-      <a href="#modules">Modules</a>
-      <a href="#chat">Chat & messaging</a>
-      <a href="#moderation">Moderation</a>
-      <a href="#account">Account & bans</a>
-      <a href="#trouble">Troubleshooting</a>
+  <div class="card">
+    <div class="card-body">
+      <div class="card-title">Jump to</div>
+      <nav class="toc">
+        <a href="#start">Getting started</a>
+        <a href="#shortcuts">Keyboard shortcuts</a>
+        <a href="#modules">Modules</a>
+        <a href="#chat">Chat & messaging</a>
+        <a href="#moderation">Moderation</a>
+        <a href="#account">Account & bans</a>
+        <a href="#trouble">Troubleshooting</a>
+      </nav>
     </div>
   </div>
 
   <h2 id="start">Getting started</h2>
   <p>SafeBeef runs entirely in your browser. No installation is required — just open it, create a local account, and you're in.</p>
 
-  <div class="faq">
+  <div class="accordion">
     <details open>
       <summary>How do I create an account?</summary>
       <p>Open <a href="auth.html">the sign-in page</a> and pick a username. Passwords are optional in the demo environment and stored only in your browser. Nothing is transmitted.</p>
@@ -73,7 +74,7 @@
   </div>
 
   <h2 id="shortcuts">Keyboard shortcuts</h2>
-  <div class="faq">
+  <div class="accordion">
     <details open>
       <summary>Ctrl + K — Command palette</summary>
       <p>Opens a searchable command palette. Jump to any module, user, or setting without touching the mouse.</p>
@@ -93,7 +94,7 @@
   </div>
 
   <h2 id="modules">Modules</h2>
-  <div class="faq">
+  <div class="accordion">
     <details>
       <summary>What is a "module"?</summary>
       <p>Each module demonstrates one security concept — for example, "XSS Demo" shows how untrusted input can run script in another user's tab. Click any module card to run it.</p>
@@ -113,7 +114,7 @@
   </div>
 
   <h2 id="chat">Chat & messaging</h2>
-  <div class="faq">
+  <div class="accordion">
     <details>
       <summary>How do I start a chat?</summary>
       <p>Click 💬 in the top bar, pick a user, and type. Conversations are local — they only exist between tabs signed in on your device.</p>
@@ -133,7 +134,7 @@
   </div>
 
   <h2 id="moderation">Moderation</h2>
-  <div class="faq">
+  <div class="accordion">
     <details>
       <summary>How do I become a moderator?</summary>
       <p>Only the owner can promote users. If you're the owner, open the moderation panel → Role Management. Otherwise, ask the owner.</p>
@@ -144,7 +145,7 @@
     </details>
     <details>
       <summary>What's the difference between a mute, freeze, and ban?</summary>
-      <ul>
+      <ul class="list">
         <li><strong>Mute</strong> — user can read but not send messages</li>
         <li><strong>Freeze</strong> — user is locked out of all actions until unfrozen</li>
         <li><strong>Ban</strong> — user is signed out and shown the ban screen; they cannot log in until unbanned or the ban expires</li>
@@ -157,7 +158,7 @@
   </div>
 
   <h2 id="account">Account & bans</h2>
-  <div class="faq">
+  <div class="accordion">
     <details>
       <summary>I've been banned. What now?</summary>
       <p>You'll see the ban screen with the reason, issuer, and remaining time. If appeals are enabled, submit one — a moderator will review it. Bans expire automatically when their timer runs out.</p>
@@ -177,7 +178,7 @@
   </div>
 
   <h2 id="trouble">Troubleshooting</h2>
-  <div class="faq">
+  <div class="accordion">
     <details>
       <summary>Modules aren't loading / blank page</summary>
       <p>Try a hard refresh (<code>Ctrl+Shift+R</code> or <code>Cmd+Shift+R</code>). If that fails, clear site data and sign in again.</p>
@@ -200,26 +201,28 @@
     </details>
   </div>
 
-  <div class="callout warn">
-    <span class="callout-ico">⚠</span>
+  <div class="alert alert-warning">
+    <span class="alert-icon">⚠</span>
     <div>
-      <div class="callout-title">Still stuck?</div>
+      <div class="alert-title">Still stuck?</div>
       SafeBeef is an educational demo, not a production service. There is no official support channel. If something is broken, clear your site data and start fresh — that resolves 90% of issues.
     </div>
   </div>
 
-  <div class="page-cta">
-    <h3>Ready to dive in?</h3>
-    <p>Sign in and start exploring modules.</p>
-    <div class="page-cta-btns">
-      <a href="auth.html" class="page-cta-btn primary">Sign In</a>
-      <a href="about.html" class="page-cta-btn secondary">About SafeBeef</a>
+  <div class="card card-primary">
+    <div class="card-body">
+      <h3 class="card-title">Ready to dive in?</h3>
+      <p class="card-desc">Sign in and start exploring modules.</p>
+      <div class="button-group">
+        <a href="auth.html" class="btn btn-primary">Sign In</a>
+        <a href="about.html" class="btn btn-secondary">About SafeBeef</a>
+      </div>
     </div>
   </div>
 </main>
 
-<footer class="help-footer">
-  <div class="help-footer-meta">🐝 SafeBeef v83 · Educational use only · © 2025</div>
+<footer class="page-footer" role="contentinfo">
+  <div class="page-footer-meta">🐝 SafeBeef v84 · Educational use only · © 2026</div>
 </footer>
 
 <script src="clock.js" onerror="void 0"></script>

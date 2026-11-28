@@ -7,47 +7,47 @@
 <title>Maintenance — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body class="sb-maint-body">
-<div class="sb-maint-bg">
-  <div class="sb-maint-grid"></div>
-  <div class="sb-maint-glow sb-maint-glow-1"></div>
-  <div class="sb-maint-glow sb-maint-glow-2"></div>
-</div>
+<body class="standalone-page standalone-centered">
+
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<main class="sb-maint-shell" id="main-content" role="main" tabindex="-1">
-  <div class="sb-maint-card">
-    <div class="sb-maint-icon-wrap">
-      <div class="sb-maint-icon">🛠️</div>
-      <div class="sb-maint-pulse"></div>
-    </div>
-    <h1 class="sb-maint-title">We'll be right back</h1>
-    <p class="sb-maint-sub" id="sbMaintMessage">SafeBeef is getting an upgrade. Hang tight.</p>
-    <div class="sb-maint-info">
-      <div class="sb-maint-info-row">
-        <span class="sb-maint-info-label">Status</span>
-        <span class="sb-maint-info-val"><span class="sb-maint-dot"></span> Under maintenance</span>
+<main class="page-content page-content-centered" id="main-content" role="main" tabindex="-1" style="max-width:480px">
+  <div class="card">
+    <div class="card-body" style="text-align:center">
+      <div class="card-icon" style="font-size:56px;margin-bottom:16px">🛠️</div>
+      <h1 class="card-title" style="margin-bottom:8px">We'll be right back</h1>
+      <p class="card-desc" id="sbMaintMessage" style="margin-bottom:24px">SafeBeef is getting an upgrade. Hang tight.</p>
+      
+      <div class="card-meta" style="display:flex;flex-direction:column;gap:8px;text-align:left;margin-bottom:24px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="color:var(--text-3)">Status</span>
+          <span style="display:flex;align-items:center;gap:8px"><span class="badge-dot" style="width:8px;height:8px;border-radius:50%;background:var(--amber)"></span>Under maintenance</span>
+        </div>
+        <div id="sbMaintETA" style="display:none;display:flex;justify-content:space-between;align-items:center">
+          <span style="color:var(--text-3)">Estimated return</span>
+          <span id="sbMaintETAValue" class="mono" style="color:var(--text)"></span>
+        </div>
+        <div id="sbMaintBy" style="display:none;display:flex;justify-content:space-between;align-items:center">
+          <span style="color:var(--text-3)">Announced by</span>
+          <span id="sbMaintByValue" class="mono" style="color:var(--text)"></span>
+        </div>
       </div>
-      <div class="sb-maint-info-row" id="sbMaintETA" style="display:none">
-        <span class="sb-maint-info-label">Estimated return</span>
-        <span class="sb-maint-info-val sb-maint-eta" id="sbMaintETAValue">—</span>
+
+      <div class="alert alert-info" style="margin-bottom:24px">
+        <span class="alert-icon">⟳</span>
+        <div>Auto-checking every 5s — you'll be redirected automatically</div>
       </div>
-      <div class="sb-maint-info-row" id="sbMaintBy" style="display:none">
-        <span class="sb-maint-info-label">Announced by</span>
-        <span class="sb-maint-info-val" id="sbMaintByValue">—</span>
+
+      <div class="button-group" style="justify-content:center">
+        <button class="btn btn-primary" id="sbMaintRetry" type="button"><span>↻</span> Retry now</button>
+        <button class="btn btn-secondary" id="sbMaintSignOut" type="button"><span>🚪</span> Sign out</button>
       </div>
-    </div>
-    <div class="sb-maint-status">
-      <div class="sb-maint-spinner"></div>
-      <span>Auto-checking every 5s — you'll be redirected automatically</span>
-    </div>
-    <div class="sb-maint-actions">
-      <button class="sb-maint-btn primary" id="sbMaintRetry" type="button"><span>↻</span> Retry now</button>
-      <button class="sb-maint-btn" id="sbMaintSignOut" type="button"><span>🚪</span> Sign out</button>
     </div>
   </div>
-  <div class="sb-maint-footer" role="contentinfo"><span>SafeBeef · Educational pentest simulator</span></div>
+
+  <div class="page-footer-meta" style="margin-top:24px;text-align:center;color:var(--text-3);font-size:12px">SafeBeef · Educational pentest simulator</div>
 </main>
+
 <script src="maintenance.js"></script>
 <script>
 (function () {

@@ -296,8 +296,50 @@ app.post('/__sb__/auth/register', express.json(), async (req, res) => {
   try {
     const existing = await db.getUser(username);
     if (existing) return res.status(409).json({ error: 'Username already exists' });
-    const user = await db.createUser({ username, email, password, avatar: username.slice(0, 2).toUpperCase(), color: '#4d9dff' });
-    res.json({ ok: true, user: { username: user.username, display: user.display_name, email: user.email, role: user.role || 'user', avatar: user.avatar, color: user.color, createdAt: user.created_at } });
+    const user = await db.createUser({
+      username,
+      email,
+      password,
+      avatar: username.slice(0, 2).toUpperCase(),
+      color: '#4d9dff',
+      nameColor: '',
+      avatarShape: 'circle',
+      fontStyle: 'default',
+      bannerPattern: 'gradient',
+      profileEffect: 'none',
+      presence: 'online',
+      statusText: '',
+      statusExpires: 'never',
+      bioVisibility: 'everyone',
+      showOnline: true,
+      showLastSeen: true,
+      allowModDMs: true,
+    });
+    res.json({
+      ok: true,
+      user: {
+        username: user.username,
+        display: user.display_name,
+        email: user.email,
+        role: user.role || 'user',
+        avatar: user.avatar,
+        color: user.color,
+        nameColor: user.name_color,
+        avatarShape: user.avatar_shape,
+        fontStyle: user.font_style,
+        bannerPattern: user.banner_pattern,
+        profileEffect: user.profile_effect,
+        presence: user.presence,
+        statusText: user.status_text,
+        statusExpires: user.status_expires,
+        statusExpiresAt: user.status_expires_at,
+        bioVisibility: user.bio_visibility,
+        showOnline: user.show_online,
+        showLastSeen: user.show_last_seen,
+        allowModDMs: user.allow_mod_dms,
+        createdAt: user.created_at,
+      },
+    });
   } catch (e) {
     res.status(500).json({ error: 'Registration failed' });
   }
@@ -313,7 +355,31 @@ app.post('/__sb__/auth/login', express.json(), async (req, res) => {
     if (ban) {
       return res.status(403).json({ banned: true, info: normalizeBan(ban) });
     }
-    res.json({ ok: true, user: { username: user.username, display: user.display_name, email: user.email, role: user.role || 'user', avatar: user.avatar, color: user.color, createdAt: user.created_at } });
+    res.json({
+      ok: true,
+      user: {
+        username: user.username,
+        display: user.display_name,
+        email: user.email,
+        role: user.role || 'user',
+        avatar: user.avatar,
+        color: user.color,
+        nameColor: user.name_color,
+        avatarShape: user.avatar_shape,
+        fontStyle: user.font_style,
+        bannerPattern: user.banner_pattern,
+        profileEffect: user.profile_effect,
+        presence: user.presence,
+        statusText: user.status_text,
+        statusExpires: user.status_expires,
+        statusExpiresAt: user.status_expires_at,
+        bioVisibility: user.bio_visibility,
+        showOnline: user.show_online,
+        showLastSeen: user.show_last_seen,
+        allowModDMs: user.allow_mod_dms,
+        createdAt: user.created_at,
+      },
+    });
   } catch (e) {
     res.status(500).json({ error: 'Login failed' });
   }
@@ -322,7 +388,30 @@ app.post('/__sb__/auth/login', express.json(), async (req, res) => {
 app.get('/__sb__/auth/users', async (req, res) => {
   try {
     const users = await db.getAllUsers();
-    res.json({ users: users.map(u => ({ username: u.username, display: u.display_name, email: u.email, role: u.role || 'user', avatar: u.avatar, color: u.color, createdAt: u.created_at })) });
+    res.json({
+      users: users.map(u => ({
+        username: u.username,
+        display: u.display_name,
+        email: u.email,
+        role: u.role || 'user',
+        avatar: u.avatar,
+        color: u.color,
+        nameColor: u.name_color,
+        avatarShape: u.avatar_shape,
+        fontStyle: u.font_style,
+        bannerPattern: u.banner_pattern,
+        profileEffect: u.profile_effect,
+        presence: u.presence,
+        statusText: u.status_text,
+        statusExpires: u.status_expires,
+        statusExpiresAt: u.status_expires_at,
+        bioVisibility: u.bio_visibility,
+        showOnline: u.show_online,
+        showLastSeen: u.show_last_seen,
+        allowModDMs: u.allow_mod_dms,
+        createdAt: u.created_at,
+      })),
+    });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load users' });
   }
@@ -335,7 +424,32 @@ app.get('/__sb__/auth/me', async (req, res) => {
   try {
     const user = await db.getUser(username);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ user: { username: user.username, display: user.display_name, email: user.email, role: user.role || 'user', avatar: user.avatar, color: user.color, nameColor: user.name_color, avatarShape: user.avatar_shape, fontStyle: user.font_style, bannerPattern: user.banner_pattern, profileEffect: user.profile_effect, presence: user.presence, statusText: user.status_text, statusExpires: user.status_expires, statusExpiresAt: user.status_expires_at, bio: user.bio, pronouns: user.pronouns, bioVisibility: user.bio_visibility, showOnline: user.show_online, showLastSeen: user.show_last_seen, allowModDMs: user.allow_mod_dms, createdAt: user.created_at } });
+    res.json({
+      user: {
+        username: user.username,
+        display: user.display_name,
+        email: user.email,
+        role: user.role || 'user',
+        avatar: user.avatar,
+        color: user.color,
+        nameColor: user.name_color,
+        avatarShape: user.avatar_shape,
+        fontStyle: user.font_style,
+        bannerPattern: user.banner_pattern,
+        profileEffect: user.profile_effect,
+        presence: user.presence,
+        statusText: user.status_text,
+        statusExpires: user.status_expires,
+        statusExpiresAt: user.status_expires_at,
+        bio: user.bio,
+        pronouns: user.pronouns,
+        bioVisibility: user.bio_visibility,
+        showOnline: user.show_online,
+        showLastSeen: user.show_last_seen,
+        allowModDMs: user.allow_mod_dms,
+        createdAt: user.created_at,
+      },
+    });
   } catch (e) {
     res.status(500).json({ error: 'Failed to load profile' });
   }
@@ -347,11 +461,95 @@ app.patch('/__sb__/auth/me', express.json(), async (req, res) => {
   if (!username) return res.status(400).json({ error: 'Username required' });
   // Never let anyone else edit your profile via this endpoint (cookie/session auth not enforced on localhost; keep it simple but guarded).
   try {
-    const user = await db.updateUser(username, updates);
+    const allowedFields = [
+      'display_name',
+      'avatar',
+      'color',
+      'name_color',
+      'avatar_shape',
+      'font_style',
+      'banner_pattern',
+      'profile_effect',
+      'presence',
+      'status_text',
+      'status_expires',
+      'status_expires_at',
+      'bio',
+      'pronouns',
+      'bio_visibility',
+      'show_online',
+      'show_last_seen',
+      'allow_mod_dms',
+    ];
+    const filteredUpdates = {};
+    for (const key of allowedFields) {
+      if (key in updates) {
+        filteredUpdates[key] = updates[key];
+      }
+    }
+    const user = await db.updateUser(username, filteredUpdates);
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json({ ok: true, user });
   } catch (e) {
     res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+// User settings endpoint (for app preferences like theme, notifications, etc.)
+app.get('/__sb__/auth/settings', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const settings = await db.getUserSettings(username);
+    res.json({ ok: true, settings });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load settings' });
+  }
+});
+
+app.patch('/__sb__/auth/settings', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const settings = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.saveUserSettings(username, settings);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save settings' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Live update polling — clients poll /__sb__/changes?since=<ts> to get
+// DB changes since a given timestamp for real-time sync without localStorage.
+// ---------------------------------------------------------------------------
+app.get('/__sb__/changes', async (req, res) => {
+  const { since, limit } = req.query;
+  try {
+    const changes = await db.getChanges(parseInt(since, 10) || 0, parseInt(limit, 10) || 100);
+    res.json({ ok: true, since: Date.now(), changes });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load changes' });
+  }
+});
+
+app.get('/__sb__/presence', async (req, res) => {
+  try {
+    const users = await db.getPresenceSnapshot();
+    res.json({ ok: true, users });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load presence' });
+  }
+});
+
+app.post('/__sb__/presence/touch', express.json(), async (req, res) => {
+  const { username } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.touchPresence(username);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to touch presence' });
   }
 });
 
@@ -616,6 +814,222 @@ app.get('/__sb__/ip-ban/check-self', async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: 'Failed to check IP ban' });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Chat Messages
+// ---------------------------------------------------------------------------
+app.get('/__sb__/chat/messages', async (req, res) => {
+  const { with: withUser, before, limit } = req.query;
+  const username = req.query.username;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (!withUser) return res.status(400).json({ error: 'With user required' });
+  try {
+    const messages = await db.getChatMessages(username, withUser, parseInt(before, 10), parseInt(limit, 10) || 100);
+    res.json({ messages });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load messages' });
+  }
+});
+
+app.post('/__sb__/chat/messages', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const { to, text, type, ...extra } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (!to || !text) return res.status(400).json({ error: 'To and text required' });
+  try {
+    const msg = await db.saveChatMessage({ from_username: username, to_username: to, text, message_type: type || 'text', ...extra });
+    res.json({ message: msg });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to send message' });
+  }
+});
+
+app.post('/__sb__/chat/messages/:id/read', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const { id } = req.params;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.markMessageRead(id, username);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to mark read' });
+  }
+});
+
+app.patch('/__sb__/chat/messages/:id', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const { id } = req.params;
+  const { text } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (!text) return res.status(400).json({ error: 'Text required' });
+  try {
+    const msg = await db.editChatMessage(id, username, text);
+    res.json({ message: msg });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to edit message' });
+  }
+});
+
+app.delete('/__sb__/chat/messages/:id', async (req, res) => {
+  const { username } = req.query;
+  const { id } = req.params;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.deleteChatMessage(id, username);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to delete message' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+app.post('/__sb__/reports', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const data = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const report = await db.createReport({ reporter: username, ...data });
+    res.json({ report });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to create report' });
+  }
+});
+
+app.get('/__sb__/reports', async (req, res) => {
+  const { status } = req.query;
+  try {
+    const reports = await db.getReports(status);
+    res.json({ reports });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load reports' });
+  }
+});
+
+app.post('/__sb__/reports/:id/resolve', express.json(), async (req, res) => {
+  const { id } = req.params;
+  const { action } = req.body || {};
+  try {
+    const report = await db.resolveReport(id, action);
+    res.json({ report });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to resolve report' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Hook Logs
+// ---------------------------------------------------------------------------
+app.get('/__sb__/hooks/logs', async (req, res) => {
+  const { username, before, limit } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const logs = await db.getHookLogs(username, parseInt(before, 10), parseInt(limit, 10) || 100);
+    res.json({ logs });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load hook logs' });
+  }
+});
+
+app.post('/__sb__/hooks/logs', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const data = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const log = await db.addHookLog({ username, ...data });
+    res.json({ log });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to add hook log' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// User Preferences
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/prefs', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const prefs = await db.getUserPrefs(username);
+    res.json({ prefs });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load preferences' });
+  }
+});
+
+app.patch('/__sb__/user/prefs', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const prefs = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.saveUserPrefs(username, prefs);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save preferences' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Pane Settings
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/pane', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const settings = await db.getPaneSettings(username);
+    res.json({ settings });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load pane settings' });
+  }
+});
+
+app.patch('/__sb__/user/pane', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const settings = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await db.savePaneSettings(username, settings);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save pane settings' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Balance
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/balance', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const balance = await db.getBalance(username);
+    res.json({ balance });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load balance' });
+  }
+});
+
+app.patch('/__sb__/user/balance', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const { amount } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (typeof amount !== 'number') return res.status(400).json({ error: 'Amount required' });
+  try {
+    const bal = await db.setBalance(username, amount);
+    res.json({ balance: bal });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to set balance' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Auth Logout
+// ---------------------------------------------------------------------------
+app.post('/__sb__/auth/logout', async (req, res) => {
+  // Stateless - client handles session cleanup
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------

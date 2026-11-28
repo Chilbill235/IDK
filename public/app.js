@@ -78,9 +78,6 @@ window.__sbOnKicked = function (username) {
   document.body.appendChild(overlay);
 };
 
-function getFrozenMap() { try { return JSON.parse(localStorage.getItem('sb26_frozen_users') || '{}') || {}; } catch (e) { return {}; } }
-function isFrozen(username) { return !!getFrozenMap()[username]; }
-
 function setPageTitle() {
   try {
     const display = (window.ME && window.ME.display) || me.display || me.username;
@@ -90,21 +87,42 @@ function setPageTitle() {
 window.setPageTitle = setPageTitle;
 setPageTitle();
 
+let _frozenCache = null;
+let _frozenCacheTime = 0;
+async function getFrozenMap() {
+  const now = Date.now();
+  if (_frozenCache && now - _frozenCacheTime < 10000) return _frozenCache;
+  try {
+    const res = await API.getAllFrozen();
+    _frozenCache = res || {};
+    _frozenCacheTime = now;
+    return _frozenCache;
+  } catch (e) {
+    console.warn('[frozen] failed to load:', e);
+    return _frozenCache || {};
+  }
+}
+async function isFrozen(username) {
+  const map = await getFrozenMap();
+  return !!map[username];
+}
+
 function showFreezeOverlay(reason) {
   document.querySelectorAll('.sb-freeze-overlay').forEach(el => el.remove());
-  const info = getFrozenMap()[me.username] || {};
-  const frozenAt = info.at || info.atLocal || Date.now();
-  const by = info.by || 'a moderator';
-  const caseId = 'FRZ-' + String(me.username || 'user').slice(0, 3).toUpperCase() + '-' +
-    String(frozenAt).toString(36).slice(-6).toUpperCase();
+  getFrozenMap().then(map => {
+    const info = map[me.username] || {};
+    const frozenAt = info.at || info.atLocal || Date.now();
+    const by = info.by || 'a moderator';
+    const caseId = 'FRZ-' + String(me.username || 'user').slice(0, 3).toUpperCase() + '-' +
+      String(frozenAt).toString(36).slice(-6).toUpperCase();
 
-  const ov = document.createElement('div');
-  ov.className = 'sb-freeze-overlay sb-freeze-overlay-v83';
-  ov.innerHTML = `
-    <div class="sb-freeze-card">
-      <div class="sb-freeze-hero">
-        <div class="sb-freeze-hero-glow"></div>
-        <div class="sb-freeze-icon">🧊</div>
+    const ov = document.createElement('div');
+    ov.className = 'sb-freeze-overlay sb-freeze-overlay-v83';
+    ov.innerHTML = `
+      <div class="sb-freeze-card">
+        <div class="sb-freeze-hero">
+          <div class="sb-freeze-hero-glow"></div>
+          <div class="sb-freeze-icon">🧊</div>
         <div class="sb-freeze-badge">ACCOUNT FROZEN</div>
         <h1 class="sb-freeze-title">Your access is on hold</h1>
         <p class="sb-freeze-sub">A moderator has temporarily frozen your account. You can still read this message, but everything else is locked until your access is restored.</p>
@@ -208,6 +226,7 @@ function showFreezeOverlay(reason) {
       clearInterval(window.__sbFreezePoller);
     }
   }, 3000);
+  });
 }
 
 function hideFreezeOverlay() {
@@ -289,10 +308,38 @@ const DEFAULT_SETTINGS = {
 };
 window.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
 let settings = { ...DEFAULT_SETTINGS };
+
+async function loadSettingsFromServer() {
+  if (!window.ME?.username) return;
+  try {
+    const res = await API.getSettings(window.ME.username);
+    if (res.settings && typeof res.settings === 'object') {
+      settings = { ...DEFAULT_SETTINGS, ...res.settings };
+      window.settings = settings;
+    }
+  } catch (e) {
+    console.warn('[settings] failed to load from server:', e);
+  }
+}
+
 try { const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); settings = { ...DEFAULT_SETTINGS, ...stored }; } catch (e) {}
 window.settings = settings;
+loadSettingsFromServer();
+
+async function saveSettingsToServer() {
+  if (!window.ME?.username) return;
+  try {
+    await API.saveSettings(settings, window.ME.username);
+  } catch (e) {
+    console.warn('[settings] failed to save to server:', e);
+  }
+}
 
 function applySettings() {
+  applySettingsNow();
+}
+
+function applySettingsNow() {
   document.documentElement.style.setProperty('--accent', settings.accent);
   document.documentElement.dataset.motion = settings.motion;
   let theme = settings.theme || 'dark';
@@ -303,42 +350,70 @@ function applySettings() {
   document.body.style.fontSize = (fs && fs >= 10 && fs <= 20 ? fs : 13) + 'px';
   state.settings = { ...settings };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
-  try { const bc = new BroadcastChannel('sb26_settings_sync'); bc.postMessage({ action: 'settings-changed', settings: { ...settings } }); bc.close(); } catch (e) {}
+  try { const bc = new BroadcastChannel('sb26_settings_sync'); bc.postMessage({ action: 'settings-changed', settings: { ...settings }, tabId: window.__sbTabId }); bc.close(); } catch (e) {}
+  saveSettingsToServer().catch(() => {});
 }
 window.applySettings = applySettings;
 applySettings();
 
+// Cross-tab settings sync — ignore messages from self to prevent loop
+window.__sbTabId = 'tab-' + Math.random().toString(36).slice(2, 10);
 try {
   const bc = new BroadcastChannel('sb26_settings_sync');
   bc.onmessage = (e) => {
     const m = e.data || {};
-    if (m.action === 'settings-changed' && m.settings) {
+    if (m.action === 'settings-changed' && m.settings && m.tabId !== window.__sbTabId) {
       settings = { ...DEFAULT_SETTINGS, ...m.settings };
       window.settings = settings;
-      document.documentElement.style.setProperty('--accent', settings.accent);
-      document.documentElement.dataset.motion = settings.motion;
-      let theme = settings.theme || 'dark';
-      if (theme === 'auto') theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-      document.documentElement.dataset.theme = theme;
-      document.body.classList.toggle('compact-mode', !!settings.compact);
-      const fs = parseInt(settings.fontSize, 10);
-      document.body.style.fontSize = (fs && fs >= 10 && fs <= 20 ? fs : 13) + 'px';
-      state.settings = { ...settings };
+      applySettingsNow();
     }
   };
 } catch (e) {}
 
-const USER_PREFS_KEY = 'sb26_user_prefs_' + me.username;
+window.applySettings = applySettings;
+applySettings();
+
+// Cross-tab settings sync — ignore messages from self to prevent loop
+window.__sbTabId = 'tab-' + Math.random().toString(36).slice(2, 10);
 try {
-  const prefs = JSON.parse(localStorage.getItem(USER_PREFS_KEY) || '{}');
-  if (prefs.mutedUsers) state.mutedUsers = new Set(prefs.mutedUsers);
-  if (prefs.pinnedUsers) state.pinnedUsers = new Set(prefs.pinnedUsers);
-  if (prefs.recentModules) state.recentModules = prefs.recentModules;
+  const bc = new BroadcastChannel('sb26_settings_sync');
+  bc.onmessage = (e) => {
+    const m = e.data || {};
+    if (m.action === 'settings-changed' && m.settings && m.tabId !== window.__sbTabId) {
+      settings = { ...DEFAULT_SETTINGS, ...m.settings };
+      window.settings = settings;
+      applySettingsNow();
+    }
+  };
 } catch (e) {}
 
-function saveUserPrefs() {
-  try { localStorage.setItem(USER_PREFS_KEY, JSON.stringify({ mutedUsers: [...state.mutedUsers], pinnedUsers: [...state.pinnedUsers], recentModules: state.recentModules.slice(0, 8) })); } catch (e) {}
+async function loadUserPrefs() {
+  if (!window.ME?.username) return;
+  try {
+    const res = await API.getUserPrefs(window.ME.username);
+    if (res.prefs) {
+      if (res.prefs.mutedUsers) state.mutedUsers = new Set(res.prefs.mutedUsers);
+      if (res.prefs.pinnedUsers) state.pinnedUsers = new Set(res.prefs.pinnedUsers);
+      if (res.prefs.recentModules) state.recentModules = res.prefs.recentModules;
+    }
+  } catch (e) {
+    console.warn('[prefs] failed to load from server:', e);
+  }
 }
+
+async function saveUserPrefs() {
+  if (!window.ME?.username) return;
+  try {
+    await API.saveUserPrefs(window.ME.username, {
+      mutedUsers: [...state.mutedUsers],
+      pinnedUsers: [...state.pinnedUsers],
+      recentModules: state.recentModules.slice(0, 8),
+    });
+  } catch (e) {
+    console.warn('[prefs] failed to save to server:', e);
+  }
+}
+loadUserPrefs();
 window.saveUserPrefs = saveUserPrefs;
 
 const toast = window.showToast || function () {};
@@ -376,17 +451,25 @@ window.SafeBeef.log = log;
 function showDialog(opts) {
   const buttons = opts.buttons || [{ label: 'Close', action: 'close' }];
   const overlay = document.createElement('div');
-  overlay.className = 'sb-overlay-fullscreen';
-  overlay.style.background = 'rgba(0,0,0,.75)'; overlay.style.backdropFilter = 'blur(6px)'; overlay.style.cursor = 'default';
+  overlay.className = 'modal-overlay';
   const card = document.createElement('div');
-  card.style.cssText = 'background:var(--surface);border:1px solid var(--border-2);border-radius:16px;max-width:600px;width:100%;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--shadow-xl)';
+  card.className = 'modal';
   card.innerHTML = `
-    <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--surface-2)"><div style="font-size:22px">${opts.icon || '🐝'}</div><div style="flex:1"><h3 style="font-size:14px;font-weight:800">${esc(opts.title)}</h3>${opts.subtitle ? `<div style="font-size:11px;color:var(--text-3)">${esc(opts.subtitle)}</div>` : ''}</div><button class="dlg-close" style="background:none;border:none;color:var(--text-3);font-size:22px">×</button></div>
-    <div style="padding:20px;overflow-y:auto;flex:1">${opts.bodyHtml || ''}</div>
-    <div class="dlg-foot" style="padding:16px 20px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end;background:var(--surface-2)">${buttons.map((b, i) => `<button class="btn ${b.class || ''}" data-idx="${i}">${esc(b.label)}</button>`).join('')}</div>`;
+    <div class="modal-header">
+      <div class="modal-icon">${opts.icon || '🐝'}</div>
+      <div>
+        <h3 class="modal-title">${esc(opts.title)}</h3>
+        ${opts.subtitle ? `<div class="modal-subtitle">${esc(opts.subtitle)}</div>` : ''}
+      </div>
+      <button class="modal-close" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">${opts.bodyHtml || ''}</div>
+    <div class="modal-footer">
+      ${buttons.map((b, i) => `<button type="button" class="btn btn-${b.class || 'secondary'}" data-idx="${i}">${esc(b.label)}</button>`).join('')}
+    </div>`;
   overlay.appendChild(card); document.body.appendChild(overlay);
   const close = () => overlay.remove();
-  card.querySelector('.dlg-close').onclick = close;
+  card.querySelector('.modal-close').onclick = close;
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   buttons.forEach((b, i) => { const btn = card.querySelector(`[data-idx="${i}"]`); if (btn) btn.onclick = () => { if (b.action === 'close') close(); else if (typeof b.action === 'function') b.action(); }; });
   return { close, overlay, card };
@@ -579,8 +662,20 @@ function runCommand(cmd) {
   else if (c === 'unhook') window.unhookTarget?.();
   else if (c === 'msg' && parts[1]) window.App?.chatWith(parts[1]);
   else if (c === 'report' && parts[1]) { const reason = parts.slice(2).join(' ') || 'Reported from console'; const res = window.reportUser?.(parts[1], reason, ''); if (res && res.error) log(`<span style="color:var(--red-2)">✕ ${esc(res.error)}</span>`); else log(`<span style="color:var(--green-2)">✓</span> report filed on @${esc(parts[1])}`); }
-  else if (c === 'freeze' && parts[1] && window.AM_PRIVILEGED) { const map = JSON.parse(localStorage.getItem('sb26_frozen_users') || '{}'); map[parts[1]] = { reason: 'Frozen via console', at: Date.now(), by: me.username }; localStorage.setItem('sb26_frozen_users', JSON.stringify(map)); try { window.RT?.emit?.('freeze', { username: parts[1], reason: 'Frozen via console' }); } catch (e) {} log(`<span style="color:var(--purple-2)">🧊 Frozen</span> @${esc(parts[1])}`); }
-  else if (c === 'unfreeze' && parts[1] && window.AM_PRIVILEGED) { const map = JSON.parse(localStorage.getItem('sb26_frozen_users') || '{}'); delete map[parts[1]]; localStorage.setItem('sb26_frozen_users', JSON.stringify(map)); try { window.RT?.emit?.('unfreeze', { username: parts[1] }); } catch (e) {} log(`<span style="color:var(--green-2)">☀ Unfrozen</span> @${esc(parts[1])}`); }
+  else if (c === 'freeze' && parts[1] && window.AM_PRIVILEGED) {
+    API.freezeUser(parts[1], 'Frozen via console').then(() => {
+      _frozenCache = null;
+      try { window.RT?.emit?.('freeze', { username: parts[1], reason: 'Frozen via console' }); } catch (e) {}
+      log(`<span style="color:var(--purple-2)">🧊 Frozen</span> @${esc(parts[1])}`);
+    }).catch(e => log(`<span style="color:var(--red-2)">✕ ${esc(e.message)}</span>`));
+  }
+  else if (c === 'unfreeze' && parts[1] && window.AM_PRIVILEGED) {
+    API.unfreezeUser(parts[1]).then(() => {
+      _frozenCache = null;
+      try { window.RT?.emit?.('unfreeze', { username: parts[1] }); } catch (e) {}
+      log(`<span style="color:var(--green-2)">☀ Unfrozen</span> @${esc(parts[1])}`);
+    }).catch(e => log(`<span style="color:var(--red-2)">✕ ${esc(e.message)}</span>`));
+  }
   else if (c === 'modules') log(`Loaded: ${(window.MODULE_REGISTRY || []).length} modules`);
   else if (c === 'stats') window.App?.openStats();
   else if (c === 'settings') window.App?.openSettings();
@@ -895,18 +990,7 @@ function wireRealtime() {
   });
 }
 
-window.addEventListener('storage', (e) => {
-  if (e.key !== 'sb26_frozen_users') return;
-  setPageTitle();
-  if (isFrozen(me.username) && !document.querySelector('.sb-freeze-overlay')) {
-    const info = getFrozenMap()[me.username];
-    showFreezeOverlay(info?.reason);
-    try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {}
-  } else if (!isFrozen(me.username) && document.querySelector('.sb-freeze-overlay')) {
-    hideFreezeOverlay();
-    try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {}
-  }
-});
+
 
 window.App = {
   chatWith(username) { window.openConversation?.(username); },

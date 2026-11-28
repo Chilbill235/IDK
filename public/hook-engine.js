@@ -1,5 +1,5 @@
 /* ==========================================================================
-   SafeBeef v72 — Hook engine (respects hideFromHooks / showOnline)
+   SafeBeef v84 — Hook engine (Neon DB only, no localStorage)
    ========================================================================== */
 (function () {
   'use strict';
@@ -7,7 +7,7 @@
   const state = () => window.SafeBeef?.state || {};
   const toast = (t, m, ty, d) => window.showToast?.(t, m, ty, d);
   const log = (html) => window.SafeBeef?.log?.(html);
-  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'\u2019'}[c]));
 
   window.hookTarget = function (username) {
     const s = state();
@@ -82,78 +82,62 @@
     }
     const h = s.hooked;
     el.innerHTML = `
-      <div class="hook-mini-card">
-        <div class="hook-mini-avatar" style="background:${h.color}">${esc(h.avatar)}</div>
+      <div class="hook-mini-card" style="cursor:pointer" onclick="window.unhookTarget()">
+        <div class="hook-mini-avatar" style="background:${esc(h.color)}">${esc(h.avatar || '?')}</div>
         <div class="hook-mini-info">
-          <div class="hook-mini-name">${esc(h.display)}</div>
+          <div class="hook-mini-name">${esc(h.display || h.username)}</div>
           <div class="hook-mini-user">@${esc(h.username)}</div>
         </div>
         <div class="hook-mini-actions">
-          <button class="hook-mini-btn" data-hook-act="fire" title="Open modules">⚡</button>
-          <button class="hook-mini-btn danger" data-hook-act="unhook" title="Unhook">✕</button>
+          <button class="hook-mini-btn danger" title="Unhook" aria-label="Unhook ${esc(h.username)}">✕</button>
         </div>
       </div>`;
-    el.querySelector('[data-hook-act="unhook"]').onclick = () => window.unhookTarget();
-    el.querySelector('[data-hook-act="fire"]').onclick = () => {
-      if (window.switchMobileView) window.switchMobileView('modules');
-      const search = document.getElementById('moduleSearch') || document.getElementById('moduleSearchM');
-      search?.focus();
-      toast('Ready to fire', `Modules → @${h.username}`, 'info', 1800);
-    };
   }
 
   function buildStickyChip() {
-    const chip = document.getElementById('hookedBadge');
+    const chip = document.getElementById('stickyChip');
     if (!chip) return;
     const s = state();
-    if (s.hooked) {
-      chip.textContent = '@' + s.hooked.username;
-      chip.style.color = 'var(--amber-2)';
-      chip.style.fontWeight = '800';
-    } else {
-      chip.textContent = 'none';
-      chip.style.color = 'var(--muted)';
-      chip.style.fontWeight = '700';
-    }
+    if (!s.hooked) { chip.style.display = 'none'; return; }
+    chip.style.display = 'inline-flex';
+    chip.innerHTML = `<span class="hook-mini-avatar" style="width:24px;height:24px;font-size:12px;background:${esc(s.hooked.color)}">${esc(s.hooked.avatar || '?')}</span> <strong>${esc(s.hooked.display || s.hooked.username)}</strong> <span class="badge badge-amber">HOOKED</span> <button class="icon-btn" onclick="window.unhookTarget()" aria-label="Unhook">✕</button>`;
   }
 
   function renderOnlineList() {
+    const list = document.getElementById('hookOnlineList');
+    if (!list) return;
     const s = state();
-    ['hookOnlineList', 'hookOnlineListM'].forEach(id => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const others = (s.zombies || []).filter(z => !z.isMe && z.visible !== false && z.hookable !== false);
-      const counter = id === 'hookOnlineList' ? document.getElementById('hookCount') : document.getElementById('hookCountM');
-      if (counter) counter.textContent = others.length;
-
-      if (!others.length) {
-        el.innerHTML = `<div class="hook-list-empty">No other users online<br><small style="opacity:.6;font-size:10px">Open SafeBeef in another tab</small></div>`;
-        return;
-      }
-
-      el.innerHTML = `<div class="hook-list-label">Online · tap to hook</div>` +
-        others.map(z => {
-          const isHooked = s.hooked?.username === z.username;
-          return `
-            <div class="hook-user-row ${isHooked ? 'hooked' : ''}" data-hook-user="${esc(z.username)}">
-              <div class="hook-user-avatar" style="background:${z.color}">${esc(z.avatar)}</div>
-              <div class="hook-user-info">
-                <div class="hook-user-name">${esc(z.display)}</div>
-                <div class="hook-user-uname">@${esc(z.username)}</div>
-              </div>
-              ${isHooked ? '<span class="hook-tag">HOOKED</span>' : '<span class="hook-target-hint">hook →</span>'}
-            </div>`;
-        }).join('');
-
-      el.querySelectorAll('[data-hook-user]').forEach(row => {
-        row.onclick = () => {
-          const u = row.dataset.hookUser;
-          const s2 = state();
-          if (s2.hooked?.username === u) window.unhookTarget();
-          else window.hookTarget(u);
-        };
-      });
+    const zombies = s.zombies || [];
+    const me = window.Auth?.current();
+    const hooked = s.hooked?.username;
+    const hookable = zombies.filter(z => !z.isMe && z.hookable !== false && z.username !== me?.username);
+    if (!hookable.length) {
+      list.innerHTML = `<div class="hook-list-empty">No hookable users online</div>`;
+      return;
+    }
+    list.innerHTML = hookable.map(z => `
+      <div class="hook-user-row ${z.username === hooked ? 'hooked' : ''}" data-username="${esc(z.username)}">
+        <div class="hook-user-avatar" style="background:${esc(z.color)}">${esc(z.avatar || '?')}</div>
+        <div class="hook-user-info">
+          <div class="hook-user-name">${esc(z.display || z.username)}</div>
+          <div class="hook-user-uname">@${esc(z.username)}</div>
+        </div>
+        ${z.username === hooked ? '<span class="hook-tag">HOOKED</span>' : ''}
+        ${!z.username.includes('bot') ? '<span class="hook-target-hint">Click to hook</span>' : ''}
+      </div>`).join('');
+    list.querySelectorAll('.hook-user-row').forEach(row => {
+      row.onclick = () => window.hookTarget(row.dataset.username);
     });
+  }
+
+  async function loadHookLog(target) {
+    try {
+      const res = await API.getHookLogs(target);
+      return res.logs || [];
+    } catch (e) {
+      console.warn('[hook] loadHookLog failed:', e);
+      return [];
+    }
   }
 
   function renderRecentAttacks() {
@@ -164,23 +148,21 @@
     const h = state().hooked;
     if (!h) { el.innerHTML = ''; el.style.display = 'none'; return; }
 
-    const key = 'sb_hook_log_' + [me.username, h.username].sort().join('__');
-    let all = [];
-    try { all = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
-    const attacks = all.filter(e => e.type === 'attack').slice(-3).reverse();
-    if (!attacks.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
-
-    el.style.display = 'block';
-    el.innerHTML = `<div class="hook-list-label">Recent attacks</div>` +
-      attacks.map(a => `
-        <div class="hook-recent-item">
-          <span class="hook-recent-ico">⚡</span>
-          <span class="hook-recent-name">${esc(a.moduleName || a.moduleId || 'Module')}</span>
-          <span class="hook-recent-time">${new Date(a.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        </div>`).join('');
+    loadHookLog(h.username).then(all => {
+      const attacks = all.filter(e => e.type === 'attack').slice(-3).reverse();
+      if (!attacks.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+      el.style.display = 'block';
+      el.innerHTML = `<div class="hook-list-label">Recent attacks</div>` +
+        attacks.map(a => `
+          <div class="hook-recent-item">
+            <span class="hook-recent-ico">⚡</span>
+            <span class="hook-recent-name">${esc(a.moduleName || a.moduleId || 'Module')}</span>
+            <span class="hook-recent-time">${new Date(a.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          </div>`).join('');
+    });
   }
 
-  function addHookLogEntry(entry) {
+  async function addHookLogEntry(entry) {
     const me = window.Auth?.current();
     if (!me) return;
     const s = state();
@@ -204,12 +186,8 @@
       ts: Date.now(),
     };
 
-    const key = 'sb_hook_log_' + [from, to].sort().join('__');
     try {
-      const existing = JSON.parse(localStorage.getItem(key) || '[]');
-      existing.push(logEntry);
-      if (existing.length > 200) existing.shift();
-      localStorage.setItem(key, JSON.stringify(existing));
+      await API.addHookLog(logEntry);
     } catch (e) { console.warn(e); }
 
     window.SafeBeef?.appChannel?.postMessage({ type: 'hook-log', data: logEntry });
@@ -237,35 +215,26 @@
       return false;
     }
     const mod = (window.MODULE_REGISTRY || []).find(m => m.id === moduleId);
-    const me = window.Auth?.current();
-
-    channel.postMessage({
-      type: 'execute-module',
-      moduleId,
-      config: config || {},
-      target: s.hooked.username,
-      targetTabId: s.hooked.tabId,
-      from: me.username,
-      ts: Date.now(),
-    });
-
-    log(`<span style="color:var(--amber-2)">→</span> fired <strong>${esc(mod?.name || moduleId)}</strong> on @${s.hooked.username}`);
-
-    addHookLogEntry({
-      type: 'attack',
-      moduleId,
-      moduleName: mod?.name || moduleId,
-      config,
-      text: `Attack sent: ${mod?.name || moduleId}`,
-      target: s.hooked.username,
-      from: me.username,
-      to: s.hooked.username,
-    });
-
+    if (!mod) { toast('Module not found', moduleId, 'error'); return false; }
+    const payload = { type: 'module', moduleId, config, target: s.hooked.tabId, from: window.Auth.current() };
+    channel.postMessage(payload);
+    toast('Module sent', mod.name + ' → ' + s.hooked.username, 'success', 2000);
+    addHookLogEntry({ type: 'attack', text: `Launched ${mod.name}`, target: s.hooked.username, moduleId, moduleName: mod.name, config, from: window.Auth.current(), to: s.hooked.username });
     return true;
   };
 
-  window.renderHookPanelV28 = renderHookPanel;
-  window.renderHookListV28 = renderOnlineList;
   window.addHookLogEntry = addHookLogEntry;
+  window.refreshHookLogThread = async function () {
+    const s = state();
+    const me = window.Auth?.current();
+    if (!s.hooked || !me) return;
+    const msgs = await loadHookLog(s.hooked.username);
+    const chat = document.getElementById('imsgMessages');
+    if (!chat) return;
+    chat.innerHTML = msgs.map(m => `
+      <div class="imsg-msg them group-start group-end" data-id="${esc(m.id)}">
+        <div class="imsg-msg-bubble">${esc(m.text || '')}</div>
+        <div class="imsg-msg-meta"><span>${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
+      </div>`).join('');
+  };
 })();

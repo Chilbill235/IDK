@@ -1,28 +1,11 @@
 /* ==========================================================================
    SafeBeef v84 — Database Service Layer
-   All persistent data operations
+   All persistent data operations (SQL-only via Neon/PostgreSQL)
    ========================================================================== */
 'use strict';
 
 const { getSql, isDbAvailable } = require('./client.js');
 const crypto = require('crypto');
-
-// In-memory fallbacks for when DB is not available
-const memoryStore = {
-  users: new Map(),
-  bans: new Map(),
-  ipBans: new Map(),
-  pushSubs: new Map(),
-  warnings: new Map(),
-  frozenUsers: new Map(),
-  maintenance: { enabled: false, message: '', enabledBy: '', enabledAt: 0, until: 0 },
-  slowMode: new Map(),
-  chatMessages: [],
-  blocks: new Map(),
-  pinnedMessages: [],
-  userSettings: new Map(),
-  reports: []
-};
 
 function hashPassword(password) {
   return crypto.createHash('sha256').update(password + 'safebeef-salt').digest('hex');
@@ -34,6 +17,13 @@ function verifyPassword(password, hash) {
 
 function now() {
   return Date.now();
+}
+
+function requireDb() {
+  if (!isDbAvailable()) {
+    throw new Error('Database not available - SQL-only persistence required');
+  }
+  return getSql();
 }
 
 async function query(sql, params) {
@@ -48,17 +38,14 @@ async function query(sql, params) {
 }
 
 // ==================== USERS ====================
-async function createUser({ username, displayName, email, password, avatar, color }) {
+async function createUser({ username, displayName, email, password, avatar, color, nameColor, avatarShape, fontStyle, bannerPattern, profileEffect, presence, statusText, statusExpires, bio, pronouns, bioVisibility, showOnline, showLastSeen, allowModDms }) {
   const passwordHash = hashPassword(password);
   let role = 'user';
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT COUNT(*)::int AS c FROM users`;
-      if (!rows[0] || rows[0].c === 0) role = 'owner';
-    } catch (e) {}
-  } else {
-    if (memoryStore.users.size === 0) role = 'owner';
-  }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT COUNT(*)::int AS c FROM users`;
+    if (!rows[0] || rows[0].c === 0) role = 'owner';
+  } catch (e) {}
   const user = {
     username: username.toLowerCase(),
     display_name: displayName || username,
@@ -67,60 +54,83 @@ async function createUser({ username, displayName, email, password, avatar, colo
     role,
     avatar: avatar || username.slice(0, 2).toUpperCase(),
     color: color || '#4d9dff',
+    name_color: nameColor || '',
+    avatar_shape: avatarShape || 'circle',
+    font_style: fontStyle || 'default',
+    banner_pattern: bannerPattern || 'gradient',
+    profile_effect: profileEffect || 'none',
+    presence: presence || 'online',
+    status_text: statusText || '',
+    status_expires: statusExpires || 'never',
+    status_expires_at: null,
+    bio: bio || '',
+    pronouns: pronouns || '',
+    bio_visibility: bioVisibility || 'everyone',
+    show_online: showOnline !== false,
+    show_last_seen: showLastSeen !== false,
+    allow_mod_dms: allowModDms !== false,
     created_at: now(),
     updated_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO users (username, display_name, email, password_hash, role, avatar, color, created_at, updated_at)
-        VALUES (${user.username}, ${user.display_name}, ${user.email}, ${user.password_hash}, ${user.role}, ${user.avatar}, ${user.color}, ${user.created_at}, ${user.updated_at})
-        ON CONFLICT (username) DO UPDATE SET
-          display_name = EXCLUDED.display_name,
-          email = EXCLUDED.email,
-          password_hash = EXCLUDED.password_hash,
-          role = COALESCE(users.role, EXCLUDED.role),
-          avatar = EXCLUDED.avatar,
-          color = EXCLUDED.color,
-          updated_at = EXCLUDED.updated_at
-      `;
-    } catch (e) {
-      console.error('[db] createUser failed:', e.message);
-    }
-  } else {
-    memoryStore.users.set(user.username, user);
+  try {
+    await db`
+      INSERT INTO users (username, display_name, email, password_hash, role, avatar, color, name_color, avatar_shape, font_style, banner_pattern, profile_effect, presence, status_text, status_expires, status_expires_at, bio, pronouns, bio_visibility, show_online, show_last_seen, allow_mod_dms, created_at, updated_at)
+      VALUES (${user.username}, ${user.display_name}, ${user.email}, ${user.password_hash}, ${user.role}, ${user.avatar}, ${user.color}, ${user.name_color}, ${user.avatar_shape}, ${user.font_style}, ${user.banner_pattern}, ${user.profile_effect}, ${user.presence}, ${user.status_text}, ${user.status_expires}, ${user.status_expires_at}, ${user.bio}, ${user.pronouns}, ${user.bio_visibility}, ${user.show_online}, ${user.show_last_seen}, ${user.allow_mod_dms}, ${user.created_at}, ${user.updated_at})
+      ON CONFLICT (username) DO UPDATE SET
+        display_name = EXCLUDED.display_name,
+        email = EXCLUDED.email,
+        password_hash = EXCLUDED.password_hash,
+        role = COALESCE(users.role, EXCLUDED.role),
+        avatar = EXCLUDED.avatar,
+        color = EXCLUDED.color,
+        name_color = EXCLUDED.name_color,
+        avatar_shape = EXCLUDED.avatar_shape,
+        font_style = EXCLUDED.font_style,
+        banner_pattern = EXCLUDED.banner_pattern,
+        profile_effect = EXCLUDED.profile_effect,
+        presence = EXCLUDED.presence,
+        status_text = EXCLUDED.status_text,
+        status_expires = EXCLUDED.status_expires,
+        status_expires_at = EXCLUDED.status_expires_at,
+        bio = EXCLUDED.bio,
+        pronouns = EXCLUDED.pronouns,
+        bio_visibility = EXCLUDED.bio_visibility,
+        show_online = EXCLUDED.show_online,
+        show_last_seen = EXCLUDED.show_last_seen,
+        allow_mod_dms = EXCLUDED.allow_mod_dms,
+        updated_at = EXCLUDED.updated_at
+    `;
+  } catch (e) {
+    console.error('[db] createUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'users', op: 'create', recordId: user.username, username: user.username, meta: { role: user.role, display_name: user.display_name } });
   return user;
 }
 
 async function getUser(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM users WHERE username = ${key}`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] getUser failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM users WHERE username = ${key}`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] getUser failed:', e.message);
+    throw e;
   }
-  return memoryStore.users.get(key) || null;
 }
 
 async function getUserByEmail(email) {
   const key = email.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM users WHERE email = ${key}`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] getUserByEmail failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM users WHERE email = ${key}`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] getUserByEmail failed:', e.message);
+    throw e;
   }
-  for (const user of memoryStore.users.values()) {
-    if (user.email === key) return user;
-  }
-  return null;
 }
 
 async function verifyUser(username, password) {
@@ -131,7 +141,27 @@ async function verifyUser(username, password) {
 
 async function updateUser(username, updates) {
   const key = username.toLowerCase();
-  const allowed = ['display_name', 'email', 'avatar', 'color', 'name_color', 'avatar_shape', 'font_style', 'banner_pattern', 'profile_effect', 'presence', 'status_text', 'status_expires', 'status_expires_at', 'bio', 'pronouns', 'bio_visibility', 'show_online', 'show_last_seen', 'allow_mod_dms'];
+  const allowed = [
+    'display_name',
+    'email',
+    'avatar',
+    'color',
+    'name_color',
+    'avatar_shape',
+    'font_style',
+    'banner_pattern',
+    'profile_effect',
+    'presence',
+    'status_text',
+    'status_expires',
+    'status_expires_at',
+    'bio',
+    'pronouns',
+    'bio_visibility',
+    'show_online',
+    'show_last_seen',
+    'allow_mod_dms',
+  ];
 
   const existing = await getUser(key);
   if (!existing) return null;
@@ -147,52 +177,47 @@ async function updateUser(username, updates) {
   if (!changed) return existing;
   merged.updated_at = now();
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`INSERT INTO users (username, display_name, email, password_hash, role, avatar, color, name_color, avatar_shape, font_style, banner_pattern, profile_effect, presence, status_text, status_expires, status_expires_at, bio, pronouns, bio_visibility, show_online, show_last_seen, allow_mod_dms, created_at, updated_at)
-        VALUES (${merged.username}, ${merged.display_name}, ${merged.email}, ${merged.password_hash}, ${merged.role}, ${merged.avatar}, ${merged.color}, ${merged.name_color}, ${merged.avatar_shape}, ${merged.font_style}, ${merged.banner_pattern}, ${merged.profile_effect}, ${merged.presence}, ${merged.status_text}, ${merged.status_expires}, ${merged.status_expires_at}, ${merged.bio}, ${merged.pronouns}, ${merged.bio_visibility}, ${merged.show_online}, ${merged.show_last_seen}, ${merged.allow_mod_dms}, ${merged.created_at}, ${merged.updated_at})
-        ON CONFLICT (username) DO UPDATE SET
-          display_name = EXCLUDED.display_name,
-          email = EXCLUDED.email,
-          avatar = EXCLUDED.avatar,
-          color = EXCLUDED.color,
-          name_color = EXCLUDED.name_color,
-          avatar_shape = EXCLUDED.avatar_shape,
-          font_style = EXCLUDED.font_style,
-          banner_pattern = EXCLUDED.banner_pattern,
-          profile_effect = EXCLUDED.profile_effect,
-          presence = EXCLUDED.presence,
-          status_text = EXCLUDED.status_text,
-          status_expires = EXCLUDED.status_expires,
-          status_expires_at = EXCLUDED.status_expires_at,
-          bio = EXCLUDED.bio,
-          pronouns = EXCLUDED.pronouns,
-          bio_visibility = EXCLUDED.bio_visibility,
-          show_online = EXCLUDED.show_online,
-          show_last_seen = EXCLUDED.show_last_seen,
-          allow_mod_dms = EXCLUDED.allow_mod_dms,
-          updated_at = EXCLUDED.updated_at`;
-    } catch (e) {
-      console.error('[db] updateUser failed:', e.message);
-    }
-  } else {
-    const user = memoryStore.users.get(key);
-    if (user) {
-      Object.assign(user, updates, { updated_at: now() });
-    }
+  const db = requireDb();
+  try {
+    await db`INSERT INTO users (username, display_name, email, password_hash, role, avatar, color, name_color, avatar_shape, font_style, banner_pattern, profile_effect, presence, status_text, status_expires, status_expires_at, bio, pronouns, bio_visibility, show_online, show_last_seen, allow_mod_dms, created_at, updated_at)
+      VALUES (${merged.username}, ${merged.display_name}, ${merged.email}, ${merged.password_hash}, ${merged.role}, ${merged.avatar}, ${merged.color}, ${merged.name_color}, ${merged.avatar_shape}, ${merged.font_style}, ${merged.banner_pattern}, ${merged.profile_effect}, ${merged.presence}, ${merged.status_text}, ${merged.status_expires}, ${merged.status_expires_at}, ${merged.bio}, ${merged.pronouns}, ${merged.bio_visibility}, ${merged.show_online}, ${merged.show_last_seen}, ${merged.allow_mod_dms}, ${merged.created_at}, ${merged.updated_at})
+      ON CONFLICT (username) DO UPDATE SET
+        display_name = EXCLUDED.display_name,
+        email = EXCLUDED.email,
+        avatar = EXCLUDED.avatar,
+        color = EXCLUDED.color,
+        name_color = EXCLUDED.name_color,
+        avatar_shape = EXCLUDED.avatar_shape,
+        font_style = EXCLUDED.font_style,
+        banner_pattern = EXCLUDED.banner_pattern,
+        profile_effect = EXCLUDED.profile_effect,
+        presence = EXCLUDED.presence,
+        status_text = EXCLUDED.status_text,
+        status_expires = EXCLUDED.status_expires,
+        status_expires_at = EXCLUDED.status_expires_at,
+        bio = EXCLUDED.bio,
+        pronouns = EXCLUDED.pronouns,
+        bio_visibility = EXCLUDED.bio_visibility,
+        show_online = EXCLUDED.show_online,
+        show_last_seen = EXCLUDED.show_last_seen,
+        allow_mod_dms = EXCLUDED.allow_mod_dms,
+        updated_at = EXCLUDED.updated_at`;
+  } catch (e) {
+    console.error('[db] updateUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'users', op: 'update', recordId: key, username: key, meta: updates });
   return await getUser(key);
 }
 
 async function getAllUsers() {
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`SELECT * FROM users`;
-    } catch (e) {
-      console.error('[db] getAllUsers failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    return await db`SELECT * FROM users`;
+  } catch (e) {
+    console.error('[db] getAllUsers failed:', e.message);
+    throw e;
   }
-  return Array.from(memoryStore.users.values());
 }
 
 // ==================== BANS ====================
@@ -209,59 +234,52 @@ async function banUser({ username, reason, bannedBy, durationMs, isPermanent }) 
     is_active: true
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO bans (username, reason, banned_by, duration_ms, expires_at, created_at, is_permanent, is_active)
-        VALUES (${ban.username}, ${ban.reason}, ${ban.banned_by}, ${ban.duration_ms}, ${ban.expires_at}, ${ban.created_at}, ${ban.is_permanent}, ${ban.is_active})
-      `;
-    } catch (e) {
-      console.error('[db] banUser failed:', e.message);
-    }
-  } else {
-    memoryStore.bans.set(ban.username, ban);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO bans (username, reason, banned_by, duration_ms, expires_at, created_at, is_permanent, is_active)
+      VALUES (${ban.username}, ${ban.reason}, ${ban.banned_by}, ${ban.duration_ms}, ${ban.expires_at}, ${ban.created_at}, ${ban.is_permanent}, ${ban.is_active})
+    `;
+  } catch (e) {
+    console.error('[db] banUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'bans', op: 'create', recordId: ban.username, username: ban.username, meta: { reason: ban.reason, banned_by: ban.banned_by, is_permanent: ban.is_permanent } });
   return ban;
 }
 
 async function unbanUser(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      await getSql()`UPDATE bans SET is_active = false WHERE username = ${key} AND is_active = true`;
-    } catch (e) {
-      console.error('[db] unbanUser failed:', e.message);
-    }
-  } else {
-    const ban = memoryStore.bans.get(key);
-    if (ban) ban.is_active = false;
+  const db = requireDb();
+  try {
+    await db`UPDATE bans SET is_active = false WHERE username = ${key} AND is_active = true`;
+  } catch (e) {
+    console.error('[db] unbanUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'bans', op: 'delete', recordId: key, username: key, meta: { action: 'unban' } });
 }
 
 async function getActiveBan(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM bans WHERE username = ${key} AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] getActiveBan failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM bans WHERE username = ${key} AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] getActiveBan failed:', e.message);
+    throw e;
   }
-  const ban = memoryStore.bans.get(key);
-  if (ban && ban.is_active && (ban.is_permanent || (ban.expires_at && ban.expires_at > now()))) return ban;
-  return null;
 }
 
 async function getAllBans() {
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`SELECT * FROM bans WHERE is_active = true ORDER BY created_at DESC`;
-    } catch (e) {
-      console.error('[db] getAllBans failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    return await db`SELECT * FROM bans WHERE is_active = true ORDER BY created_at DESC`;
+  } catch (e) {
+    console.error('[db] getAllBans failed:', e.message);
+    throw e;
   }
-  return Array.from(memoryStore.bans.values()).filter(b => b.is_active);
 }
 
 // ==================== IP BANS ====================
@@ -279,58 +297,48 @@ async function banIP({ ip, fingerprint, reason, bannedBy, durationMs, isPermanen
     is_active: true
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO ip_bans (ip, fingerprint, reason, banned_by, duration_ms, expires_at, created_at, is_permanent, is_active)
-        VALUES (${ban.ip}, ${ban.fingerprint}, ${ban.reason}, ${ban.banned_by}, ${ban.duration_ms}, ${ban.expires_at}, ${ban.created_at}, ${ban.is_permanent}, ${ban.is_active})
-      `;
-    } catch (e) {
-      console.error('[db] banIP failed:', e.message);
-    }
-  } else {
-    memoryStore.ipBans.set(ip, ban);
-    if (fingerprint) memoryStore.ipBans.set(`fp:${fingerprint}`, ban);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO ip_bans (ip, fingerprint, reason, banned_by, duration_ms, expires_at, created_at, is_permanent, is_active)
+      VALUES (${ban.ip}, ${ban.fingerprint}, ${ban.reason}, ${ban.banned_by}, ${ban.duration_ms}, ${ban.expires_at}, ${ban.created_at}, ${ban.is_permanent}, ${ban.is_active})
+    `;
+  } catch (e) {
+    console.error('[db] banIP failed:', e.message);
+    throw e;
   }
   return ban;
 }
 
 async function unbanIP(ip) {
-  if (isDbAvailable()) {
-    try {
-      await getSql()`UPDATE ip_bans SET is_active = false WHERE ip = ${ip} AND is_active = true`;
-    } catch (e) {
-      console.error('[db] unbanIP failed:', e.message);
-    }
-  } else {
-    const ban = memoryStore.ipBans.get(ip);
-    if (ban) ban.is_active = false;
+  const db = requireDb();
+  try {
+    await db`UPDATE ip_bans SET is_active = false WHERE ip = ${ip} AND is_active = true`;
+  } catch (e) {
+    console.error('[db] unbanIP failed:', e.message);
+    throw e;
   }
 }
 
 async function checkIPBan(ip, fingerprint) {
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM ip_bans WHERE (ip = ${ip} OR fingerprint = ${fingerprint}) AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] checkIPBan failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM ip_bans WHERE (ip = ${ip} OR fingerprint = ${fingerprint}) AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] checkIPBan failed:', e.message);
+    throw e;
   }
-  const ban = memoryStore.ipBans.get(ip) || memoryStore.ipBans.get(`fp:${fingerprint}`);
-  if (ban && ban.is_active && (ban.is_permanent || (ban.expires_at && ban.expires_at > now()))) return ban;
-  return null;
 }
 
 async function getAllIPBans() {
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`SELECT * FROM ip_bans WHERE is_active = true ORDER BY created_at DESC`;
-    } catch (e) {
-      console.error('[db] getAllIPBans failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    return await db`SELECT * FROM ip_bans WHERE is_active = true ORDER BY created_at DESC`;
+  } catch (e) {
+    console.error('[db] getAllIPBans failed:', e.message);
+    throw e;
   }
-  return Array.from(memoryStore.ipBans.values()).filter(b => b.is_active && !b.ip?.startsWith('fp:'));
 }
 
 // ==================== PUSH SUBSCRIPTIONS ====================
@@ -344,63 +352,54 @@ async function savePushSubscription({ endpoint, keys, username }) {
     last_used_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO push_subscriptions (endpoint, p256dh, auth, username, created_at, last_used_at)
-        VALUES (${sub.endpoint}, ${sub.p256dh}, ${sub.auth}, ${sub.username}, ${sub.created_at}, ${sub.last_used_at})
-        ON CONFLICT (endpoint) DO UPDATE SET
-          p256dh = EXCLUDED.p256dh,
-          auth = EXCLUDED.auth,
-          username = EXCLUDED.username,
-          last_used_at = EXCLUDED.last_used_at
-      `;
-    } catch (e) {
-      console.error('[db] savePushSubscription failed:', e.message);
-    }
-  } else {
-    memoryStore.pushSubs.set(endpoint, sub);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO push_subscriptions (endpoint, p256dh, auth, username, created_at, last_used_at)
+      VALUES (${sub.endpoint}, ${sub.p256dh}, ${sub.auth}, ${sub.username}, ${sub.created_at}, ${sub.last_used_at})
+      ON CONFLICT (endpoint) DO UPDATE SET
+        p256dh = EXCLUDED.p256dh,
+        auth = EXCLUDED.auth,
+        username = EXCLUDED.username,
+        last_used_at = EXCLUDED.last_used_at
+    `;
+  } catch (e) {
+    console.error('[db] savePushSubscription failed:', e.message);
+    throw e;
   }
   return sub;
 }
 
 async function removePushSubscription(endpoint) {
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`;
-    } catch (e) {
-      console.error('[db] removePushSubscription failed:', e.message);
-    }
-  } else {
-    memoryStore.pushSubs.delete(endpoint);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM push_subscriptions WHERE endpoint = ${endpoint}`;
+  } catch (e) {
+    console.error('[db] removePushSubscription failed:', e.message);
+    throw e;
   }
 }
 
 async function getPushSubscriptions(username = null) {
-  if (isDbAvailable()) {
-    try {
-      if (username) {
-        return await getSql()`SELECT * FROM push_subscriptions WHERE username = ${username.toLowerCase()}`;
-      }
-      return await getSql()`SELECT * FROM push_subscriptions`;
-    } catch (e) {
-      console.error('[db] getPushSubscriptions failed:', e.message);
+  const db = requireDb();
+  try {
+    if (username) {
+      return await db`SELECT * FROM push_subscriptions WHERE username = ${username.toLowerCase()}`;
     }
+    return await db`SELECT * FROM push_subscriptions`;
+  } catch (e) {
+    console.error('[db] getPushSubscriptions failed:', e.message);
+    throw e;
   }
-  const subs = Array.from(memoryStore.pushSubs.values());
-  return username ? subs.filter(s => s.username === username.toLowerCase()) : subs;
 }
 
 async function updatePushSubscriptionLastUsed(endpoint) {
-  if (isDbAvailable()) {
-    try {
-      await getSql()`UPDATE push_subscriptions SET last_used_at = ${now()} WHERE endpoint = ${endpoint}`;
-    } catch (e) {
-      console.error('[db] updatePushSubscriptionLastUsed failed:', e.message);
-    }
-  } else {
-    const sub = memoryStore.pushSubs.get(endpoint);
-    if (sub) sub.last_used_at = now();
+  const db = requireDb();
+  try {
+    await db`UPDATE push_subscriptions SET last_used_at = ${now()} WHERE endpoint = ${endpoint}`;
+  } catch (e) {
+    console.error('[db] updatePushSubscriptionLastUsed failed:', e.message);
+    throw e;
   }
 }
 
@@ -414,46 +413,41 @@ async function addWarning({ username, reason, warnedBy, expiresAt }) {
     expires_at: expiresAt
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO warnings (username, reason, warned_by, created_at, expires_at)
-        VALUES (${warning.username}, ${warning.reason}, ${warning.warned_by}, ${warning.created_at}, ${warning.expires_at})
-      `;
-    } catch (e) {
-      console.error('[db] addWarning failed:', e.message);
-    }
-  } else {
-    if (!memoryStore.warnings.has(warning.username)) memoryStore.warnings.set(warning.username, []);
-    memoryStore.warnings.get(warning.username).push(warning);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO warnings (username, reason, warned_by, created_at, expires_at)
+      VALUES (${warning.username}, ${warning.reason}, ${warning.warned_by}, ${warning.created_at}, ${warning.expires_at})
+    `;
+  } catch (e) {
+    console.error('[db] addWarning failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'warnings', op: 'create', recordId: warning.username, username: warning.username, meta: { reason: warning.reason, warned_by: warning.warned_by } });
   return warning;
 }
 
 async function getWarnings(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`SELECT * FROM warnings WHERE username = ${key} AND (expires_at IS NULL OR expires_at > ${now()}) ORDER BY created_at DESC`;
-    } catch (e) {
-      console.error('[db] getWarnings failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    return await db`SELECT * FROM warnings WHERE username = ${key} AND (expires_at IS NULL OR expires_at > ${now()}) ORDER BY created_at DESC`;
+  } catch (e) {
+    console.error('[db] getWarnings failed:', e.message);
+    throw e;
   }
-  const warnings = memoryStore.warnings.get(key) || [];
-  return warnings.filter(w => !w.expires_at || w.expires_at > now());
 }
 
 async function clearWarnings(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM warnings WHERE username = ${key}`;
-    } catch (e) {
-      console.error('[db] clearWarnings failed:', e.message);
-    }
-  } else {
-    memoryStore.warnings.delete(key);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM warnings WHERE username = ${key}`;
+  } catch (e) {
+    console.error('[db] clearWarnings failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'warnings', op: 'delete', recordId: key, username: key, meta: { action: 'clear_warnings' } });
 }
 
 // ==================== FROZEN USERS ====================
@@ -465,80 +459,76 @@ async function freezeUser({ username, frozenBy, reason }) {
     created_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO frozen_users (username, frozen_by, reason, created_at)
-        VALUES (${frozen.username}, ${frozen.frozen_by}, ${frozen.reason}, ${frozen.created_at})
-        ON CONFLICT (username) DO UPDATE SET frozen_by = EXCLUDED.frozen_by, reason = EXCLUDED.reason, created_at = EXCLUDED.created_at
-      `;
-    } catch (e) {
-      console.error('[db] freezeUser failed:', e.message);
-    }
-  } else {
-    memoryStore.frozenUsers.set(frozen.username, frozen);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO frozen_users (username, frozen_by, reason, created_at)
+      VALUES (${frozen.username}, ${frozen.frozen_by}, ${frozen.reason}, ${frozen.created_at})
+      ON CONFLICT (username) DO UPDATE SET frozen_by = EXCLUDED.frozen_by, reason = EXCLUDED.reason, created_at = EXCLUDED.created_at
+    `;
+  } catch (e) {
+    console.error('[db] freezeUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'frozen_users', op: 'create', recordId: frozen.username, username: frozen.username, meta: { reason: frozen.reason, frozen_by: frozen.frozen_by } });
   return frozen;
 }
 
 async function unfreezeUser(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM frozen_users WHERE username = ${key}`;
-    } catch (e) {
-      console.error('[db] unfreezeUser failed:', e.message);
-    }
-  } else {
-    memoryStore.frozenUsers.delete(key);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM frozen_users WHERE username = ${key}`;
+  } catch (e) {
+    console.error('[db] unfreezeUser failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'frozen_users', op: 'delete', recordId: key, username: key, meta: { action: 'unfreeze' } });
 }
 
 async function isFrozen(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM frozen_users WHERE username = ${key}`;
-      return !!rows[0];
-    } catch (e) {
-      console.error('[db] isFrozen failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM frozen_users WHERE username = ${key}`;
+    return !!rows[0];
+  } catch (e) {
+    console.error('[db] isFrozen failed:', e.message);
+    throw e;
   }
-  return !!memoryStore.frozenUsers.get(key);
 }
 
 async function getFrozenUser(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM frozen_users WHERE username = ${key}`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] getFrozenUser failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM frozen_users WHERE username = ${key}`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] getFrozenUser failed:', e.message);
+    throw e;
   }
-  return memoryStore.frozenUsers.get(key) || null;
 }
 
 // ==================== MAINTENANCE ====================
 async function getMaintenanceState() {
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM maintenance_state WHERE id = 1`;
-      if (rows[0]) {
-        return {
-          enabled: rows[0].enabled,
-          message: rows[0].message || '',
-          enabled_by: rows[0].enabled_by || '',
-          enabled_at: rows[0].enabled_at || 0,
-          until: rows[0].until || 0
-        };
-      }
-    } catch (e) {
-      console.error('[db] getMaintenanceState failed:', e.message);
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM maintenance_state WHERE id = 1`;
+    if (rows[0]) {
+      return {
+        enabled: rows[0].enabled,
+        message: rows[0].message || '',
+        enabled_by: rows[0].enabled_by || '',
+        enabled_at: rows[0].enabled_at || 0,
+        until: rows[0].until || 0
+      };
     }
+  } catch (e) {
+    console.error('[db] getMaintenanceState failed:', e.message);
+    throw e;
   }
-  return memoryStore.maintenance;
+  return { enabled: false, message: '', enabled_by: '', enabled_at: 0, until: 0 };
 }
 
 async function setMaintenanceState({ enabled, message, enabledBy, until }) {
@@ -550,24 +540,23 @@ async function setMaintenanceState({ enabled, message, enabledBy, until }) {
     until: until || 0
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        UPDATE maintenance_state SET
-          enabled = ${state.enabled},
-          message = ${state.message},
-          enabled_by = ${state.enabled_by},
-          enabled_at = ${state.enabled_at},
-          until = ${state.until},
-          updated_at = ${now()}
-        WHERE id = 1
-      `;
-    } catch (e) {
-      console.error('[db] setMaintenanceState failed:', e.message);
-    }
-  } else {
-    memoryStore.maintenance = state;
+  const db = requireDb();
+  try {
+    await db`
+      UPDATE maintenance_state SET
+        enabled = ${state.enabled},
+        message = ${state.message},
+        enabled_by = ${state.enabled_by},
+        enabled_at = ${state.enabled_at},
+        until = ${state.until},
+        updated_at = ${now()}
+      WHERE id = 1
+    `;
+  } catch (e) {
+    console.error('[db] setMaintenanceState failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'maintenance_state', op: 'update', recordId: '1', username: state.enabled_by, meta: { enabled: state.enabled, message: state.message } });
   return state;
 }
 
@@ -582,92 +571,76 @@ async function setSlowMode({ username, seconds, setBy }) {
     created_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO slow_mode (username, seconds, since, set_by, created_at)
-        VALUES (${slow.username}, ${slow.seconds}, ${slow.since}, ${slow.set_by}, ${slow.created_at})
-        ON CONFLICT (username) DO UPDATE SET seconds = EXCLUDED.seconds, since = EXCLUDED.since, set_by = EXCLUDED.set_by, created_at = EXCLUDED.created_at
-      `;
-    } catch (e) {
-      console.error('[db] setSlowMode failed:', e.message);
-    }
-  } else {
-    memoryStore.slowMode.set(key, slow);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO slow_mode (username, seconds, since, set_by, created_at)
+      VALUES (${slow.username}, ${slow.seconds}, ${slow.since}, ${slow.set_by}, ${slow.created_at})
+      ON CONFLICT (username) DO UPDATE SET seconds = EXCLUDED.seconds, since = EXCLUDED.since, set_by = EXCLUDED.set_by, created_at = EXCLUDED.created_at
+    `;
+  } catch (e) {
+    console.error('[db] setSlowMode failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'slow_mode', op: 'create', recordId: slow.username, username: slow.username, meta: { seconds: slow.seconds, set_by: slow.set_by } });
   return slow;
 }
 
 async function getSlowMode(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM slow_mode WHERE username = ${key}`;
-      return rows[0] || null;
-    } catch (e) {
-      console.error('[db] getSlowMode failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM slow_mode WHERE username = ${key}`;
+    return rows[0] || null;
+  } catch (e) {
+    console.error('[db] getSlowMode failed:', e.message);
+    throw e;
   }
-  return memoryStore.slowMode.get(key) || null;
 }
 
 async function clearSlowMode(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM slow_mode WHERE username = ${key}`;
-    } catch (e) {
-      console.error('[db] clearSlowMode failed:', e.message);
-    }
-  } else {
-    memoryStore.slowMode.delete(key);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM slow_mode WHERE username = ${key}`;
+  } catch (e) {
+    console.error('[db] clearSlowMode failed:', e.message);
+    throw e;
   }
 }
 
 async function getAllFrozenUsers() {
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM frozen_users`;
-      return rows;
-    } catch (e) {
-      console.error('[db] getAllFrozenUsers failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM frozen_users`;
+    return rows;
+  } catch (e) {
+    console.error('[db] getAllFrozenUsers failed:', e.message);
+    throw e;
   }
-  return Array.from(memoryStore.frozenUsers.values());
 }
 
 async function getAllSlowMode() {
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM slow_mode`;
-      return rows;
-    } catch (e) {
-      console.error('[db] getAllSlowMode failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM slow_mode`;
+    return rows;
+  } catch (e) {
+    console.error('[db] getAllSlowMode failed:', e.message);
+    throw e;
   }
-  return Array.from(memoryStore.slowMode.values());
 }
 
 async function getAllMutes() {
   // Mutes are stored as warnings with [MUTE] prefix in the warnings table
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT * FROM warnings WHERE reason LIKE '[MUTE]%'`;
-      return rows;
-    } catch (e) {
-      console.error('[db] getAllMutes failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT * FROM warnings WHERE reason LIKE '[MUTE]%'`;
+    return rows;
+  } catch (e) {
+    console.error('[db] getAllMutes failed:', e.message);
+    throw e;
   }
-  // Fallback: filter memoryStore.warnings for [MUTE] prefix
-  const mutes = [];
-  for (const [key, warns] of memoryStore.warnings) {
-    for (const w of warns) {
-      if (w.reason && w.reason.startsWith('[MUTE]')) {
-        mutes.push({ ...w, username: key });
-      }
-    }
-  }
-  return mutes;
 }
 
 // ==================== CHAT MESSAGES ====================
@@ -686,76 +659,81 @@ async function saveChatMessage({ messageId, fromUsername, toUsername, messageTyp
     deleted: false
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO chat_messages (message_id, from_username, to_username, message_type, text, data, sent_at, delivered_at, read_at, edited_at, deleted)
-        VALUES (${msg.message_id}, ${msg.from_username}, ${msg.to_username}, ${msg.message_type}, ${msg.text}, ${msg.data}, ${msg.sent_at}, ${msg.delivered_at}, ${msg.read_at}, ${msg.edited_at}, ${msg.deleted})
-        ON CONFLICT (message_id) DO UPDATE SET
-          text = EXCLUDED.text,
-          data = EXCLUDED.data,
-          delivered_at = EXCLUDED.delivered_at,
-          read_at = EXCLUDED.read_at,
-          edited_at = EXCLUDED.edited_at,
-          deleted = EXCLUDED.deleted
-      `;
-    } catch (e) {
-      console.error('[db] saveChatMessage failed:', e.message);
-    }
-  } else {
-    memoryStore.chatMessages.push(msg);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO chat_messages (message_id, from_username, to_username, message_type, text, data, sent_at, delivered_at, read_at, edited_at, deleted)
+      VALUES (${msg.message_id}, ${msg.from_username}, ${msg.to_username}, ${msg.message_type}, ${msg.text}, ${msg.data}, ${msg.sent_at}, ${msg.delivered_at}, ${msg.read_at}, ${msg.edited_at}, ${msg.deleted})
+      ON CONFLICT (message_id) DO UPDATE SET
+        text = EXCLUDED.text,
+        data = EXCLUDED.data,
+        delivered_at = EXCLUDED.delivered_at,
+        read_at = EXCLUDED.read_at,
+        edited_at = EXCLUDED.edited_at,
+        deleted = EXCLUDED.deleted
+    `;
+  } catch (e) {
+    console.error('[db] saveChatMessage failed:', e.message);
+    throw e;
   }
+  await recordChange({ table: 'chat_messages', op: 'create', recordId: msg.message_id, username: msg.from_username, meta: { to_username: msg.to_username, message_type: msg.message_type } });
   return msg;
 }
 
-async function getChatMessages(user1, user2, limit = 100) {
+async function getChatMessages(user1, user2, before, limit = 100) {
   const u1 = user1.toLowerCase();
   const u2 = user2.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`
+  const db = requireDb();
+  try {
+    let query;
+    const beforeNum = parseInt(before, 10);
+    const hasBefore = !isNaN(beforeNum);
+    if (hasBefore) {
+      query = db`
+        SELECT * FROM chat_messages
+        WHERE ((from_username = ${u1} AND to_username = ${u2})
+            OR (from_username = ${u2} AND to_username = ${u1}))
+          AND sent_at < ${beforeNum}
+        ORDER BY sent_at DESC
+        LIMIT ${limit}
+      `;
+    } else {
+      query = db`
         SELECT * FROM chat_messages
         WHERE (from_username = ${u1} AND to_username = ${u2})
            OR (from_username = ${u2} AND to_username = ${u1})
         ORDER BY sent_at DESC
         LIMIT ${limit}
       `;
-    } catch (e) {
-      console.error('[db] getChatMessages failed:', e.message);
     }
+    return await query;
+  } catch (e) {
+    console.error('[db] getChatMessages failed:', e.message);
+    throw e;
   }
-  return memoryStore.chatMessages
-    .filter(m => (m.from_username === u1 && m.to_username === u2) || (m.from_username === u2 && m.to_username === u1))
-    .sort((a, b) => b.sent_at - a.sent_at)
-    .slice(0, limit);
 }
 
 async function updateChatMessage(messageId, updates) {
-  if (isDbAvailable()) {
-    try {
-      for (const [k, v] of Object.entries(updates)) {
-        if (k === 'text') {
-          await getSql()`UPDATE chat_messages SET text = ${v} WHERE message_id = ${messageId}`;
-        } else if (k === 'data') {
-          await getSql()`UPDATE chat_messages SET data = ${JSON.stringify(v)} WHERE message_id = ${messageId}`;
-        } else if (k === 'delivered_at') {
-          await getSql()`UPDATE chat_messages SET delivered_at = ${v} WHERE message_id = ${messageId}`;
-        } else if (k === 'read_at') {
-          await getSql()`UPDATE chat_messages SET read_at = ${v} WHERE message_id = ${messageId}`;
-        } else if (k === 'edited_at') {
-          await getSql()`UPDATE chat_messages SET edited_at = ${v} WHERE message_id = ${messageId}`;
-        } else if (k === 'deleted') {
-          await getSql()`UPDATE chat_messages SET deleted = ${v} WHERE message_id = ${messageId}`;
-        }
+  const db = requireDb();
+  try {
+    for (const [k, v] of Object.entries(updates)) {
+      if (k === 'text') {
+        await db`UPDATE chat_messages SET text = ${v} WHERE message_id = ${messageId}`;
+      } else if (k === 'data') {
+        await db`UPDATE chat_messages SET data = ${JSON.stringify(v)} WHERE message_id = ${messageId}`;
+      } else if (k === 'delivered_at') {
+        await db`UPDATE chat_messages SET delivered_at = ${v} WHERE message_id = ${messageId}`;
+      } else if (k === 'read_at') {
+        await db`UPDATE chat_messages SET read_at = ${v} WHERE message_id = ${messageId}`;
+      } else if (k === 'edited_at') {
+        await db`UPDATE chat_messages SET edited_at = ${v} WHERE message_id = ${messageId}`;
+      } else if (k === 'deleted') {
+        await db`UPDATE chat_messages SET deleted = ${v} WHERE message_id = ${messageId}`;
       }
-    } catch (e) {
-      console.error('[db] updateChatMessage failed:', e.message);
     }
-  } else {
-    const idx = memoryStore.chatMessages.findIndex(m => m.message_id === messageId);
-    if (idx !== -1) {
-      Object.assign(memoryStore.chatMessages[idx], updates);
-    }
+  } catch (e) {
+    console.error('[db] updateChatMessage failed:', e.message);
+    throw e;
   }
 }
 
@@ -764,19 +742,16 @@ async function blockUser({ blocker, blocked }) {
   const b1 = blocker.toLowerCase();
   const b2 = blocked.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO blocks (blocker, blocked, created_at)
-        VALUES (${b1}, ${b2}, ${now()})
-        ON CONFLICT (blocker, blocked) DO NOTHING
-      `;
-    } catch (e) {
-      console.error('[db] blockUser failed:', e.message);
-    }
-  } else {
-    if (!memoryStore.blocks.has(b1)) memoryStore.blocks.set(b1, new Set());
-    memoryStore.blocks.get(b1).add(b2);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO blocks (blocker, blocked, created_at)
+      VALUES (${b1}, ${b2}, ${now()})
+      ON CONFLICT (blocker, blocked) DO NOTHING
+    `;
+  } catch (e) {
+    console.error('[db] blockUser failed:', e.message);
+    throw e;
   }
 }
 
@@ -784,15 +759,12 @@ async function unblockUser({ blocker, blocked }) {
   const b1 = blocker.toLowerCase();
   const b2 = blocked.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM blocks WHERE blocker = ${b1} AND blocked = ${b2}`;
-    } catch (e) {
-      console.error('[db] unblockUser failed:', e.message);
-    }
-  } else {
-    const set = memoryStore.blocks.get(b1);
-    if (set) set.delete(b2);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM blocks WHERE blocker = ${b1} AND blocked = ${b2}`;
+  } catch (e) {
+    console.error('[db] unblockUser failed:', e.message);
+    throw e;
   }
 }
 
@@ -800,15 +772,14 @@ async function isBlocked(blocker, blocked) {
   const b1 = blocker.toLowerCase();
   const b2 = blocked.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT 1 FROM blocks WHERE blocker = ${b1} AND blocked = ${b2}`;
-      return rows.length > 0;
-    } catch (e) {
-      console.error('[db] isBlocked failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT 1 FROM blocks WHERE blocker = ${b1} AND blocked = ${b2}`;
+    return rows.length > 0;
+  } catch (e) {
+    console.error('[db] isBlocked failed:', e.message);
+    throw e;
   }
-  return memoryStore.blocks.get(b1)?.has(b2) || false;
 }
 
 async function isBlockedEither(user1, user2) {
@@ -831,17 +802,15 @@ async function pinMessage({ user1, user2, messageId, text, fromUsername, pinnedB
     pinned_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO pinned_messages (user1, user2, message_id, text, from_username, pinned_by, pinned_at)
-        VALUES (${pin.user1}, ${pin.user2}, ${pin.message_id}, ${pin.text}, ${pin.from_username}, ${pin.pinned_by}, ${pin.pinned_at})
-      `;
-    } catch (e) {
-      console.error('[db] pinMessage failed:', e.message);
-    }
-  } else {
-    memoryStore.pinnedMessages.push(pin);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO pinned_messages (user1, user2, message_id, text, from_username, pinned_by, pinned_at)
+      VALUES (${pin.user1}, ${pin.user2}, ${pin.message_id}, ${pin.text}, ${pin.from_username}, ${pin.pinned_by}, ${pin.pinned_at})
+    `;
+  } catch (e) {
+    console.error('[db] pinMessage failed:', e.message);
+    throw e;
   }
   return pin;
 }
@@ -850,61 +819,54 @@ async function getPinnedMessages(user1, user2) {
   const u1 = user1.toLowerCase();
   const u2 = user2.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      return await getSql()`SELECT * FROM pinned_messages WHERE (user1 = ${u1} AND user2 = ${u2}) OR (user1 = ${u2} AND user2 = ${u1}) ORDER BY pinned_at DESC`;
-    } catch (e) {
-      console.error('[db] getPinnedMessages failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    return await db`SELECT * FROM pinned_messages WHERE (user1 = ${u1} AND user2 = ${u2}) OR (user1 = ${u2} AND user2 = ${u1}) ORDER BY pinned_at DESC`;
+  } catch (e) {
+    console.error('[db] getPinnedMessages failed:', e.message);
+    throw e;
   }
-  return memoryStore.pinnedMessages.filter(p => (p.user1 === u1 && p.user2 === u2) || (p.user1 === u2 && p.user2 === u1));
 }
 
 async function unpinMessage(user1, user2, messageId) {
   const u1 = user1.toLowerCase();
   const u2 = user2.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`DELETE FROM pinned_messages WHERE ((user1 = ${u1} AND user2 = ${u2}) OR (user1 = ${u2} AND user2 = ${u1})) AND message_id = ${messageId}`;
-    } catch (e) {
-      console.error('[db] unpinMessage failed:', e.message);
-    }
-  } else {
-    const idx = memoryStore.pinnedMessages.findIndex(p => ((p.user1 === u1 && p.user2 === u2) || (p.user1 === u2 && p.user2 === u1)) && p.message_id === messageId);
-    if (idx !== -1) memoryStore.pinnedMessages.splice(idx, 1);
+  const db = requireDb();
+  try {
+    await db`DELETE FROM pinned_messages WHERE ((user1 = ${u1} AND user2 = ${u2}) OR (user1 = ${u2} AND user2 = ${u1})) AND message_id = ${messageId}`;
+  } catch (e) {
+    console.error('[db] unpinMessage failed:', e.message);
+    throw e;
   }
 }
 
 // ==================== USER SETTINGS ====================
 async function getUserSettings(username) {
   const key = username.toLowerCase();
-  if (isDbAvailable()) {
-    try {
-      const rows = await getSql()`SELECT settings FROM user_settings WHERE username = ${key}`;
-      return rows[0]?.settings || {};
-    } catch (e) {
-      console.error('[db] getUserSettings failed:', e.message);
-    }
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT settings FROM user_settings WHERE username = ${key}`;
+    return rows[0]?.settings || {};
+  } catch (e) {
+    console.error('[db] getUserSettings failed:', e.message);
+    throw e;
   }
-  return memoryStore.userSettings.get(key) || {};
 }
 
 async function saveUserSettings(username, settings) {
   const key = username.toLowerCase();
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO user_settings (username, settings, updated_at)
-        VALUES (${key}, ${JSON.stringify(settings)}, ${now()})
-        ON CONFLICT (username) DO UPDATE SET settings = EXCLUDED.settings, updated_at = EXCLUDED.updated_at
-      `;
-    } catch (e) {
-      console.error('[db] saveUserSettings failed:', e.message);
-    }
-  } else {
-    memoryStore.userSettings.set(key, settings);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO user_settings (username, settings, updated_at)
+      VALUES (${key}, ${JSON.stringify(settings)}, ${now()})
+      ON CONFLICT (username) DO UPDATE SET settings = EXCLUDED.settings, updated_at = EXCLUDED.updated_at
+    `;
+  } catch (e) {
+    console.error('[db] saveUserSettings failed:', e.message);
+    throw e;
   }
 }
 
@@ -921,84 +883,282 @@ async function createReport({ reporter, reported, reason, messageId }) {
     created_at: now()
   };
 
-  if (isDbAvailable()) {
-    try {
-      await getSql()`
-        INSERT INTO reports (reporter, reported, reason, message_id, status, created_at)
-        VALUES (${report.reporter}, ${report.reported}, ${report.reason}, ${report.message_id}, ${report.status}, ${report.created_at})
-      `;
-    } catch (e) {
-      console.error('[db] createReport failed:', e.message);
-    }
-  } else {
-    memoryStore.reports.push(report);
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO reports (reporter, reported, reason, message_id, status, created_at)
+      VALUES (${report.reporter}, ${report.reported}, ${report.reason}, ${report.message_id}, ${report.status}, ${report.created_at})
+    `;
+  } catch (e) {
+    console.error('[db] createReport failed:', e.message);
+    throw e;
   }
   return report;
 }
 
 async function getReports(status = null) {
-  if (isDbAvailable()) {
-    try {
-      if (status) {
-        return await getSql()`SELECT * FROM reports WHERE status = ${status} ORDER BY created_at DESC`;
-      }
-      return await getSql()`SELECT * FROM reports ORDER BY created_at DESC`;
-    } catch (e) {
-      console.error('[db] getReports failed:', e.message);
+  const db = requireDb();
+  try {
+    if (status) {
+      return await db`SELECT * FROM reports WHERE status = ${status} ORDER BY created_at DESC`;
     }
+    return await db`SELECT * FROM reports ORDER BY created_at DESC`;
+  } catch (e) {
+    console.error('[db] getReports failed:', e.message);
+    throw e;
   }
-  return status
-    ? memoryStore.reports.filter(r => r.status === status)
-    : [...memoryStore.reports].sort((a, b) => b.created_at - a.created_at);
 }
 
 async function updateReport(reportId, updates) {
-  if (isDbAvailable()) {
-    try {
-      for (const [k, v] of Object.entries(updates)) {
-        if (k === 'status') {
-          await getSql()`UPDATE reports SET status = ${v} WHERE id = ${reportId}`;
-        } else if (k === 'handled_by') {
-          await getSql()`UPDATE reports SET handled_by = ${v} WHERE id = ${reportId}`;
-        } else if (k === 'handled_at') {
-          await getSql()`UPDATE reports SET handled_at = ${v} WHERE id = ${reportId}`;
-        }
+  const db = requireDb();
+  try {
+    for (const [k, v] of Object.entries(updates)) {
+      if (k === 'status') {
+        await db`UPDATE reports SET status = ${v} WHERE id = ${reportId}`;
+      } else if (k === 'handled_by') {
+        await db`UPDATE reports SET handled_by = ${v} WHERE id = ${reportId}`;
+      } else if (k === 'handled_at') {
+        await db`UPDATE reports SET handled_at = ${v} WHERE id = ${reportId}`;
       }
-    } catch (e) {
-      console.error('[db] updateReport failed:', e.message);
     }
-  } else {
-    const report = memoryStore.reports.find(r => r.id === reportId);
-    if (report) Object.assign(report, updates);
+  } catch (e) {
+    console.error('[db] updateReport failed:', e.message);
+    throw e;
   }
 }
 
 // ==================== RESET (dev only) ====================
 async function reset() {
-  if (isDbAvailable()) {
-    const sql = getSql();
-    try {
-      await sql`TRUNCATE TABLE users, bans, ip_bans, push_subscriptions, warnings, frozen_users, maintenance_state, slow_mode, chat_messages, blocks, pinned_messages, user_settings, reports RESTART IDENTITY CASCADE`;
-      await sql`INSERT INTO maintenance_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
-    } catch (e) {
-      console.error('[db] reset failed:', e.message);
-      throw e;
-    }
+  const db = requireDb();
+  try {
+    await db`TRUNCATE TABLE users, bans, ip_bans, push_subscriptions, warnings, frozen_users, maintenance_state, slow_mode, chat_messages, blocks, pinned_messages, user_settings, reports RESTART IDENTITY CASCADE`;
+    await db`INSERT INTO maintenance_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+  } catch (e) {
+    console.error('[db] reset failed:', e.message);
+    throw e;
   }
-  memoryStore.users.clear();
-  memoryStore.bans.clear();
-  memoryStore.ipBans.clear();
-  memoryStore.pushSubs.clear();
-  memoryStore.warnings.clear();
-  memoryStore.frozenUsers.clear();
-  memoryStore.maintenance = { enabled: false, message: '', enabledBy: '', enabledAt: 0, until: 0 };
-  memoryStore.slowMode.clear();
-  memoryStore.chatMessages = [];
-  memoryStore.blocks.clear();
-  memoryStore.pinnedMessages = [];
-  memoryStore.userSettings.clear();
-  memoryStore.reports = [];
   return { ok: true };
+}
+
+// ==================== CHANGE TRACKING (live updates) ====================
+async function recordChange({ table, op, recordId, username, meta }) {
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO db_changes (table_name, op, record_id, username, meta, created_at)
+      VALUES (${table}, ${op}, ${recordId}, ${username || null}, ${meta ? JSON.stringify(meta) : null}, ${now()})
+    `;
+  } catch (e) {
+    // Best-effort audit trail; never block the caller
+    console.error('[db] recordChange failed:', e.message);
+  }
+}
+
+async function getChanges(since, limit = 100) {
+  const db = requireDb();
+  try {
+    return await db`
+      SELECT * FROM db_changes
+      WHERE created_at > ${since || 0}
+      ORDER BY created_at ASC
+      LIMIT ${limit}
+    `;
+  } catch (e) {
+    console.error('[db] getChanges failed:', e.message);
+    return [];
+  }
+}
+
+// ==================== PRESENCE / ONLINE STATUS ====================
+async function touchPresence(username) {
+  const key = username.toLowerCase();
+  const db = requireDb();
+  try {
+    await db`
+      UPDATE users
+      SET last_seen_at = ${now()},
+          presence = COALESCE(presence, 'online'),
+          updated_at = ${now()}
+      WHERE username = ${key}
+    `;
+    await recordChange({ table: 'users', op: 'presence', recordId: key, username: key, meta: { at: now() } });
+  } catch (e) {
+    console.error('[db] touchPresence failed:', e.message);
+  }
+}
+
+async function getPresenceSnapshot() {
+  const db = requireDb();
+  try {
+    return await db`
+      SELECT username, display_name, avatar, color, presence, status_text, last_seen_at, updated_at
+      FROM users
+      ORDER BY updated_at DESC
+    `;
+  } catch (e) {
+    console.error('[db] getPresenceSnapshot failed:', e.message);
+    return [];
+  }
+}
+
+async function getPresenceSnapshot() {
+  const db = requireDb();
+  try {
+    return await db`
+      SELECT username, display_name, avatar, color, presence, status_text, last_seen_at, updated_at
+      FROM users
+      ORDER BY updated_at DESC
+    `;
+  } catch (e) {
+    console.error('[db] getPresenceSnapshot failed:', e.message);
+    return [];
+  }
+}
+
+// ==================== CHAT MESSAGE EXTENSIONS ====================
+async function markMessageRead(messageId, username) {
+  const db = requireDb();
+  try {
+    await db`UPDATE chat_messages SET read_at = ${now()} WHERE message_id = ${messageId} AND to_username = ${username.toLowerCase()}`;
+  } catch (e) {
+    console.error('[db] markMessageRead failed:', e.message);
+  }
+}
+
+async function editChatMessage(messageId, username, text) {
+  const db = requireDb();
+  try {
+    const rows = await db`UPDATE chat_messages SET text = ${text}, edited_at = ${now()} WHERE message_id = ${messageId} AND from_username = ${username.toLowerCase()} RETURNING *`;
+    return rows[0];
+  } catch (e) {
+    console.error('[db] editChatMessage failed:', e.message);
+    throw e;
+  }
+}
+
+async function deleteChatMessage(messageId, username) {
+  const db = requireDb();
+  try {
+    await db`DELETE FROM chat_messages WHERE message_id = ${messageId} AND from_username = ${username.toLowerCase()}`;
+  } catch (e) {
+    console.error('[db] deleteChatMessage failed:', e.message);
+  }
+}
+
+// ==================== REPORTS ====================
+async function resolveReport(reportId, action) {
+  const db = requireDb();
+  try {
+    const rows = await db`UPDATE reports SET status = ${action}, resolved_at = ${now()} WHERE report_id = ${reportId} RETURNING *`;
+    return rows[0];
+  } catch (e) {
+    console.error('[db] resolveReport failed:', e.message);
+    throw e;
+  }
+}
+
+// ==================== HOOK LOGS ====================
+async function getHookLogs(username, before, limit = 100) {
+  const db = requireDb();
+  try {
+    let query = db`SELECT * FROM hook_logs WHERE username = ${username.toLowerCase()} AND (${before || 0} = 0 OR ts < ${before || 0}) ORDER BY ts DESC LIMIT ${limit}`;
+    return await query;
+  } catch (e) {
+    console.error('[db] getHookLogs failed:', e.message);
+    return [];
+  }
+}
+
+async function addHookLog(data) {
+  const db = requireDb();
+  try {
+    const rows = await db`
+      INSERT INTO hook_logs (username, event_type, target, data, ts)
+      VALUES (${data.username?.toLowerCase()}, ${data.event_type}, ${data.target}, ${data.data ? JSON.stringify(data.data) : null}, ${data.ts || now()})
+      RETURNING *
+    `;
+    return rows[0];
+  } catch (e) {
+    console.error('[db] addHookLog failed:', e.message);
+    throw e;
+  }
+}
+
+// ==================== USER PREFERENCES ====================
+async function getUserPrefs(username) {
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT prefs FROM user_prefs WHERE username = ${username.toLowerCase()}`;
+    return rows[0]?.prefs || {};
+  } catch (e) {
+    console.error('[db] getUserPrefs failed:', e.message);
+    return {};
+  }
+}
+
+async function saveUserPrefs(username, prefs) {
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO user_prefs (username, prefs, updated_at)
+      VALUES (${username.toLowerCase()}, ${JSON.stringify(prefs)}, ${now()})
+      ON CONFLICT (username) DO UPDATE SET prefs = EXCLUDED.prefs, updated_at = ${now()}
+    `;
+  } catch (e) {
+    console.error('[db] saveUserPrefs failed:', e.message);
+  }
+}
+
+// ==================== PANE SETTINGS ====================
+async function getPaneSettings(username) {
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT settings FROM pane_settings WHERE username = ${username.toLowerCase()}`;
+    return rows[0]?.settings || {};
+  } catch (e) {
+    console.error('[db] getPaneSettings failed:', e.message);
+    return {};
+  }
+}
+
+async function savePaneSettings(username, settings) {
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO pane_settings (username, settings, updated_at)
+      VALUES (${username.toLowerCase()}, ${JSON.stringify(settings)}, ${now()})
+      ON CONFLICT (username) DO UPDATE SET settings = EXCLUDED.settings, updated_at = ${now()}
+    `;
+  } catch (e) {
+    console.error('[db] savePaneSettings failed:', e.message);
+  }
+}
+
+// ==================== BALANCE ====================
+async function getBalance(username) {
+  const db = requireDb();
+  try {
+    const rows = await db`SELECT balance FROM user_balance WHERE username = ${username.toLowerCase()}`;
+    return rows[0]?.balance ?? 1250.00;
+  } catch (e) {
+    console.error('[db] getBalance failed:', e.message);
+    return 1250.00;
+  }
+}
+
+async function setBalance(username, amount) {
+  const db = requireDb();
+  try {
+    await db`
+      INSERT INTO user_balance (username, balance, updated_at)
+      VALUES (${username.toLowerCase()}, ${amount}, ${now()})
+      ON CONFLICT (username) DO UPDATE SET balance = EXCLUDED.balance, updated_at = ${now()}
+    `;
+    return amount;
+  } catch (e) {
+    console.error('[db] setBalance failed:', e.message);
+    throw e;
+  }
 }
 
 // ==================== HELPERS ====================
@@ -1074,7 +1234,23 @@ module.exports = {
   // Reports
   createReport,
   getReports,
-  updateReport,
+  resolveReport,
+  // Hook Logs
+  getHookLogs,
+  addHookLog,
+  // User Preferences
+  getUserPrefs,
+  saveUserPrefs,
+  // Pane Settings
+  getPaneSettings,
+  savePaneSettings,
+  // Balance
+  getBalance,
+  setBalance,
+  // Chat
+  markMessageRead,
+  editChatMessage,
+  deleteChatMessage,
   // Auth helpers
   isOwner,
   isMod,
@@ -1082,5 +1258,10 @@ module.exports = {
   verifyPassword,
   isDbAvailable,
   now,
-  reset
+  reset,
+  // Live updates
+  recordChange,
+  getChanges,
+  touchPresence,
+  getPresenceSnapshot,
 };

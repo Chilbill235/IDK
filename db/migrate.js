@@ -4,6 +4,25 @@
    ========================================================================== */
 'use strict';
 
+// Load .env manually (same as server.js)
+(function loadDotEnv() {
+  const fs = require('fs');
+  const path = require('path');
+  const envPath = path.join(__dirname, '..', '.env');
+  if (fs.existsSync(envPath)) {
+    const content = fs.readFileSync(envPath, 'utf8');
+    for (const line of content.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+      if (!process.env[key]) process.env[key] = val;
+    }
+  }
+})();
+
 const { getSql, isDbAvailable } = require('./client.js');
 
 async function migrate() {
@@ -41,11 +60,14 @@ async function migrate() {
         show_online BOOLEAN DEFAULT true,
         show_last_seen BOOLEAN DEFAULT true,
         allow_mod_dms BOOLEAN DEFAULT true,
+        last_seen_at BIGINT,
         created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
         updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
       )
     `;
 
+    // ensure last_seen_at column exists on users
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at BIGINT`;
     // ensure role column exists
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'user'`;
 
@@ -206,6 +228,48 @@ async function migrate() {
       )
     `;
 
+    // User Preferences table
+    await sql`
+      CREATE TABLE IF NOT EXISTS user_prefs (
+        username TEXT PRIMARY KEY,
+        prefs JSONB DEFAULT '{}',
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+
+    // Pane Settings table
+    await sql`
+      CREATE TABLE IF NOT EXISTS pane_settings (
+        username TEXT PRIMARY KEY,
+        settings JSONB DEFAULT '{}',
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+
+    // Balance table
+    await sql`
+      CREATE TABLE IF NOT EXISTS user_balance (
+        username TEXT PRIMARY KEY,
+        balance NUMERIC(12,2) DEFAULT 1250.00,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+
+    // Hook Logs table
+    await sql`
+      CREATE TABLE IF NOT EXISTS hook_logs (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        target TEXT,
+        data JSONB,
+        ts BIGINT NOT NULL,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_hook_logs_username ON hook_logs(username)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_hook_logs_ts ON hook_logs(ts)`;
+
     // Reports table
     await sql`
       CREATE TABLE IF NOT EXISTS reports (
@@ -222,6 +286,21 @@ async function migrate() {
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_reports_reported ON reports(reported)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status)`;
+
+    // Change tracking table (for live update polling)
+    await sql`
+      CREATE TABLE IF NOT EXISTS db_changes (
+        id BIGSERIAL PRIMARY KEY,
+        table_name TEXT NOT NULL,
+        op TEXT NOT NULL,
+        record_id TEXT,
+        username TEXT,
+        meta JSONB,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_db_changes_created ON db_changes(created_at)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_db_changes_table ON db_changes(table_name, created_at)`;
 
     console.log('[migrate] Migration completed successfully');
   } catch (e) {
