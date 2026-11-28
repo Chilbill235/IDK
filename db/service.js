@@ -685,28 +685,15 @@ async function getChatMessages(user1, user2, before, limit = 100) {
   const u2 = user2.toLowerCase();
   const db = requireDb();
   try {
-    let query;
-    const beforeNum = parseInt(before, 10);
-    const hasBefore = !isNaN(beforeNum);
-    if (hasBefore) {
-      query = db`
-        SELECT * FROM chat_messages
-        WHERE ((from_username = ${u1} AND to_username = ${u2})
-            OR (from_username = ${u2} AND to_username = ${u1}))
-          AND sent_at < ${beforeNum}
-        ORDER BY sent_at DESC
-        LIMIT ${limit}
-      `;
-    } else {
-      query = db`
-        SELECT * FROM chat_messages
-        WHERE (from_username = ${u1} AND to_username = ${u2})
-           OR (from_username = ${u2} AND to_username = ${u1})
-        ORDER BY sent_at DESC
-        LIMIT ${limit}
-      `;
-    }
-    return await query;
+    const beforeNum = parseInt(before, 10) || Date.now();
+    return await db`
+      SELECT * FROM chat_messages
+      WHERE ((from_username = ${u1} AND to_username = ${u2})
+          OR (from_username = ${u2} AND to_username = ${u1}))
+        AND sent_at < ${beforeNum}
+      ORDER BY sent_at DESC
+      LIMIT ${limit}
+    `;
   } catch (e) {
     console.error('[db] getChatMessages failed:', e.message);
     throw e;
@@ -1001,20 +988,6 @@ async function getPresenceSnapshot() {
   }
 }
 
-async function getPresenceSnapshot() {
-  const db = requireDb();
-  try {
-    return await db`
-      SELECT username, display_name, avatar, color, presence, status_text, last_seen_at, updated_at
-      FROM users
-      ORDER BY updated_at DESC
-    `;
-  } catch (e) {
-    console.error('[db] getPresenceSnapshot failed:', e.message);
-    return [];
-  }
-}
-
 // ==================== CHAT MESSAGE EXTENSIONS ====================
 async function markMessageRead(messageId, username) {
   const db = requireDb();
@@ -1049,7 +1022,7 @@ async function deleteChatMessage(messageId, username) {
 async function resolveReport(reportId, action) {
   const db = requireDb();
   try {
-    const rows = await db`UPDATE reports SET status = ${action}, resolved_at = ${now()} WHERE report_id = ${reportId} RETURNING *`;
+    const rows = await db`UPDATE reports SET status = ${action}, handled_at = ${now()} WHERE id = ${reportId} RETURNING *`;
     return rows[0];
   } catch (e) {
     console.error('[db] resolveReport failed:', e.message);

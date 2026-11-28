@@ -301,7 +301,13 @@ window.Auth = (function () {
   /* ---------- User registration/login ---------- */
   async function register(data) {
     const res = await API.register(data);
-    return res;
+    if (res.user) {
+      sessionStorage.setItem(SESSION_KEY, res.user.username);
+      sessionStorage.setItem(SESSION_KEY + '_ts', String(Date.now()));
+      if (data.remember) localStorage.setItem(REMEMBER_KEY, res.user.username);
+      return { user: res.user };
+    }
+    return { error: res.error || 'Registration failed' };
   }
 
   async function login(username, password, remember) {
@@ -322,6 +328,119 @@ window.Auth = (function () {
     sessionStorage.removeItem(SESSION_KEY + '_ts');
     localStorage.removeItem(REMEMBER_KEY);
     window.location.replace('auth.html');
+  }
+
+  /* ---------- Auth page initialization ---------- */
+  async function initAuthPage() {
+    try {
+      const remembered = rememberedUsername();
+      const loginUser = document.getElementById('loginUser');
+      const regUser = document.getElementById('regUser');
+      if (remembered && loginUser && !loginUser.value) loginUser.value = remembered;
+      if (remembered && regUser && !regUser.value) regUser.value = remembered;
+      const rememberCb = document.getElementById('rememberMe');
+      if (rememberCb && remembered) rememberCb.checked = true;
+    } catch (e) { console.warn('[auth] prefill failed:', e); }
+
+    document.querySelectorAll('.auth-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const isLogin = tab.dataset.tab === 'login';
+        document.querySelectorAll('.auth-tab').forEach(t => {
+          t.setAttribute('aria-selected', t.dataset.tab === tab.dataset.tab);
+          t.classList.toggle('on', isLogin === (t.dataset.tab === 'login'));
+        });
+        document.getElementById('loginForm')?.classList.toggle('hidden', !isLogin);
+        document.getElementById('registerForm')?.classList.toggle('hidden', isLogin);
+        document.getElementById('loginError')?.classList.add('hidden');
+        document.getElementById('registerError')?.classList.add('hidden');
+      });
+    });
+
+    document.querySelectorAll('.auth-pass-toggle').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const inp = document.getElementById(btn.dataset.target);
+        if (!inp) return;
+        const show = inp.type === 'password';
+        inp.type = show ? 'text' : 'password';
+        btn.querySelector('.eye-open')?.classList.toggle('hidden', !show);
+        btn.querySelector('.eye-closed')?.classList.toggle('hidden', show);
+      });
+    });
+
+    const loginForm = document.getElementById('loginForm');
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('loginBtn');
+        const errorEl = document.getElementById('loginError');
+        const username = document.getElementById('loginUser').value.trim();
+        const password = document.getElementById('loginPass').value;
+        const remember = document.getElementById('rememberMe')?.checked || false;
+        if (!username || !password) { showFieldError(errorEl, 'Username and password are required'); return; }
+        setLoading(btn, true);
+        errorEl.classList.add('hidden');
+        try {
+          const res = await login(username, password, remember);
+          if (res.user) {
+            window.showToast?.({ title: 'Welcome back', msg: `Signed in as @${res.user.username || username}`, type: 'success', dur: 2500 });
+            setTimeout(() => { location.replace('index.html'); }, 600);
+          } else { showFieldError(errorEl, res.error || 'Login failed'); setLoading(btn, false); }
+        } catch (err) { showFieldError(errorEl, err.message || 'Login failed'); setLoading(btn, false); }
+      });
+    }
+
+    const registerForm = document.getElementById('registerForm');
+    if (registerForm) {
+      registerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('registerBtn');
+        const errorEl = document.getElementById('registerError');
+        const username = document.getElementById('regUser').value.trim();
+        const email = document.getElementById('regEmail').value.trim();
+        const password = document.getElementById('regPass').value;
+        if (!username || !password) { showFieldError(errorEl, 'Username and password are required'); return; }
+        if (password.length < 6) { showFieldError(errorEl, 'Password must be at least 6 characters'); return; }
+        setLoading(btn, true);
+        errorEl.classList.add('hidden');
+        try {
+          const res = await register({ username, email, password, remember: false });
+          if (res.user) {
+            window.showToast?.({ title: 'Account created', msg: `Welcome, @${res.user.username || username}!`, type: 'success', dur: 2500 });
+            setTimeout(() => { location.replace('index.html'); }, 800);
+          } else { showFieldError(errorEl, res.error || 'Registration failed'); setLoading(btn, false); }
+        } catch (err) { showFieldError(errorEl, err.message || 'Registration failed'); setLoading(btn, false); }
+      });
+    }
+
+    try { startHeartbeat(); } catch (e) { console.warn('[auth] heartbeat start failed:', e); }
+  }
+
+  /* ---------- UI helpers ---------- */
+  function showFieldError(el, msg) {
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    el.setAttribute('aria-hidden', 'false');
+    const field = el.closest('.auth-field') || el.parentElement;
+    if (field) {
+      field.style.animation = 'none';
+      field.offsetHeight;
+      field.style.animation = 'inputShake 0.4s ease-out';
+    }
+    setTimeout(() => { el.classList.add('hidden'); el.setAttribute('aria-hidden', 'true'); }, 5000);
+  }
+
+  function setLoading(btn, loading) {
+    if (!btn) return;
+    if (loading) {
+      btn.classList.add('loading');
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+    } else {
+      btn.classList.remove('loading');
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+    }
   }
 
   /* ---------- Heartbeat ---------- */
@@ -416,5 +535,8 @@ window.Auth = (function () {
     unbanUser,
     muteUser,
     unmuteUser,
+    initAuthPage,
+    showFieldError,
+    setLoading,
   };
 })();

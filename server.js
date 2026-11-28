@@ -99,6 +99,38 @@ app.post('/__sb__/auth/signout', async (req, res) => {
   }
 });
 
+// Auth aliases (frontend expects /register, /login, /logout)
+app.post('/__sb__/auth/register', express.json(), async (req, res) => {
+  const { email, password, ...options } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+  try {
+    const result = await neon.signUp(email, password, options);
+    res.json({ ok: true, user: result.user, session: result.session });
+  } catch (e) {
+    res.status(400).json({ error: e.message || 'Sign up failed' });
+  }
+});
+
+app.post('/__sb__/auth/login', express.json(), async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+  try {
+    const result = await neon.signIn(email, password);
+    res.json({ ok: true, user: result.user, session: result.session });
+  } catch (e) {
+    res.status(401).json({ error: e.message || 'Invalid credentials' });
+  }
+});
+
+app.post('/__sb__/auth/logout', async (req, res) => {
+  try {
+    await neon.signOut();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Sign out failed' });
+  }
+});
+
 app.get('/__sb__/auth/session', async (req, res) => {
   try {
     const session = await neon.getSession();
@@ -114,6 +146,34 @@ app.get('/__sb__/auth/user', async (req, res) => {
     res.json({ ok: true, user });
   } catch (e) {
     res.json({ ok: true, user: null });
+  }
+});
+
+// Current user (me) — frontend expects /auth/me
+app.get('/__sb__/auth/me', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const user = await neon.queryOne('SELECT * FROM users WHERE username = $1', [username]);
+    res.json({ ok: true, user: user || null });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load user' });
+  }
+});
+
+app.patch('/__sb__/auth/me', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const updates = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const user = await neon.queryOne(
+      'UPDATE users SET display_name = COALESCE($1, display_name), avatar = COALESCE($2, avatar), color = COALESCE($3, color), bio = COALESCE($4, bio), pronouns = COALESCE($5, pronouns), bio_visibility = COALESCE($6, bio_visibility), show_online = COALESCE($7, show_online), show_last_seen = COALESCE($8, show_last_seen), allow_mod_dms = COALESCE($9, allow_mod_dms), updated_at = NOW() WHERE username = $10 RETURNING *',
+      [updates.display_name, updates.avatar, updates.color, updates.bio, updates.pronouns, updates.bio_visibility, updates.show_online, updates.show_last_seen, updates.allow_mod_dms, username]
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    res.json({ ok: true, user });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to update user' });
   }
 });
 
@@ -404,8 +464,118 @@ app.post('/__sb__/auth/slowmode/clear', express.json(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Chat Messages (Data API)
+// Mutes (all)
 // ---------------------------------------------------------------------------
+app.get('/__sb__/auth/mutes/all', async (req, res) => {
+  try {
+    const mutes = await neon.query('SELECT * FROM mutes ORDER BY created_at DESC');
+    res.json({ ok: true, mutes: mutes || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load all mutes' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Slow Mode (single)
+// ---------------------------------------------------------------------------
+app.get('/__sb__/auth/slowmode/:username', async (req, res) => {
+  const { username } = req.params;
+  try {
+    const slow = await neon.queryOne('SELECT * FROM slow_mode WHERE username = $1 AND is_active = true', [username]);
+    res.json({ ok: true, slowmode: slow || null });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load slow mode' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// IP Bans
+// ---------------------------------------------------------------------------
+app.post('/__sb__/ip-ban/ban', express.json(), async (req, res) => {
+  const { ip, reason, durationKey, bannedBy } = req.body || {};
+  if (!ip || !reason) return res.status(400).json({ error: 'IP and reason required' });
+  try {
+    const ban = await neon.queryOne(
+      `INSERT INTO ip_bans (ip, reason, is_permanent, expires_at, banned_by, is_active, created_at)
+       VALUES ($1, $2, $3, $4, $5, true, NOW())
+       ON CONFLICT (ip) DO UPDATE SET reason = EXCLUDED.reason, is_permanent = EXCLUDED.is_permanent, expires_at = EXCLUDED.expires_at, banned_by = EXCLUDED.banned_by, is_active = true, updated_at = NOW()
+       RETURNING *`,
+      [ip, reason, false, new Date(Date.now() + (durationKey || 86400000)), bannedBy || 'system']
+    );
+    res.json({ ok: true, ban });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to ban IP' });
+  }
+});
+
+app.post('/__sb__/ip-ban/unban', express.json(), async (req, res) => {
+  const { ip } = req.body || {};
+  if (!ip) return res.status(400).json({ error: 'IP required' });
+  try {
+    await neon.execute('UPDATE ip_bans SET is_active = false, updated_at = NOW() WHERE ip = $1', [ip]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unban IP' });
+  }
+});
+
+app.get('/__sb__/ip-ban/list', async (req, res) => {
+  try {
+    const bans = await neon.query('SELECT * FROM ip_bans WHERE is_active = true ORDER BY created_at DESC');
+    res.json({ ok: true, bans: bans || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load IP bans' });
+  }
+});
+
+app.get('/__sb__/ip-ban/check-self', async (req, res) => {
+  const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown';
+  try {
+    const ban = await neon.queryOne('SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true', [ip]);
+    res.json({ ok: true, banned: !!ban, ban: ban || null });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to check IP ban' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Push Notifications
+// ---------------------------------------------------------------------------
+app.post('/__sb__/push/unsubscribe', express.json(), async (req, res) => {
+  const { endpoint } = req.body || {};
+  if (!endpoint) return res.status(400).json({ error: 'Endpoint required' });
+  try {
+    await neon.execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unsubscribe' });
+  }
+});
+
+app.post('/__sb__/push/test', express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, sent: 0 });
+  } catch (e) {
+    res.status(500).json({ error: 'Test push failed' });
+  }
+});
+
+app.post('/__sb__/push/send', express.json(), async (req, res) => {
+  try {
+    res.json({ ok: true, sent: 0 });
+  } catch (e) {
+    res.status(500).json({ error: 'Push send failed' });
+  }
+});
+
+app.get('/__sb__/push/subscriptions', async (req, res) => {
+  try {
+    const subs = await neon.query('SELECT * FROM push_subscriptions ORDER BY created_at DESC');
+    res.json({ ok: true, subscriptions: subs || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load subscriptions' });
+  }
+});
 app.get('/__sb__/chat/messages', async (req, res) => {
   const { username, with: withUser, before, limit } = req.query;
   if (!username || !withUser) return res.status(400).json({ error: 'Username and with required' });
@@ -414,8 +584,8 @@ app.get('/__sb__/chat/messages', async (req, res) => {
     const lim = parseInt(limit, 10) || 100;
     const messages = await neon.query(
       `SELECT * FROM chat_messages
-       WHERE (from_username = $1 AND to_username = $2)
-          OR (from_username = $2 AND to_username = $1)
+       WHERE ((from_username = $1 AND to_username = $2)
+           OR (from_username = $2 AND to_username = $1))
        AND sent_at < $3
        ORDER BY sent_at DESC
        LIMIT $4`,
@@ -441,6 +611,226 @@ app.post('/__sb__/chat/messages', express.json(), async (req, res) => {
     res.json({ ok: true, message: msg });
   } catch (e) {
     res.status(500).json({ error: 'Failed to send message' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Chat Message Actions (read / edit / delete)
+// ---------------------------------------------------------------------------
+app.post('/__sb__/chat/messages/:messageId/read', async (req, res) => {
+  const { messageId } = req.params;
+  try {
+    await neon.execute('UPDATE chat_messages SET read = true WHERE id = $1', [messageId]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to mark read' });
+  }
+});
+
+app.patch('/__sb__/chat/messages/:messageId', express.json(), async (req, res) => {
+  const { messageId } = req.params;
+  const { text } = req.body || {};
+  if (!text) return res.status(400).json({ error: 'Text required' });
+  try {
+    const msg = await neon.queryOne(
+      'UPDATE chat_messages SET text = $1, edited = true, updated_at = NOW() WHERE id = $2 RETURNING *',
+      [text, messageId]
+    );
+    if (!msg) return res.status(404).json({ error: 'Message not found' });
+    res.json({ ok: true, message: msg });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to edit message' });
+  }
+});
+
+app.delete('/__sb__/chat/messages/:messageId', async (req, res) => {
+  const { messageId } = req.params;
+  try {
+    await neon.execute('DELETE FROM chat_messages WHERE id = $1', [messageId]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to delete message' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+app.get('/__sb__/reports', async (req, res) => {
+  const { status } = req.query;
+  try {
+    if (status) {
+      const reports = await neon.query('SELECT * FROM reports WHERE status = $1 ORDER BY created_at DESC', [status]);
+      res.json({ ok: true, reports: reports || [] });
+    } else {
+      const reports = await neon.query('SELECT * FROM reports ORDER BY created_at DESC');
+      res.json({ ok: true, reports: reports || [] });
+    }
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load reports' });
+  }
+});
+
+app.post('/__sb__/reports', express.json(), async (req, res) => {
+  const { reporter, reported, reason, messageId } = req.body || {};
+  if (!reporter || !reported || !reason) return res.status(400).json({ error: 'Reporter, reported, and reason required' });
+  try {
+    const report = await neon.queryOne(
+      `INSERT INTO reports (reporter, reported, reason, message_id, status, created_at)
+       VALUES ($1, $2, $3, $4, 'pending', $5)
+       RETURNING *`,
+      [reporter, reported, reason, messageId || null, Date.now()]
+    );
+    res.json({ ok: true, report });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to create report' });
+  }
+});
+
+app.post('/__sb__/reports/:id/resolve', express.json(), async (req, res) => {
+  const { id } = req.params;
+  const { action } = req.body || {};
+  if (!action) return res.status(400).json({ error: 'Action required' });
+  try {
+    const report = await neon.queryOne(
+      'UPDATE reports SET status = $1, handled_at = $2 WHERE id = $3 RETURNING *',
+      [action, Date.now(), id]
+    );
+    if (!report) return res.status(404).json({ error: 'Report not found' });
+    res.json({ ok: true, report });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to resolve report' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Hook Logs
+// ---------------------------------------------------------------------------
+app.get('/__sb__/hooks/logs', async (req, res) => {
+  const { username, before, limit } = req.query;
+  try {
+    let q = 'SELECT * FROM hook_logs';
+    const params = [];
+    let i = 1;
+    if (username) { q += ` WHERE username = $${i++}`; params.push(username); }
+    q += ` ORDER BY ts DESC LIMIT $${i++}`; params.push(limit || 100);
+    const logs = await neon.query(q, params);
+    res.json({ ok: true, logs: logs || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load hook logs' });
+  }
+});
+
+app.post('/__sb__/hooks/logs', express.json(), async (req, res) => {
+  const { username, event_type, target, data, ts } = req.body || {};
+  if (!username || !event_type) return res.status(400).json({ error: 'Username and event_type required' });
+  try {
+    const log = await neon.queryOne(
+      `INSERT INTO hook_logs (username, event_type, target, data, ts)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [username, event_type, target || null, data ? JSON.stringify(data) : null, ts || Date.now()]
+    );
+    res.json({ ok: true, log });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to add hook log' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// User Preferences
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/prefs', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const prefs = await neon.queryOne('SELECT prefs FROM user_prefs WHERE username = $1', [username]);
+    res.json({ ok: true, prefs: prefs ? (typeof prefs.prefs === 'string' ? JSON.parse(prefs.prefs) : prefs.prefs) : {} });
+  } catch (e) {
+    res.json({ ok: true, prefs: {} });
+  }
+});
+
+app.patch('/__sb__/user/prefs', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const prefs = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await neon.queryOne(
+      `INSERT INTO user_prefs (username, prefs, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (username) DO UPDATE SET prefs = EXCLUDED.prefs, updated_at = NOW()
+       RETURNING *`,
+      [username, JSON.stringify(prefs)]
+    );
+    res.json({ ok: true, prefs });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save prefs' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Pane Settings
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/pane', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const pane = await neon.queryOne('SELECT pane_settings FROM pane_settings WHERE username = $1', [username]);
+    res.json({ ok: true, settings: pane ? (typeof pane.pane_settings === 'string' ? JSON.parse(pane.pane_settings) : pane.pane_settings) : {} });
+  } catch (e) {
+    res.json({ ok: true, settings: {} });
+  }
+});
+
+app.patch('/__sb__/user/pane', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const settings = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    await neon.queryOne(
+      `INSERT INTO pane_settings (username, pane_settings, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (username) DO UPDATE SET pane_settings = EXCLUDED.pane_settings, updated_at = NOW()
+       RETURNING *`,
+      [username, JSON.stringify(settings)]
+    );
+    res.json({ ok: true, settings });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to save pane settings' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Balance
+// ---------------------------------------------------------------------------
+app.get('/__sb__/user/balance', async (req, res) => {
+  const { username } = req.query;
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  try {
+    const bal = await neon.queryOne('SELECT balance FROM user_balance WHERE username = $1', [username]);
+    res.json({ ok: true, balance: bal ? bal.balance : 0 });
+  } catch (e) {
+    res.json({ ok: true, balance: 0 });
+  }
+});
+
+app.patch('/__sb__/user/balance', express.json(), async (req, res) => {
+  const { username } = req.query;
+  const { amount } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (amount === undefined) return res.status(400).json({ error: 'Amount required' });
+  try {
+    const bal = await neon.queryOne(
+      `INSERT INTO user_balance (username, balance, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (username) DO UPDATE SET balance = EXCLUDED.balance, updated_at = NOW()
+       RETURNING *`,
+      [username, amount]
+    );
+    res.json({ ok: true, balance: bal.balance });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to set balance' });
   }
 });
 

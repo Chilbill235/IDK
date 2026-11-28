@@ -127,7 +127,9 @@
     </form>
 
     <p class="auth-footer-note">
-      By signing in you agree to our <a href="terms.html">Terms</a> and <a href="privacy.html">Privacy Policy</a>.
+      By signing in you agree to our <button class="auth-footer-link" onclick="openModal('terms')" class="auth-footer-link" aria-label="Terms of Service">Terms</button>
+      and
+      <button class="auth-footer-link" onclick="openModal('privacy')" class="auth-footer-link">Privacy Policy</button>.
     </p>
   </div>
 </main>
@@ -172,29 +174,20 @@
 
       freeze.remove();
 
-      if (window.Auth && typeof Auth.initAuthPage === 'function') Auth.initAuthPage();
-
-      document.querySelectorAll('.auth-tab').forEach(tab => {
-        tab.addEventListener('click', () => {
-          const isLogin = tab.dataset.tab === 'login';
-          document.querySelectorAll('.auth-tab').forEach(t => {
-            t.setAttribute('aria-selected', t.dataset.tab === tab.dataset.tab);
-            t.classList.toggle('on', isLogin === (t.dataset.tab === 'login'));
-          });
-          document.getElementById('loginForm')?.classList.toggle('hidden', !isLogin);
-          document.getElementById('registerForm')?.classList.toggle('hidden', isLogin);
-        });
-      });
-      document.querySelectorAll('.auth-pass-toggle').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const inp = document.getElementById(btn.dataset.target);
-          if (!inp) return;
-          const show = inp.type === 'password';
-          inp.type = show ? 'text' : 'password';
-          btn.querySelector('.eye-open')?.classList.toggle('hidden', !show);
-          btn.querySelector('.eye-closed')?.classList.toggle('hidden', show);
-        });
-      });
+      if (window.Auth && typeof Auth.initAuthPage === 'function') {
+        try { Auth.initAuthPage(); } catch (e) {
+          console.error('[auth] initAuthPage failed:', e);
+          // Fallback: show forms anyway
+          document.getElementById('loginForm')?.classList.remove('hidden');
+          document.getElementById('registerForm')?.classList.add('hidden');
+          document.getElementById('authCard')?.classList.remove('hidden');
+        }
+      } else {
+        // Fallback if Auth module not loaded
+        document.getElementById('loginForm')?.classList.remove('hidden');
+        document.getElementById('registerForm')?.classList.add('hidden');
+        document.getElementById('authCard')?.classList.remove('hidden');
+      }
 
       // Password strength meter with lively animations
       const regPass = document.getElementById('regPass');
@@ -216,7 +209,7 @@
       }
 
       // Create animated strength meter segments
-      if (strengthUI && !strengthUI.querySelector('.pass-strength-segments')) {
+      if (strengthUI && !strengthUI.querySelector('.pass-strength-segment')) {
         const bar = strengthUI.querySelector('.pass-strength-bar');
         if (bar) {
           bar.innerHTML = `
@@ -267,18 +260,80 @@
         }, 50);
       });
 
-      function calcStrength(p) {
-        let score = 0;
-        if (p.length >= 6) score++;
-        if (p.length >= 10) score++;
-        if (/[A-Z]/.test(p)) score++;
-        if (/[a-z]/.test(p)) score++;
-        if (/[0-9]/.test(p)) score++;
-        if (/[^A-Za-z0-9]/.test(p)) score++;
-        return Math.min(4, score);
-      }
     })();
   })();
+<!-- Terms and Privacy Modals -->
+<div class="auth-modal-overlay hidden" id="termsModalOverlay" aria-modal="true" role="dialog" aria-label="Terms of Service">
+  <div class="auth-modal">
+    <div class="auth-modal-header">
+      <h2 class="auth-modal-title">Terms of Service</h2>
+      <button class="auth-modal-close" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="auth-modal-body" id="termsModalBody">
+      <!-- Content will be populated by JS -->
+    </div>
+    <div class="auth-modal-footer">
+      <button class="auth-modal-btn" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="auth-modal-overlay hidden" id="privacyModalOverlay" aria-modal="true" role="dialog" aria-label="Privacy Policy">
+  <div class="auth-modal">
+    <div class="auth-modal-header">
+      <h2 class="auth-modal-title">Privacy Policy</h2>
+      <button class="auth-modal-close" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="auth-modal-body" id="privacyModalBody">
+      <!-- Content will be populated by JS -->
+    </div>
+    <div class="auth-modal-footer">
+      <button class="auth-modal-btn" data-modal-close>Close</button>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const modalTriggers = document.querySelectorAll('[data-modal]');
+    const termsModalOverlay = document.getElementById('termsModalOverlay');
+    const privacyModalOverlay = document.getElementById('privacyModalOverlay');
+    
+    function openModal(modalId) {
+      document.querySelectorAll('.auth-modal-overlay').forEach(el => el.classList.add('hidden'));
+      if (modalId === 'terms') {
+        termsModalOverlay.classList.remove('hidden');
+        setTimeout(() => { const f = termsModalOverlay.querySelector('button, [href], input, textarea'); if(f) f.focus(); }, 100);
+      } else if (modalId === 'privacy') {
+        privacyModalOverlay.classList.remove('hidden');
+        setTimeout(() => { const f = privacyModalOverlay.querySelector('button, [href], input, textarea'); if(f) f.focus(); }, 100);
+      }
+      document.body.style.overflow = 'hidden';
+    }
+    
+    function closeModal() {
+      document.querySelectorAll('.auth-modal-overlay').forEach(el => el.classList.remove('hidden'));
+      document.body.style.overflow = '';
+    }
+    
+    modalTriggers.forEach(button => {
+      button.addEventListener('click', function(e) {
+        e.preventDefault();
+        openModal(this.getAttribute('data-modal'));
+      });
+    });
+    
+    // Close on overlay click
+    [termsModalOverlay, privacyModalOverlay].forEach(overlay => {
+      overlay.addEventListener('click', function(e) {
+        if (e.target === overlay) closeModal();
+      });
+    });
+    
+    // Close on ESC key
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeModal();
+    });
+  });
 </script>
 </body>
 </html>
