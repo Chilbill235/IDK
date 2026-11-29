@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04060a">
 <title>Help — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body class="standalone-page">
 
@@ -52,24 +53,24 @@
   </div>
 
   <h2 id="start">Getting started</h2>
-  <p>SafeBeef runs entirely in your browser. No installation is required — just open it, create a local account, and you're in.</p>
+  <p>SafeBeef runs in your browser and connects to its server. No installation is required — open it, create an account, and you're in.</p>
 
   <div class="accordion">
     <details open>
       <summary>How do I create an account?</summary>
-      <p>Open <a href="auth.html">the sign-in page</a> and pick a username. Passwords are optional in the demo environment and stored only in your browser. Nothing is transmitted.</p>
+      <p>Open <a href="auth.html">the sign-in page</a>, choose a username, and register with your email and a password. Credentials are handled by the authentication provider; your profile is stored on the Service server.</p>
     </details>
     <details>
       <summary>Do I need more than one browser tab?</summary>
-      <p>Some modules (Hook Engine, chat) work best with multiple tabs open — one tab acts as the "attacker," another as the "target." Open the app in two tabs, sign in as different users in each, and the modules will see each other.</p>
+      <p>Some modules and chat demonstrations work best with multiple tabs. Sign in as different authorized users in separate tabs, or use another account on the same deployment.</p>
     </details>
     <details>
       <summary>Where is my data stored?</summary>
-      <p>Everything is stored in <code>localStorage</code> and <code>sessionStorage</code> in your own browser. Clearing site data will reset your account, messages, and settings.</p>
+      <p>Your account, messages, preferences, and moderation records are stored on the server. Your browser also keeps session state and local interface settings. Clearing site data signs you out but does not delete your server-side account.</p>
     </details>
     <details>
       <summary>Is anything sent to a server?</summary>
-      <p>No. SafeBeef has no backend. Multi-tab features work through <code>BroadcastChannel</code>, which is local-only. See the <a href="privacy.html">Privacy Policy</a> for details.</p>
+      <p>Yes. SafeBeef uses Neon Auth, a PostgreSQL database, and optional object storage. Same-origin tabs also use <code>BroadcastChannel</code> for immediate updates. See the <a href="privacy.html">Privacy Policy</a> for details.</p>
     </details>
   </div>
 
@@ -101,7 +102,7 @@
     </details>
     <details>
       <summary>Do modules actually attack anything?</summary>
-      <p>No. Every module is simulated. They may <em>display</em> realistic-looking output (fake cookies, fake console logs), but no real network requests are made and no external system is touched.</p>
+      <p>No. Attack behavior is simulated inside SafeBeef. Some optional “Live Data” modules make read-only requests to public demo APIs for display content, but they do not attack or scan external systems.</p>
     </details>
     <details>
       <summary>What does "Live Data" mean on some modules?</summary>
@@ -117,7 +118,7 @@
   <div class="accordion">
     <details>
       <summary>How do I start a chat?</summary>
-      <p>Click 💬 in the top bar, pick a user, and type. Conversations are local — they only exist between tabs signed in on your device.</p>
+      <p>Click 💬 in the top bar, pick a user, and type. Conversations are stored on the server and synchronized between signed-in sessions.</p>
     </details>
     <details>
       <summary>Why can't I send messages?</summary>
@@ -125,7 +126,7 @@
     </details>
     <details>
       <summary>Can I send files?</summary>
-      <p>Yes — images, video, audio, and "Digital Touch" are supported through the attach menu (＋ button). Files are encoded as data URLs and stay local.</p>
+      <p>Yes — the attach menu (＋ button) supports images, video, audio, and “Digital Touch.” Attachment data is handled by the Service and may be stored with the conversation. Avoid sharing sensitive files.</p>
     </details>
     <details>
       <summary>How do I report a user?</summary>
@@ -169,11 +170,11 @@
     </details>
     <details>
       <summary>Can I have multiple accounts?</summary>
-      <p>Technically yes (they're local), but abuse of multiple accounts to evade bans is against the <a href="terms.html">Terms</a>.</p>
+      <p>Multiple accounts are allowed, but using them to evade bans or moderation is against the <a href="terms.html">Terms</a>.</p>
     </details>
     <details>
       <summary>How do I delete my account?</summary>
-      <p>SafeBeef doesn't have a delete button — because there's no server. Simply clear your browser's site data for this origin. All accounts, messages, and settings will be gone.</p>
+      <p>There is no universal self-service delete button. Contact the project maintainer through the original distribution channel to request account and data deletion. Clearing site data only removes local browser state.</p>
     </details>
   </div>
 
@@ -193,7 +194,7 @@
     </details>
     <details>
       <summary>I lost my role / account vanished</summary>
-      <p>Roles and accounts are stored in <code>localStorage</code>. If you cleared site data or opened a private window, they're gone. The owner account can usually be recreated by signing up with the same username on a fresh session.</p>
+      <p>Accounts and roles are stored on the server. Clearing site data signs you out but does not remove them. If you cannot sign in, check your credentials, confirm the deployment is online, or contact the maintainer.</p>
     </details>
     <details>
       <summary>Colors look wrong / theme is stuck</summary>
@@ -205,7 +206,7 @@
     <span class="alert-icon">⚠</span>
     <div>
       <div class="alert-title">Still stuck?</div>
-      SafeBeef is an educational demo, not a production service. There is no official support channel. If something is broken, clear your site data and start fresh — that resolves 90% of issues.
+      SafeBeef is an educational project, not a production support service. Try a hard refresh first, then check the browser console and server health. If the problem continues, report it through the original distribution channel with the error text and steps to reproduce it.
     </div>
   </div>
 

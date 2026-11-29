@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#04060a">
 <title>Privacy Policy — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body class="standalone-page">
 
@@ -32,7 +33,7 @@
   <div class="page-hero">
     <div class="page-hero-icon">🔒</div>
     <h1 class="page-hero-title">Privacy Policy</h1>
-    <p class="page-hero-desc">SafeBeef collects nothing, sends nothing, and stores everything in your own browser.</p>
+    <p class="page-hero-desc">SafeBeef uses an authentication provider and server database to support accounts, messages, and moderation.</p>
     <div class="page-hero-meta">Last updated · November 2026</div>
   </div>
 
@@ -49,61 +50,49 @@
     <span class="alert-icon">✓</span>
     <div>
       <div class="alert-title">The Short Version</div>
-      No servers. No analytics. No tracking. No third parties. Everything you do stays in your browser's local storage. Clearing site data wipes it all permanently.
+      No advertising or analytics. Account, message, and moderation data is stored on the Service's servers. Some UI preferences and your active session are also kept in your browser.
     </div>
   </div>
 
   <article class="legal-body">
     <h2 id="overview">1. Overview</h2>
-    <p>SafeBeef is a fully client-side web application. It has no backend server, no database, and no user accounts on any remote system. All data you create — usernames, messages, settings, ban records, moderation actions — is stored exclusively in your own browser using <code>localStorage</code> and <code>sessionStorage</code>.</p>
-    <p>This means: <strong>we</strong> (the developers) <strong>have no access to your data</strong>. We never see it, cannot see it, and cannot transmit or sell it.</p>
+    <p>SafeBeef is a server-hosted web application. It uses Neon Auth for sign-in and a PostgreSQL database for profiles, messages, settings, and moderation records. Relevant data is transmitted to those services so the application can function.</p>
+    <p>Your browser also stores session state and interface preferences. The Service does not use advertising trackers or analytics telemetry.</p>
 
-    <h2 id="what-we-store">2. What Is Stored Locally</h2>
-    <p>The following information is stored in your browser:</p>
+    <h2 id="what-we-store">2. Information the Service Processes</h2>
+    <p>The Service may process and store:</p>
     <ul class="list">
-      <li><strong>Account information</strong> — username, display name, avatar color, and role (stored under <code>sb26_users</code>)</li>
-      <li><strong>Session state</strong> — your current signed-in user (stored in <code>sessionStorage</code> under <code>sb26_session</code>)</li>
-      <li><strong>Messages and chat history</strong> — stored under <code>sb26_chat_*</code> keys</li>
-      <li><strong>Moderation data</strong> — bans, mutes, warnings, appeals, and audit logs (all local)</li>
-      <li><strong>Settings</strong> — theme, accent color, motion preferences, and toggles (stored under <code>sb26_settings</code>)</li>
-      <li><strong>Module activity</strong> — recent modules, session stats, hook data</li>
+      <li><strong>Account information</strong> — email, username, display name, avatar, profile fields, and role</li>
+      <li><strong>Session state</strong> — an authentication token and signed-in user in <code>sessionStorage</code></li>
+      <li><strong>Messages and attachments</strong> — chat text, timestamps, read receipts, and supported media</li>
+      <li><strong>Moderation data</strong> — bans, mutes, warnings, freezes, reports, and audit records</li>
+      <li><strong>Preferences</strong> — theme, accent, motion, notifications, and workspace settings</li>
+      <li><strong>Technical information</strong> — IP address and request metadata used for security and IP bans</li>
     </ul>
-    <p>None of this is transmitted. None of this leaves your device.</p>
+    <p>Server-side records are not limited to your current browser. Signing in on another device can access the same account and its stored data.</p>
 
-    <h2 id="cookies">3. Cookies</h2>
-    <p>SafeBeef does <strong>not</strong> set HTTP cookies for tracking. The IP/hardware-ban system sets a single benign persistence cookie (<code>sb26_ip_token</code>) that only contains a random hardware fingerprint ID used to detect ban evasion on this device. It never leaves your browser and is not shared with anyone.</p>
+    <h2 id="cookies">3. Cookies and Browser Storage</h2>
+    <p>SafeBeef does not use advertising cookies. Authentication may use cookies or tokens required by the authentication provider. The application also uses <code>localStorage</code> and <code>sessionStorage</code> for preferences, session state, and local interface data.</p>
 
     <h2 id="third-party">4. Third-Party Services</h2>
-    <p>Some "Live Data" modules make <strong>read-only GET requests</strong> to public demo APIs to fetch content that makes the module feel real (for example, inspirational quotes, weather, or Pokémon data). These requests:</p>
-    <ul class="list">
-      <li>Do not include any personal information</li>
-      <li>Do not include identifiers tied to your account</li>
-      <li>Are visible to the API provider as a normal page visit (same as opening that API in a browser tab)</li>
-    </ul>
-    <p>We do not integrate analytics, advertising, trackers, or third-party identity services. If your browser or network blocks such requests, modules will simply fall back to offline sample data.</p>
+    <p>The Service relies on infrastructure providers including Neon for authentication and database hosting, and may use S3-compatible storage for uploaded assets. These providers process data as needed to provide their services.</p>
+    <p>Some optional “Live Data” modules make read-only requests to public demo APIs for content such as quotes, weather, or Pokémon data. Those providers can see your IP address and normal request metadata. The requests do not intentionally include your SafeBeef credentials or account identifiers.</p>
 
     <h2 id="analytics">5. Analytics & Tracking</h2>
-    <p>None. SafeBeef has zero analytics, zero tracking pixels, and zero telemetry. We do not know how many people use SafeBeef, what modules they run, or what operating system they use.</p>
+    <p>SafeBeef does not include first-party analytics, advertising trackers, or telemetry. Infrastructure providers may still keep ordinary access logs according to their own policies.</p>
 
     <h2 id="security">6. Data Security</h2>
-    <p>Because data is stored locally in your browser, its security is the security of your device. Anyone with access to your device and browser profile can access your local SafeBeef data. Protect your device with a strong password and keep your browser profile private.</p>
-    <p>Nothing is encrypted in transit — because nothing is transmitted. If you wish to remove all SafeBeef data, simply clear site data for this origin in your browser settings.</p>
+    <p>Data is transmitted over HTTPS when the Service is deployed with HTTPS. Authentication credentials are handled by the authentication provider, and access to your browser profile should be protected with a strong device password. No online service can guarantee absolute security.</p>
 
     <h2 id="retention">7. Data Retention & Deletion</h2>
-    <p>Local data persists until one of the following occurs:</p>
-    <ul class="list">
-      <li>You clear your browser's site data</li>
-      <li>You use a "Clear data" option in your browser settings</li>
-      <li>You open SafeBeef in a private/incognito window (data is discarded when the window closes)</li>
-    </ul>
-    <p>Because there is no server, there is no "account deletion" process. Removing local data <em>is</em> account deletion — permanently and completely.</p>
+    <p>Server-side records may remain until they are deleted by the project operator, removed through an available account-management process, or retained as required for security and moderation. There is currently no universal self-service account-deletion button.</p>
+    <p>Clearing this site's browser data signs you out and removes local preferences, but it does <strong>not</strong> delete your server-side account, messages, or moderation records. Contact the project maintainer through the original distribution channel to request deletion.</p>
 
     <h2 id="children">8. Children's Privacy</h2>
-    <p>SafeBeef does not knowingly collect any information from anyone — because it cannot. It is a client-side application with no data collection of any kind. The Service is intended for users aged 13 and older; if you are younger, use it only with parental permission.</p>
+    <p>The Service is intended for users aged 13 and older. If you are younger, use it only with permission from a parent or guardian. Do not submit sensitive personal information in profiles, messages, or attachments.</p>
 
-    <h2 id="gdpr">9. GDPR / CCPA Compliance</h2>
-    <p>Because we do not collect, process, or store any personal data on any server, most GDPR and CCPA obligations (right to access, right to delete, right to portability) are satisfied trivially: you have direct access to all data at any time via your browser's developer tools, and you can delete all of it by clearing site data.</p>
-    <p>If you have questions, contact the project maintainers through the original distribution channel.</p>
+    <h2 id="gdpr">9. Privacy Rights</h2>
+    <p>Depending on your jurisdiction, you may have rights to access, correct, export, or delete personal data. Contact the project maintainer through the original distribution channel to make a request. Local browser data can be reviewed and removed through your browser settings; server-side requests require maintainer assistance.</p>
 
     <h2 id="changes">10. Changes to This Policy</h2>
     <p>We may update this Privacy Policy to reflect changes in the Service. The "Last updated" date at the top of the page indicates when changes were made. Continued use of the Service after changes constitutes acceptance of the new policy.</p>
@@ -114,8 +103,8 @@
     <div class="alert alert-info" style="margin-top:32px">
       <span class="alert-icon">ℹ</span>
       <div>
-        <div class="alert-title">Educational Demo</div>
-        SafeBeef is a simulated penetration-testing training environment. It is not a real service, has no backend, and collects no user data. Treat it as an interactive educational artifact.
+        <div class="alert-title">Educational Simulator</div>
+        SafeBeef is a simulated penetration-testing training environment. Its modules are designed for education and must not be used against real systems or people without authorization.
       </div>
     </div>
   </article>

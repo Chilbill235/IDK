@@ -7,6 +7,7 @@
 <meta name="description" content="About SafeBeef — a browser-based pentest simulator for education.">
 <title>About — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body class="standalone-page">
 
@@ -41,7 +42,7 @@
     <span class="alert-icon">ℹ</span>
     <div>
       <div class="alert-title">Educational Purpose</div>
-      SafeBeef is a controlled learning environment. Every "attack" you see is simulated locally between your own browser tabs. Nothing leaves your device, nothing targets a real person, and nothing persists across sessions unless you explicitly opt in.
+      SafeBeef is a controlled learning environment. Attack modules are simulated inside the app, while accounts, messages, and moderation use the Service's server and database. No real person or external system is targeted.
     </div>
   </div>
 
@@ -105,12 +106,12 @@
     </div>
   </div>
 
-  <h2>What SafeBeef will never do</h2>
+  <h2>How the Service works</h2>
   <ul class="list">
-    <li><strong>Transmit data.</strong> Every demo is local. Your credentials, messages, and files never leave your browser.</li>
-    <li><strong>Execute real exploits.</strong> Modules simulate behavior — they don't call real APIs or attack real infrastructure.</li>
-    <li><strong>Track you.</strong> No analytics, no third-party scripts, no telemetry.</li>
-    <li><strong>Show you someone else's data.</strong> Only your own browser tabs appear as "targets."</li>
+    <li><strong>Server-backed accounts.</strong> Credentials are handled by the authentication provider; profiles, messages, and moderation records are stored in PostgreSQL.</li>
+    <li><strong>Simulated modules.</strong> Security lessons run inside SafeBeef and do not attack external infrastructure.</li>
+    <li><strong>No first-party tracking.</strong> There are no advertising trackers or analytics scripts. Infrastructure providers and optional public demo APIs may process ordinary request data.</li>
+    <li><strong>Shared workspace.</strong> Signed-in users on the same deployment can appear as contacts and exchange messages. Use only data you are authorized to share.</li>
   </ul>
 
   <h2>Who it's for</h2>
@@ -124,7 +125,7 @@
   <p>It is <strong>not</strong> a real hacking tool. It will not attack external systems, and its output cannot be used against any real network.</p>
 
   <h2>Open the app</h2>
-  <p>Ready to explore? Sign in with a local account and you'll land in the main workspace where every module is available.</p>
+  <p>Ready to explore? Create an account or sign in to open the main workspace.</p>
 
   <div class="card card-primary">
     <div class="card-body">

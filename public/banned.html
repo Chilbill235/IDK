@@ -1,973 +1,547 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d1117">
-  <title>Banned — SafeBeef</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Account restricted — SafeBeef</title>
   <link rel="stylesheet" href="styles.css">
-  <style>
-    .cd-ring-svg { width: 120px; height: 120px; }
-    .cd-ring-track { fill: none; stroke: var(--border); stroke-width: 6; }
-    .cd-ring-fg { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset 1s linear, stroke 0.3s; }
-    .cd-ring-fg.critical { stroke: var(--danger); }
-    .cd-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
-    .cd-pct { font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; color: var(--fg); line-height: 1; }
-    .cd-ring-cap { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 2px; }
-    .cd-segments { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
-    .cd-seg { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .cd-num { font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 700; color: var(--fg); line-height: 1; }
-    .cd-num.pulse { animation: pulse 1s ease-in-out infinite; }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
-    .cd-lab { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .cd-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); }
-    .cd-footer strong { color: var(--fg); }
-    .banned-countdown-hero { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; }
-    .banned-countdown-hero.permanent { background: linear-gradient(135deg, rgba(255,90,110,0.08), rgba(255,90,110,0.04)); border-color: rgba(255,90,110,0.2); }
-    .banned-countdown-hero.permanent .cd-label-top { color: var(--danger); }
-    .banned-countdown-hero.temp.critical .cd-ring-fg { stroke: var(--danger); }
-    .cd-label-top { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
-    .live-dot { width: 6px; height: 6px; background: var(--success); border-radius: 50%; animation: blink 1.5s ease-in-out infinite; }
-    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
-    .perm-lock { font-size: 48px; line-height: 1; margin: 8px 0; }
-    .perm-title { font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 700; color: var(--fg); margin-bottom: 8px; }
-    .perm-desc { color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; }
-    .perm-desc strong { color: var(--fg); }
-    .info-section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-    .info-section-head { display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-bottom: 1px solid var(--border); }
-    .info-avatar { width: 56px; height: 56px; border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
-    .info-account { flex: 1; min-width: 0; }
-    .info-name { font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .info-user { font-size: 13px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
-    .info-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; }
-    .info-status .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-    .info-status.permanent { color: var(--danger); background: rgba(255,90,110,0.1); }
-    .info-status.temporary { color: var(--warning); background: rgba(255,179,64,0.1); }
-    .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; padding: 16px 24px 24px; }
-    .info-cell { padding: 12px 16px; }
-    .info-cell.wide { grid-column: 1 / -1; }
-    .info-label { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
-    .info-value { font-size: 13px; color: var(--fg); word-break: break-word; }
-    .info-value.mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
-    .info-value.reason { font-weight: 500; }
-    .appeal-banner { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 20px; margin-top: 16px; display: none; }
-    .appeal-banner.visible { display: block; animation: slideDown 0.3s ease; }
-    @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
-    .appeal-banner.pending { border-left: 3px solid var(--warning); }
-    .appeal-banner.approved { border-left: 3px solid var(--success); }
-    .appeal-banner.denied { border-left: 3px solid var(--danger); }
-    .appeal-banner-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-    .appeal-banner-ico { font-size: 20px; }
-    .appeal-banner-title { font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 600; color: var(--fg); }
-    .appeal-banner-status { margin-left: auto; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .appeal-banner.pending .appeal-banner-status { background: rgba(255,179,64,0.15); color: var(--warning); }
-    .appeal-banner.approved .appeal-banner-status { background: rgba(46,204,113,0.15); color: var(--success); }
-    .appeal-banner.denied .appeal-banner-status { background: rgba(255,90,110,0.15); color: var(--danger); }
-    .appeal-banner-body { color: var(--muted); font-size: 13px; line-height: 1.6; }
-    .appeal-banner-body strong { color: var(--fg); }
-    .appeal-banner-reason { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
-    .appeal-banner-reason strong { color: var(--fg); }
-    .appeal-banner-meta { margin-top: 8px; font-size: 11px; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
-    .appeal-section { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
-    .appeal-section-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
-    .appeal-section-info { flex: 1; }
-    .appeal-section-title { font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 600; color: var(--fg); margin-bottom: 2px; }
-    .appeal-section-desc { font-size: 12px; color: var(--muted); }
-    .appeal-action-btn { flex-shrink: 0; }
-    .banned-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
-    .banned-actions .btn { flex: 1; min-width: 120px; }
-    .banned-footer { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); text-align: center; }
-    .banned-footer a { color: var(--muted); text-decoration: none; font-size: 12px; transition: color 0.2s; }
-    .banned-footer a:hover { color: var(--accent); }
-    .banned-footer a:not(:last-child)::after { content: '·'; margin-left: 8px; color: var(--border); }
-    .banned-footer .version { font-size: 11px; color: var(--muted); opacity: 0.7; }
-    .warning-banner { background: rgba(255,179,64,0.08); border: 1px solid rgba(255,179,64,0.25); border-radius: var(--radius-lg); padding: 14px 16px; display: flex; gap: 10px; align-items: flex-start; color: #ffc866; font-size: 12px; line-height: 1.55; margin-top: 16px; }
-    .warning-banner .icon { font-size: 16px; flex-shrink: 0; line-height: 1; }
-    .warning-banner strong { color: #ffd066; }
-    .warning-banner code { background: rgba(0,0,0,0.35); padding: 2px 8px; border-radius: 5px; font-family: var(--mono); font-size: 11px; display: inline-block; margin-top: 6px; }
-    .unbanned-hero { text-align: center; padding: 40px 20px; }
-    .unbanned-icon { font-size: 64px; margin-bottom: 16px; animation: popIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
-    @keyframes popIn { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-    .unbanned-title { font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; color: var(--fg); margin-bottom: 8px; }
-    .unbanned-sub { color: var(--muted); font-size: 16px; }
-    .unbanned-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px 24px; margin-bottom: 24px; }
-    .unbanned-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
-    .unbanned-row:last-child { border-bottom: none; }
-    .unbanned-row.full { flex-direction: column; align-items: flex-start; gap: 6px; }
-    .unbanned-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
-    .unbanned-value { font-size: 13px; color: var(--fg); font-family: 'JetBrains Mono', monospace; text-align: right; max-width: 60%; word-break: break-all; }
-    .unbanned-row.full .unbanned-value { max-width: 100%; text-align: left; font-family: inherit; }
-    .unbanned-footer { text-align: center; }
-    .unbanned-footer p { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
-    .unbanned-footer strong { color: var(--accent); font-family: 'JetBrains Mono', monospace; }
-    .hero-ban-id { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); cursor: copy; transition: color 0.2s; }
-    .hero-ban-id:hover { color: var(--accent); }
-    .banned-hero { text-align: center; margin-bottom: 24px; }
-    .banned-icon-wrap { width: 80px; height: 80px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 36px; margin-bottom: 16px; }
-    .banned-icon-wrap.permanent { background: linear-gradient(135deg, rgba(255,90,110,0.15), rgba(160,26,42,0.15)); border: 2px solid rgba(255,90,110,0.3); }
-    .banned-icon-wrap.temporary { background: linear-gradient(135deg, rgba(255,179,64,0.15), rgba(200,120,0,0.15)); border: 2px solid rgba(255,179,64,0.3); }
-    .banned-title { font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; color: var(--fg); margin-bottom: 12px; }
-    .banned-title.permanent { color: var(--danger); }
-    .banned-title.temporary { color: var(--warning); }
-    .banned-hero-meta { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
-    .hero-badge { padding: 4px 14px; border-radius: 999px; font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
-    .hero-badge.permanent { background: rgba(255,90,110,0.15); color: var(--danger); border: 1px solid rgba(255,90,110,0.3); }
-    .hero-badge.temporary { background: rgba(255,179,64,0.15); color: var(--warning); border: 1px solid rgba(255,179,64,0.3); }
-    .ip-ban-notice { background: rgba(255,90,110,0.06); border: 1px solid rgba(255,90,110,0.28); border-radius: var(--radius-lg); padding: 14px 16px; color: #ff8294; font-size: 12px; line-height: 1.55; margin-top: 16px; }
-    .ip-ban-notice strong { color: #ff9aa5; display: block; margin-bottom: 4px; }
-    .ip-ban-notice code { background: rgba(0,0,0,0.35); padding: 2px 8px; border-radius: 5px; font-family: var(--mono); font-size: 11px; display: inline-block; margin-top: 6px; }
-    .appeal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 1000; animation: fadeIn 0.2s ease; }
-    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-    .appeal-modal { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); width: 100%; max-width: 480px; max-height: 90vh; overflow: hidden; display: flex; flex-direction: column; animation: slideUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
-    @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-    .appeal-modal-head { display: flex; align-items: center; gap: 12px; padding: 20px 24px; border-bottom: 1px solid var(--border); }
-    .appeal-modal-ico { font-size: 24px; }
-    .appeal-modal-titles { flex: 1; }
-    .appeal-modal-head h3 { font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 600; color: var(--fg); margin: 0; }
-    .appeal-modal-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .appeal-modal-close { width: 32px; height: 32px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-elevated); color: var(--muted); font-size: 20px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; }
-    .appeal-modal-close:hover { background: var(--bg-hover); color: var(--fg); border-color: var(--border-strong); }
-    .appeal-modal-body { padding: 20px 24px; overflow-y: auto; }
-    .appeal-modal-body > p:first-child { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
-    .appeal-prev-note { background: rgba(255,90,110,0.08); border: 1px solid rgba(255,90,110,0.2); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 16px; font-size: 12px; color: #ff8294; line-height: 1.6; }
-    .appeal-prev-note strong { color: #ff9aa5; display: block; margin-bottom: 4px; }
-    .appeal-prev-note span { opacity: 0.75; font-size: 11px; }
-    .appeal-modal-body label { display: block; font-size: 12px; font-weight: 600; color: var(--fg); margin-bottom: 8px; }
-    .appeal-textarea { width: 100%; min-height: 100px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); font-family: inherit; font-size: 13px; line-height: 1.6; resize: vertical; transition: border-color 0.2s, box-shadow 0.2s; box-sizing: border-box; }
-    .appeal-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
-    .appeal-char-count { text-align: right; font-size: 11px; color: var(--muted); margin-top: 6px; font-family: 'JetBrains Mono', monospace; }
-    .appeal-char-count.over { color: var(--danger); }
-    .appeal-modal-body > p:last-of-type { font-size: 11px; color: var(--muted); margin-top: 12px; line-height: 1.5; }
-    .appeal-modal-body > p:last-of-type strong { color: var(--fg); }
-    .appeal-modal-foot { display: flex; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--border); }
-    .appeal-modal-foot .btn { min-width: 100px; }
-  </style>
+  <link rel="stylesheet" href="pages.css">
 </head>
-<body>
-  <header class="topbar" role="banner">
-    <div class="topbar-inner">
-      <div class="topbar-brand">
-        <svg class="topbar-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 12h16M8 16h12M8 20h8" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
-        <span class="topbar-title">SafeBeef</span>
-      </div>
-      <div class="topbar-actions">
-        <a href="auth.html" class="btn btn-ghost btn-sm">Sign In</a>
-      </div>
-    </div>
-  </header>
+<body class="banned-body">
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<header class="topbar" role="banner">
+  <div class="topbar-left">
+    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
+      <div class="logo" aria-hidden="true">SB</div>
+      <span>SafeBeef</span>
+    </a>
+  </div>
+  <nav class="topbar-nav" aria-label="Primary navigation">
+    <a href="auth.html" id="topAuthLink">Sign In</a>
+  </nav>
+</header>
 
-  <main class="page" id="main">
-    <div class="page-inner">
-      <section class="page-hero" id="pageHero">
-        <div class="page-hero-inner">
-          <div class="page-hero-icon" id="heroIcon">🚫</div>
-          <h1 class="page-hero-title" id="heroTitle">Banned</h1>
-          <p class="page-hero-subtitle" id="heroSubtitle">Loading ban details…</p>
+<main class="page" id="main-content" tabindex="-1">
+  <div class="page-inner">
+    <section class="page-hero" aria-labelledby="pageTitle">
+      <div class="page-hero-inner">
+        <div class="page-hero-icon" id="heroIcon" aria-hidden="true">!</div>
+        <h1 class="page-hero-title" id="pageTitle">Checking account status</h1>
+        <p class="page-hero-subtitle" id="pageSubtitle">Loading the latest restriction details…</p>
+      </div>
+    </section>
+    <div class="grid grid-cols-1" id="contentGrid" aria-live="polite">
+      <div class="card"><div class="card-body auth-modal-status"><span class="boot-spinner" aria-hidden="true"></span><span>Checking restriction status…</span></div></div>
+    </div>
+  </div>
+</main>
+
+<footer class="page-footer" role="contentinfo">
+  <div class="page-footer-inner">
+    <div class="page-footer-brand">
+      <svg class="page-footer-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 12h16M8 16h12M8 20h8" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <span>SafeBeef v84</span>
+    </div>
+    <nav class="page-footer-links" aria-label="Footer navigation">
+      <a href="about.html">About</a>
+      <a href="help.html">Help</a>
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+    <p class="page-footer-copy">Educational use only · © <span id="currentYear">2026</span></p>
+  </div>
+</footer>
+
+<script src="api-client.js"></script>
+<script src="toast.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const SESSION_KEY = 'sb26_session';
+  const TOKEN_KEY = 'sb26_token';
+  const BANNED_INFO_KEY = 'sb26_banned_info';
+  const APPEAL_PREFIX = '[Ban appeal] ';
+  const RESPONSE_MARKER = '\n\nModerator response: ';
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const readSession = (key) => { try { return sessionStorage.getItem(key); } catch (_) { return null; } };
+  const writeSession = (key, value) => { try { sessionStorage.setItem(key, value); } catch (_) {} };
+  const removeSession = (key) => { try { sessionStorage.removeItem(key); } catch (_) {} };
+  const fmtDate = (value) => value ? new Date(Number(value)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  const fmtElapsed = (milliseconds) => {
+    const total = Math.max(0, Math.floor(milliseconds / 1000));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    const parts = [];
+    if (days) parts.push(`${days}d`);
+    if (hours) parts.push(`${hours}h`);
+    if (minutes) parts.push(`${minutes}m`);
+    if (seconds || !parts.length) parts.push(`${seconds}s`);
+    return parts.join(' ');
+  };
+
+  let state = null;
+  let refreshTimer = null;
+  let countdownTimer = null;
+  let modalReturnFocus = null;
+  let refreshing = false;
+
+  function sessionUser() {
+    const raw = readSession(SESSION_KEY);
+    if (!raw) return null;
+    try {
+      const value = JSON.parse(raw);
+      return value && typeof value === 'object' ? value : { username: raw };
+    } catch (_) {
+      return { username: raw };
+    }
+  }
+
+  function notify(title, message, type = 'info') {
+    if (typeof window.toast === 'function') window.toast({ title, msg: message, type, dur: type === 'danger' ? 7000 : 4500 });
+  }
+
+  function isActive(entry) {
+    return !!entry && entry.isActive !== false && (entry.expiresAt == null || Number(entry.expiresAt) > Date.now());
+  }
+
+  function normalizeBan(row) {
+    if (!row) return null;
+    return {
+      username: row.username || null,
+      ip: row.ip || null,
+      reason: row.reason || 'Violation of community guidelines',
+      bannedBy: row.banned_by || row.bannedBy || 'system',
+      bannedAt: Number(row.created_at ?? row.bannedAt ?? Date.now()),
+      expiresAt: row.expires_at == null ? null : Number(row.expires_at),
+      permanent: row.is_permanent === true || row.isPermanent === true || row.expires_at == null,
+      automated: row.automated === true,
+      raw: row,
+    };
+  }
+
+  function normalizeAppeal(row) {
+    if (!row) return null;
+    const reason = String(row.reason || '').replace(APPEAL_PREFIX, '');
+    const markerAt = reason.indexOf(RESPONSE_MARKER);
+    return {
+      id: row.id,
+      target: row.reported,
+      reason: markerAt >= 0 ? reason.slice(0, markerAt) : reason,
+      decisionReason: markerAt >= 0 ? reason.slice(markerAt + RESPONSE_MARKER.length) : '',
+      status: row.status || 'pending',
+      createdAt: Number(row.created_at || Date.now()),
+      handledAt: row.handled_at == null ? null : Number(row.handled_at),
+      handledBy: row.handled_by || null,
+    };
+  }
+
+  function setHero(title, subtitle, icon = '!') {
+    document.title = `${title} — SafeBeef`;
+    $('#pageTitle').textContent = title;
+    $('#pageSubtitle').textContent = subtitle;
+    $('#heroIcon').textContent = icon;
+  }
+
+  function targetForState() {
+    if (!state) return '';
+    return state.mode === 'account' ? state.username : `ip:${state.entry.ip}`;
+  }
+
+  function makeBanId(entry, mode) {
+    const identity = mode === 'account' ? state.username : `IP${String(entry.ip || '').slice(0, 2)}`;
+    return `BAN-${Number(entry.bannedAt).toString(36).toUpperCase()}-${identity.slice(0, 6).toUpperCase()}`;
+  }
+
+  function countdownMarkup(entry) {
+    if (entry.permanent) {
+      return `<div class="banned-countdown-hero permanent" id="cdBlock">
+        <div class="cd-label-top">No expiry</div>
+        <div class="perm-lock" aria-hidden="true">×</div>
+        <div class="perm-title">Permanent restriction</div>
+        <p class="perm-desc">This restriction has no expiry. Only a moderator can lift it.</p>
+      </div>`;
+    }
+    const remaining = Math.max(0, entry.expiresAt - Date.now());
+    const total = Math.max(1, entry.expiresAt - entry.bannedAt);
+    const percent = Math.max(0, Math.min(100, remaining / total * 100));
+    const circumference = 2 * Math.PI * 52;
+    return `<div class="banned-countdown-hero temp${percent < 15 ? ' critical' : ''}" id="cdBlock">
+      <div class="cd-label-top">Time remaining <span class="live-dot" aria-hidden="true"></span></div>
+      <div class="cd-main">
+        <div class="cd-ring">
+          <svg viewBox="0 0 120 120" class="cd-ring-svg" aria-hidden="true">
+            <circle class="cd-ring-track" cx="60" cy="60" r="52"></circle>
+            <circle class="cd-ring-fg" id="cdRing" cx="60" cy="60" r="52" style="stroke-dasharray:${circumference.toFixed(1)};stroke-dashoffset:${(circumference * (1 - percent / 100)).toFixed(1)}"></circle>
+          </svg>
+          <div class="cd-ring-center"><span class="cd-pct" id="cdPct">${Math.round(percent)}%</span><span class="cd-ring-cap">remaining</span></div>
+        </div>
+        <div class="cd-segments">
+          <div class="cd-seg"><span class="cd-num" id="cdDays">00</span><span class="cd-lab">Days</span></div>
+          <div class="cd-seg"><span class="cd-num" id="cdHours">00</span><span class="cd-lab">Hours</span></div>
+          <div class="cd-seg"><span class="cd-num" id="cdMins">00</span><span class="cd-lab">Minutes</span></div>
+          <div class="cd-seg"><span class="cd-num" id="cdSecs">00</span><span class="cd-lab">Seconds</span></div>
+        </div>
+      </div>
+      <div class="cd-footer"><div>Issued ${esc(fmtDate(entry.bannedAt))}</div><div class="expires">Expires ${esc(fmtDate(entry.expiresAt))}</div></div>
+    </div>`;
+  }
+
+  function infoMarkup(entry, mode, banId) {
+    const account = mode === 'account';
+    const display = account ? (state.user?.display_name || state.user?.display || state.username) : 'This device is blocked';
+    const identity = account ? `@${state.username}` : `@${entry.ip || '—'}`;
+    const avatar = account ? (state.user?.avatar || state.username.slice(0, 2).toUpperCase()) : 'IP';
+    const color = account ? (state.user?.color || '#ff5a6e') : '#7a1626';
+    const type = entry.permanent ? 'permanent' : 'temporary';
+    return `<section class="info-section" aria-labelledby="restrictionDetails">
+      <div class="info-section-head">
+        <div class="info-avatar" style="background:${esc(color)}" aria-hidden="true">${esc(avatar)}</div>
+        <div class="info-account"><div class="info-name" id="restrictionDetails">${esc(display)}</div><div class="info-user">${esc(identity)}</div></div>
+        <div class="info-status ${type}"><span class="status-dot" aria-hidden="true"></span>${entry.permanent ? 'Permanent' : 'Temporary'}</div>
+      </div>
+      <div class="info-grid">
+        <div class="info-cell wide"><div class="info-label">Reason</div><div class="info-value reason">${esc(entry.reason)}</div></div>
+        ${account ? '' : `<div class="info-cell"><div class="info-label">IP address</div><div class="info-value mono">${esc(entry.ip || '—')}</div></div>`}
+        <div class="info-cell"><div class="info-label">Issued by</div><div class="info-value">${entry.automated ? 'Automated system' : `@${esc(entry.bannedBy)}`}</div></div>
+        <div class="info-cell"><div class="info-label">Issued</div><div class="info-value mono">${esc(fmtDate(entry.bannedAt))}</div></div>
+        <div class="info-cell wide"><div class="info-label">Reference</div><button class="btn btn-secondary btn-sm mono" type="button" data-copy="${esc(banId)}" aria-label="Copy ban reference">${esc(banId)}</button></div>
+      </div>
+    </section>`;
+  }
+
+  function renderRestriction(mode, entry, user) {
+    state = { mode, entry, user: user || null, username: user?.username || sessionUser()?.username || '', appeals: [], banId: '' };
+    state.banId = makeBanId(entry, mode);
+    const account = mode === 'account';
+    const permanent = entry.permanent;
+    setHero(account ? (permanent ? 'Account permanently banned' : 'Account temporarily suspended') : (permanent ? 'Device permanently blocked' : 'Device temporarily blocked'), account ? 'Your account access is currently restricted.' : 'This network address is currently restricted.', permanent ? '×' : '!');
+    $('#topAuthLink').textContent = account ? 'Sign In' : 'Sign In';
+    $('#contentGrid').innerHTML = `
+      <div class="banned-hero">
+        <div class="banned-icon-wrap ${permanent ? 'permanent' : 'temporary'}" aria-hidden="true">${permanent ? '×' : '!'}</div>
+        <h2 class="banned-title ${permanent ? 'permanent' : 'temporary'}">${permanent ? 'Permanent restriction' : 'Temporary restriction'}</h2>
+        <div class="banned-hero-meta"><span class="hero-badge ${permanent ? 'permanent' : 'temporary'}">${permanent ? 'PERMANENT' : 'TEMPORARY'}</span><span class="hero-ban-id">${esc(state.banId)}</span></div>
+      </div>
+      ${countdownMarkup(entry)}
+      ${infoMarkup(entry, mode, state.banId)}
+      ${account ? '' : `<div class="ip-ban-notice"><div><strong>About network restrictions</strong>Changing accounts or clearing browser storage does not remove a network restriction. If you use a VPN, disconnect it before checking your status or submitting an appeal.</div></div>`}
+      <div class="appeal-banner" id="appealBanner" hidden></div>
+      <section class="appeal-section" aria-labelledby="appealSectionTitle">
+        <div class="appeal-section-inner">
+          <div class="appeal-section-info"><div class="appeal-section-title" id="appealSectionTitle">Think this is a mistake?</div><div class="appeal-section-desc">Submit a clear explanation for a moderator to review.</div></div>
+          <button class="btn btn-primary appeal-action-btn" id="appealBtn" type="button">Submit Appeal</button>
         </div>
       </section>
+      <div class="banned-actions">
+        <button class="btn btn-secondary" id="copyBtn" type="button">Copy Details</button>
+        <button class="btn btn-secondary" id="refreshBtn" type="button">Refresh Status</button>
+        <button class="btn btn-primary" id="authBtn" type="button">${account ? 'Sign In' : 'Sign In'}</button>
+      </div>`;
+    wireActions();
+    startCountdown();
+    loadAppeals();
+  }
 
-      <div class="grid grid-cols-1" id="contentGrid">
-      </div>
-    </div>
-  </main>
+  function renderRestored(previousMode = 'account') {
+    stopCountdown();
+    state = { mode: 'restored', previousMode, entry: null, user: sessionUser(), appeals: state?.appeals || [], username: sessionUser()?.username || '' };
+    setHero('Restriction lifted', 'You can return to SafeBeef.', '✓');
+    $('#contentGrid').innerHTML = `
+      <div class="unbanned-hero"><div class="unbanned-icon" aria-hidden="true">✓</div><h2 class="unbanned-title">Welcome back</h2><p class="unbanned-sub">Your restriction is no longer active.</p></div>
+      <div class="unbanned-card"><div class="unbanned-row"><span class="unbanned-label">Status</span><span class="unbanned-value">Active</span></div><div class="unbanned-row"><span class="unbanned-label">Checked</span><span class="unbanned-value">${esc(fmtDate(Date.now()))}</span></div></div>
+      <div class="unbanned-footer"><button class="btn btn-primary" id="returnBtn" type="button">${state.username ? 'Return to SafeBeef' : 'Sign In'}</button></div>`;
+    $('#returnBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = state.username ? 'index.html' : 'auth.html'; });
+    removeSession(BANNED_INFO_KEY);
+  }
 
-  <footer class="page-footer" role="contentinfo">
-    <div class="page-footer-inner">
-      <div class="page-footer-brand">
-        <svg class="page-footer-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 12h16M8 16h12M8 20h8" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
-        <span>SafeBeef v84</span>
-      </div>
-      <nav class="page-footer-links" aria-label="Footer navigation">
-        <a href="about.html">About</a>
-        <a href="help.html">Help</a>
-        <a href="terms.html">Terms</a>
-        <a href="privacy.html">Privacy</a>
-      </nav>
-      <p class="page-footer-copy">Educational use only · © 2025</p>
-    </div>
-  </footer>
+  function renderError(message) {
+    stopCountdown();
+    setHero('Unable to check status', message, '!');
+    $('#contentGrid').innerHTML = `<div class="card"><div class="card-body"><h2 class="card-title">Status unavailable</h2><p class="card-desc">${esc(message)}</p><div class="button-group"><button class="btn btn-primary" id="retryBtn" type="button">Try Again</button><a class="btn btn-secondary" href="auth.html">Sign In</a></div></div></div>`;
+    $('#retryBtn').addEventListener('click', boot);
+  }
 
-  <script>
-  (function() {
-    'use strict';
+  function wireActions() {
+    $('#refreshBtn').addEventListener('click', refreshStatus);
+    $('#authBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = 'auth.html'; });
+    $('#appealBtn').addEventListener('click', openAppeal);
+    $('#copyBtn').addEventListener('click', copyDetails);
+    $$('[data-copy]').forEach((button) => button.addEventListener('click', () => copyText(button.dataset.copy, 'Ban reference copied')));
+  }
 
-    const LOGIN_URL = 'auth.html';
-    const APPEALS_KEY = 'sb26_appeals';
-    const SESSION_KEY = 'sb26_session';
-    const USERS_KEY = 'sb26_users';
-    const BANS_KEY = 'sb26_bans';
-    const IP_BANS_KEY = 'sb26_ip_bans';
-    const FROZEN_KEY = 'sb26_frozen_users';
-    const WARN_KEY = 'sb26_warnings';
-    const PREVIEW_KEY = 'sb26_ban_preview';
-    const IP_BANNED_INFO = 'sb26_ip_banned_info';
-    const DENIAL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-    const APPROVAL_GRACE_MS = 30 * 1000;
+  function startCountdown() {
+    stopCountdown();
+    updateCountdown();
+    countdownTimer = setInterval(updateCountdown, 1000);
+  }
 
-    let _state = null;
-    let _tickTimer = null;
-    let _lastIpCheck = 0;
-    let _lastAppealSig = '';
+  function stopCountdown() {
+    if (countdownTimer) clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
 
-    const $ = (sel, root = document) => root.querySelector(sel);
-    const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":''}[c]));
-    const fmtDate = (ts) => ts ? new Date(ts).toLocaleString(undefined, {dateStyle:'medium',timeStyle:'short'}) : '—';
-    const fmtElapsed = (ms) => {
-      if (ms <= 0) return '0s';
-      const d = Math.floor(ms/86400000), h = Math.floor((ms%86400000)/3600000), m = Math.floor((ms%3600000)/60000), s = Math.floor((ms%60000)/1000);
-      const parts = []; if (d) parts.push(d+'d'); if (h) parts.push(h+'h'); if (m) parts.push(m+'m'); if (s || !parts.length) parts.push(s+'s');
-      return parts.join(' ');
+  function updateCountdown() {
+    if (!state?.entry || state.entry.permanent) return;
+    const remaining = Math.max(0, state.entry.expiresAt - Date.now());
+    const total = Math.max(1, state.entry.expiresAt - state.entry.bannedAt);
+    const percent = Math.max(0, Math.min(100, remaining / total * 100));
+    const circumference = 2 * Math.PI * 52;
+    const values = {
+      cdDays: Math.floor(remaining / 86400000),
+      cdHours: Math.floor((remaining % 86400000) / 3600000),
+      cdMins: Math.floor((remaining % 3600000) / 60000),
+      cdSecs: Math.floor((remaining % 60000) / 1000),
     };
-    const readJSON = (k, fb) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; } };
-    const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-    const sessionGet = (k) => { try { return sessionStorage.getItem(k); } catch {} };
-    const sessionSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
-    const clearPreview = () => { try { sessionStorage.removeItem(PREVIEW_KEY); } catch {} };
-    const makeBanId = (bannedAt, ident) => 'BAN-' + bannedAt.toString(36).toUpperCase() + '-' + String(ident).slice(0,6).toUpperCase();
+    Object.entries(values).forEach(([id, value]) => { const element = document.getElementById(id); if (element) element.textContent = String(value).padStart(2, '0'); });
+    const ring = document.getElementById('cdRing');
+    if (ring) {
+      ring.style.strokeDashoffset = (circumference * (1 - percent / 100)).toFixed(1);
+      ring.classList.toggle('critical', percent < 15);
+    }
+    const percentElement = document.getElementById('cdPct');
+    if (percentElement) percentElement.textContent = `${Math.round(percent)}%`;
+    if (remaining <= 0) refreshStatus();
+  }
 
-    function getBanEntry(username) {
-      const bans = readJSON(BANS_KEY, {});
-      return bans[username] || null;
-    }
-    function getIPBanEntry(ip) {
-      const ipbans = readJSON(IP_BANS_KEY, {});
-      return ipbans[ip] || null;
-    }
-    function isBanActive(entry) {
-      if (!entry) return false;
-      if (entry.expiresAt == null) return true;
-      return entry.expiresAt > Date.now();
-    }
-    function readAppeals() { return readJSON(APPEALS_KEY, []); }
-    function latestAppealFor(target) {
-      const appeals = readAppeals();
-      return appeals
-        .filter(a => (a.username === target || a.username === '@' + target))
-        .sort((a,b) => (b.at||0) - (a.at||0))[0] || null;
-    }
-    function updateAppealStatus(target) {
-      const appeals = readAppeals();
-      const mine = appeals
-        .filter(a => (a.username === target || a.username === '@' + target))
-        .sort((a,b) => (b.at||0) - (a.at||0))[0];
-      const banner = $('#appealBanner');
-      if (!banner) return;
-      if (!mine) { banner.classList.remove('visible'); return; }
-      const decidedByFmt = mine.decidedBy ? '@' + esc(mine.decidedBy) : 'a moderator';
-      const reasonHtml = mine.decisionReason ? `<div class="appeal-banner-reason"><strong>Message:</strong> ${esc(mine.decisionReason)}</div>` : '';
-      if (mine.status === 'pending') {
-        banner.className = 'appeal-banner pending visible';
-        banner.innerHTML = `
-          <div class="appeal-banner-head">
-            <div class="appeal-banner-ico">⏳</div>
-            <div class="appeal-banner-title">Appeal Pending Review</div>
-            <div class="appeal-banner-status">Pending</div>
-          </div>
-          <div class="appeal-banner-body">
-            Your appeal was submitted <strong>${esc(fmtElapsed(Date.now() - mine.at))}</strong> ago.
-            A moderator will review it soon.
-          </div>
-          <div class="appeal-banner-meta">Ref: ${esc(mine.id || '—')} · Submitted ${esc(fmtDate(mine.at))}</div>`;
-      } else if (mine.status === 'approved') {
-        banner.className = 'appeal-banner approved visible';
-        const decidedFmt = mine.decidedAt ? fmtDate(mine.decidedAt) : '—';
-        banner.innerHTML = `
-          <div class="appeal-banner-head">
-            <div class="appeal-banner-ico">✓</div>
-            <div class="appeal-banner-title">Appeal Approved</div>
-            <div class="appeal-banner-status">Approved</div>
-          </div>
-          <div class="appeal-banner-body">
-            Your appeal was approved by <strong>${decidedByFmt}</strong> on <strong>${esc(decidedFmt)}</strong>.
-            Your ban is being lifted.
-          </div>
-          ${reasonHtml}
-          <div class="appeal-banner-meta">Ref: ${esc(mine.id || '—')}</div>`;
-        setTimeout(() => location.reload(), 1500);
-      } else if (mine.status === 'denied') {
-        banner.className = 'appeal-banner denied visible';
-        const decidedFmt = mine.decidedAt ? fmtDate(mine.decidedAt) : '—';
-        const decidedAt = mine.decidedAt || 0;
-        banner.innerHTML = `
-          <div class="appeal-banner-head">
-            <div class="appeal-banner-ico">✕</div>
-            <div class="appeal-banner-title">Appeal Denied</div>
-            <div class="appeal-banner-status">Denied</div>
-          </div>
-          <div class="appeal-banner-body">
-            Your appeal was denied by <strong>${decidedByFmt}</strong> on <strong>${esc(decidedFmt)}</strong>.
-          </div>
-          ${reasonHtml}
-          <div class="appeal-banner-meta">Ref: ${esc(mine.id || '—')}</div>`;
-      }
-    }
-
-    function startBanTicker() {
-      stopBanTicker();
-      banTick();
-      _tickTimer = setInterval(banTick, 1000);
-    }
-    function stopBanTicker() { if (_tickTimer) { clearInterval(_tickTimer); _tickTimer = null; } }
-
-    function banTick() {
-      if (!_state) return;
-      if (_state.mode === 'account') {
-        const entry = getBanEntry(_state.username);
-        if (!entry || !isBanActive(entry)) {
-          stopBanTicker();
-          if (!_state._unbanNotified) { _state._unbanNotified = true; location.reload(); }
-          return;
-        }
-        if (entry.expiresAt != null) {
-          const remaining = Math.max(0, entry.expiresAt - Date.now());
-          updateCountdown(remaining, entry.bannedAt, entry.expiresAt);
-        }
-      } else if (_state.mode === 'ip') {
-        const now = Date.now();
-        if (now - _lastIpCheck > 5000) {
-          _lastIpCheck = now;
-          checkIPBan();
-        } else if (_state.entry.expiresAt != null) {
-          const remaining = Math.max(0, _state.entry.expiresAt - Date.now());
-          updateCountdown(remaining, _state.entry.bannedAt, _state.entry.expiresAt);
-        }
-      }
-      updateAppealStatus(_state.mode === 'account' ? _state.username : '@' + (_state.entry.ip || ''));
-    }
-
-    function updateCountdown(remaining, bannedAt, expiresAt) {
-      const cdBlock = $('#cdBlock');
-      if (!cdBlock) return;
-      const total = Math.max(1, expiresAt - bannedAt);
-      const pct = Math.max(0, Math.min(100, (remaining / total) * 100));
-      const elapsed = Date.now() - bannedAt;
-      const critical = pct < 15;
-      const C = 2 * Math.PI * 52;
-      const dash = C * (1 - pct / 100);
-      const d = Math.floor(remaining / 86400000);
-      const h = Math.floor((remaining % 86400000) / 3600000);
-      const m = Math.floor((remaining % 3600000) / 60000);
-      const s = Math.floor((remaining % 60000) / 1000);
-      const ring = $('#cdRing');
-      const pctEl = $('#cdPct');
-      const daysEl = $('#cdDays');
-      const hoursEl = $('#cdHours');
-      const minsEl = $('#cdMins');
-      const secsEl = $('#cdSecs');
-      const sinceEl = $('#cdSince');
-      const expiresEl = $('#cdExpiresIn');
-      if (ring) { ring.style.strokeDashoffset = dash.toFixed(1); ring.classList.toggle('critical', critical); }
-      if (pctEl) pctEl.textContent = Math.round(pct) + '%';
-      if (daysEl) daysEl.textContent = String(d).padStart(2, '0');
-      if (hoursEl) hoursEl.textContent = String(h).padStart(2, '0');
-      if (minsEl) minsEl.textContent = String(m).padStart(2, '0');
-      if (secsEl) secsEl.textContent = String(s).padStart(2, '0');
-      if (sinceEl) sinceEl.innerHTML = 'Banned <strong>' + esc(fmtElapsed(elapsed)) + '</strong> ago';
-      if (expiresEl) expiresEl.innerHTML = 'Unbans in <strong>' + esc(fmtElapsed(remaining)) + '</strong>';
-      if (remaining <= 0) { stopBanTicker(); if (!_state._unbanNotified) { _state._unbanNotified = true; location.reload(); } }
-    }
-
-    async function checkIPBan() {
-      try {
-        if (window.IPBan) {
-          const entry = await window.IPBan.checkSelf();
-          if (entry) {
-            if (!_state || _state.mode !== 'ip' || _state.entry.ip !== entry.ip) {
-              renderIPBan(entry);
-            } else {
-              _state.entry = { ...entry };
-            }
-            return;
-          }
-        }
-      } catch (e) {}
-      const info = sessionGet(IP_BANNED_INFO);
-      if (info) {
-        try {
-          const entry = JSON.parse(info);
-          if (!_state || _state.mode !== 'ip' || _state.entry.ip !== entry.ip) {
-            renderIPBan(entry);
-          } else {
-            _state.entry = { ...entry };
-          }
-        } catch (e) {}
-      }
-    }
-
-    function setTitleForBan(display) {
-      document.title = `${esc(display)} · Banned · SafeBeef`;
-      const heroTitle = $('#heroTitle');
-      const heroSub = $('#heroSubtitle');
-      const heroIcon = $('#heroIcon');
-      if (heroTitle) heroTitle.textContent = esc(display);
-      if (heroSub) heroSub.textContent = 'Your account has been restricted';
-      if (heroIcon) heroIcon.textContent = '🚫';
-    }
-
-    function buildCountdownBlock(permanent, expiresAt, bannedAt, remaining) {
-      if (permanent) {
-        return `
-          <div class="banned-countdown-hero permanent" id="cdBlock">
-            <div class="cd-label-top">🔒 No Expiry</div>
-            <div class="perm-lock">🔒</div>
-            <div class="perm-title">Permanent Ban</div>
-            <div class="perm-desc">
-              This account is <strong>permanently banned</strong> and cannot be signed into.<br>
-              Only a moderator can lift a permanent ban.
-            </div>
-          </div>`;
-      }
-      const d = Math.floor(remaining / 86400000);
-      const h = Math.floor((remaining % 86400000) / 3600000);
-      const m = Math.floor((remaining % 3600000) / 60000);
-      const s = Math.floor((remaining % 60000) / 1000);
-      const total = Math.max(1, expiresAt - bannedAt);
-      const pct = Math.max(0, Math.min(100, (remaining / total) * 100));
-      const elapsed = Date.now() - bannedAt;
-      const critical = pct < 15;
-      const C = 2 * Math.PI * 52;
-      const dash = C * (1 - pct / 100);
-      return `
-        <div class="banned-countdown-hero temp${critical ? ' critical' : ''}" id="cdBlock">
-          <div class="cd-label-top">
-            ⏱ Time Remaining
-            <span class="live-dot" title="Live updates"></span>
-          </div>
-          <div class="cd-main">
-            <div class="cd-ring">
-              <svg viewBox="0 0 120 120" class="cd-ring-svg" aria-hidden="true">
-                <circle class="cd-ring-track" cx="60" cy="60" r="52"></circle>
-                <circle class="cd-ring-fg" id="cdRing" cx="60" cy="60" r="52" style="stroke-dasharray:${C.toFixed(1)};stroke-dashoffset:${dash.toFixed(1)}"></circle>
-              </svg>
-              <div class="cd-ring-center"><span class="cd-pct" id="cdPct">${Math.round(pct)}%</span><span class="cd-ring-cap">served</span></div>
-            </div>
-            <div class="cd-segments">
-              <div class="cd-seg"><span class="cd-num" id="cdDays">${String(d).padStart(2, '0')}</span><span class="cd-lab">Days</span></div>
-              <div class="cd-seg"><span class="cd-num" id="cdHours">${String(h).padStart(2, '0')}</span><span class="cd-lab">Hours</span></div>
-              <div class="cd-seg"><span class="cd-num" id="cdMins">${String(m).padStart(2, '0')}</span><span class="cd-lab">Minutes</span></div>
-              <div class="cd-seg"><span class="cd-num pulse" id="cdSecs">${String(s).padStart(2, '0')}</span><span class="cd-lab">Seconds</span></div>
-            </div>
-          </div>
-          <div class="cd-footer">
-            <div id="cdSince">Banned <strong>${esc(fmtElapsed(elapsed))}</strong> ago</div>
-            <div class="expires" id="cdExpiresIn">Unbans in <strong>${esc(fmtElapsed(remaining))}</strong></div>
-          </div>
-        </div>`;
-    }
-
-    function buildInfoSection({ mode, username, user, ip, entry, banId }) {
-      const permanent = entry.expiresAt == null;
-      const reason = entry.reason || (mode === 'account' ? 'Violation of terms' : 'Ban evasion / alt-account abuse');
-      const bannedBy = entry.bannedBy || 'system';
-      const automated = !!entry.automated;
-      const avatarChar = mode === 'account' ? (user.avatar || '??') : '🚫';
-      const avatarColor = mode === 'account' ? (user.color || '#ff5a6e') : 'linear-gradient(135deg,#7a1626,#a01a2a)';
-      const displayName = mode === 'account' ? (user.display || user.username || username) : 'This device is blocked';
-      const displayUser = mode === 'account' ? '@' + (user.username || username) : '@' + ip;
-      const typeClass = permanent ? 'permanent' : 'temporary';
-      const fp = entry.fingerprint || null;
-      const signalLabel = entry.signal === 'hardware-only' ? 'Hardware only'
-        : entry.signal === 'ip-only' ? 'IP only'
-        : entry.signal === 'hardware+ip' ? 'Hardware + IP' : (fp ? 'Hardware + IP' : 'IP only');
-      const deviceCells = mode === 'account' ? '' : `
-            <div class="info-cell">
-              <div class="info-label"><span>🌐</span>IP address</div>
-              <div class="info-value mono" id="banIp">${esc(ip || '—')}</div>
-            </div>
-            <div class="info-cell">
-              <div class="info-label"><span>📶</span>Ban signal</div>
-              <div class="info-value" id="banSignal">${esc(signalLabel)}</div>
-            </div>
-            ${fp ? `
-            <div class="info-cell wide">
-              <div class="info-label"><span>🔬</span>Hardware fingerprint</div>
-              <div class="info-value mono" id="banFp" title="Click to copy">${esc(fp)}</div>
-            </div>` : ''}`;
-      return `
-        <div class="info-section">
-          <div class="info-section-head">
-            <div class="info-avatar" style="background:${esc(avatarColor)}">${esc(avatarChar)}</div>
-            <div class="info-account">
-              <div class="info-name">${esc(displayName)}</div>
-              <div class="info-user">${esc(displayUser)}</div>
-            </div>
-            <div class="info-status ${typeClass}" id="banStatus">
-              <span class="status-dot"></span>${permanent ? 'Permanent' : 'Temporary'}
-            </div>
-          </div>
-          <div class="info-grid">
-            <div class="info-cell wide">
-              <div class="info-label"><span>⚖️</span>Reason</div>
-              <div class="info-value reason" id="banReason">${esc(reason)}</div>
-            </div>${deviceCells}
-            <div class="info-cell">
-              <div class="info-label"><span>👤</span>Issued by</div>
-              <div class="info-value" id="banIssuer">${automated ? '🤖 Auto' : '@' + esc(bannedBy)}</div>
-            </div>
-            <div class="info-cell">
-              <div class="info-label"><span>📅</span>Issued</div>
-              <div class="info-value mono" id="banIssuedAt">${esc(fmtDate(entry.bannedAt))}</div>
-            </div>
-            <div class="info-cell wide">
-              <div class="info-label"><span>🆔</span>Reference</div>
-              <div class="info-value mono" id="banRef">${esc(banId)}</div>
-            </div>
-          </div>
-        </div>`;
-    }
-
-    function renderAccountBan(username, user, entry) {
-      _state = { mode: 'account', username, user, entry: { ...entry }, _redirectPending: false, _unbanNotified: false, _approvedShown: false };
-      _lastAppealSig = '';
-      const permanent = entry.expiresAt == null;
-      const bannedAt = entry.bannedAt || Date.now();
-      const expiresAt = entry.expiresAt;
-      const warnInfo = (readJSON(WARN_KEY, {})[username] || []).filter(w => w.at >= Date.now() - 86400000);
-      const banId = makeBanId(bannedAt, username);
-      setTitleForBan(user.display || user.username || username);
-      const heroTitle = permanent ? 'Permanently Banned' : 'Temporarily Suspended';
-      const heroIcon = permanent ? '🚫' : '⏳';
-      const typeClass = permanent ? 'permanent' : 'temporary';
-      const badgeText = permanent ? 'PERMANENT' : 'TEMPORARY';
-      const countdown = buildCountdownBlock(permanent, expiresAt, bannedAt, permanent ? 0 : Math.max(0, expiresAt - Date.now()));
-      const infoSection = buildInfoSection({ mode: 'account', username, user, entry, banId });
-      const grid = $('#contentGrid');
-      grid.innerHTML = `
-        <div class="banned-hero">
-          <div class="banned-icon-wrap ${typeClass}">${heroIcon}</div>
-          <h1 class="banned-title ${typeClass}">${heroTitle}</h1>
-          <div class="banned-hero-meta">
-            <span class="hero-badge ${typeClass}">${badgeText}</span>
-            <span class="hero-ban-id" id="heroBanId" title="Click to copy">${esc(banId)}</span>
-          </div>
-        </div>
-        ${countdown}
-        ${warnInfo.length ? `
-        <div class="warning-banner">
-          <div class="icon">⚠</div>
-          <div><strong>${warnInfo.length} warning${warnInfo.length === 1 ? '' : 's'}</strong> on record in the last 24 hours. Continued violations will lead to longer bans.</div>
-        </div>
-        ` : ''}
-        ${infoSection}
-        <div class="appeal-banner" id="appealBanner"></div>
-        <div class="appeal-section">
-          <div class="appeal-section-inner">
-            <div class="appeal-section-info">
-              <div class="appeal-section-title">📝 Think this is a mistake?</div>
-              <div class="appeal-section-desc">Submit an appeal — a moderator will review it and reply with a reason.</div>
-            </div>
-            <button class="btn btn-primary appeal-action-btn" id="appealBtn">Submit Appeal</button>
-          </div>
-        </div>
-        <div class="banned-actions">
-          <button class="btn btn-secondary" id="copyBtn">📋 Copy Details</button>
-          <button class="btn btn-secondary" id="refreshBtn">🔄 Refresh</button>
-          <button class="btn btn-primary" id="authBtn">🔐 Sign In</button>
-        </div>
-      `;
-      wireCommonActions({ mode: 'account', username, entry, banId });
-      startBanTicker();
-      updateAppealStatus(username);
-    }
-
-    function renderIPBan(entry) {
-      _state = { mode: 'ip', entry: { ...entry }, _redirectPending: false, _unbanNotified: false, _approvedShown: false };
-      _lastAppealSig = '';
-      const permanent = entry.expiresAt == null;
-      const bannedAt = entry.bannedAt || Date.now();
-      const expiresAt = entry.expiresAt;
-      const ip = entry.ip || (window.IPBan ? window.IPBan.getIPSync() : '—');
-      const fp = entry.fingerprint || sessionGet('sb26_hw_banned_fp') || '—';
-      const banId = makeBanId(bannedAt, 'IP' + String(ip).slice(0, 2));
-      setTitleForBan(ip || 'Device');
-      const heroTitle = permanent ? 'Device Permanently Blocked' : 'Device Temporarily Blocked';
-      const typeClass = permanent ? 'permanent' : 'temporary';
-      const badgeText = permanent ? 'PERMANENT' : 'TEMPORARY';
-      const countdown = buildCountdownBlock(permanent, expiresAt, bannedAt, permanent ? 0 : Math.max(0, expiresAt - Date.now()));
-      const infoSection = buildInfoSection({ mode: 'ip', ip, entry, banId });
-      const grid = $('#contentGrid');
-      grid.innerHTML = `
-        <div class="banned-hero">
-          <div class="banned-icon-wrap ${typeClass}">🌐</div>
-          <h1 class="banned-title ${typeClass}">${heroTitle}</h1>
-          <div class="banned-hero-meta">
-            <span class="hero-badge ${typeClass}">${badgeText}</span>
-            <span class="hero-ban-id" id="heroBanId" title="Click to copy">${esc(banId)}</span>
-          </div>
-        </div>
-        ${countdown}
-        ${infoSection}
-        <div class="ip-ban-notice">
-          <strong>Why can't I make a new account?</strong>
-          Your device's hardware fingerprint is bound to this ban. New accounts, different tabs, clearing storage, or private windows won't bypass it.
-          ${fp && fp !== '—' ? `<br><code>FP: ${esc(String(fp).slice(0, 28))}…</code>` : ''}
-        </div>
-        <div class="appeal-banner" id="appealBanner"></div>
-        <div class="appeal-section">
-          <div class="appeal-section-inner">
-            <div class="appeal-section-info">
-              <div class="appeal-section-title">📝 Think this is a mistake?</div>
-              <div class="appeal-section-desc">Submit an appeal — a moderator will review it and reply with a reason.</div>
-            </div>
-            <button class="btn btn-primary appeal-action-btn" id="appealBtn">Submit Appeal</button>
-          </div>
-        </div>
-        <div class="banned-actions">
-          <button class="btn btn-secondary" id="copyBtn">📋 Copy Details</button>
-          <button class="btn btn-secondary" id="refreshBtn">🔄 Refresh</button>
-          <button class="btn btn-primary" id="authBtn">🔐 Sign In</button>
-        </div>
-      `;
-      wireCommonActions({ mode: 'ip', ip, entry, banId });
-      startBanTicker();
-      updateAppealStatus('@' + ip);
-    }
-
-    function renderUnbannedState(target, appeal, isIP) {
-      stopBanTicker();
-      _state = { mode: 'unbanned', target, appeal: { ...appeal }, _approvedShown: true };
-      setTitleForBan('Unbanned');
-      clearPreview();
-      const displayUser = isIP ? String(target).replace(/^@/, '') : target;
-      const label = isIP ? 'Device' : 'Account';
-      const grid = $('#contentGrid');
-      grid.innerHTML = `
-        <div class="unbanned-hero">
-          <div class="unbanned-icon">✓</div>
-          <h1 class="unbanned-title">Appeal Approved</h1>
-          <p class="unbanned-sub">You have been unbanned. Welcome back!</p>
-        </div>
-        <div class="unbanned-card">
-          <div class="unbanned-row"><span class="unbanned-label">${label}</span><span class="unbanned-value">@${esc(displayUser)}</span></div>
-          <div class="unbanned-row"><span class="unbanned-label">Approved by</span><span class="unbanned-value">@${esc(appeal.decidedBy || 'moderator')}</span></div>
-          <div class="unbanned-row"><span class="unbanned-label">Approved</span><span class="unbanned-value">${esc(fmtDate(appeal.decidedAt))}</span></div>
-          <div class="unbanned-row"><span class="unbanned-label">Reference</span><span class="unbanned-value" style="font-family:var(--mono);font-size:11px">${esc(appeal.id || '—')}</span></div>
-          ${appeal.decisionReason ? `<div class="unbanned-row full"><span class="unbanned-label">Message from moderator</span><span class="unbanned-value">${esc(appeal.decisionReason)}</span></div>` : ''}
-        </div>
-        <div class="unbanned-footer">
-          <p>Redirecting to sign-in in <strong id="unbanCountdown">30</strong>s</p>
-          <button class="btn btn-primary" id="unbanGoBtn" style="width:auto;padding:12px 28px">Sign In Now</button>
-        </div>
-      `;
-      const goBtn = $('#unbanGoBtn');
-      if (goBtn) goBtn.onclick = () => { clearPreview(); location.href = LOGIN_URL; };
-      let remaining = 30;
-      const el = $('#unbanCountdown');
-      const interval = setInterval(() => {
-        remaining--;
-        if (el) el.textContent = Math.max(0, remaining);
-        if (remaining <= 0) { clearInterval(interval); goLogin(); }
-      }, 1000);
-      setTimeout(goLogin, APPROVAL_GRACE_MS);
-      if (window.bpToast) {
-        bpToast({
-          title: '✓ Appeal approved',
-          msg: appeal.decisionReason ? `Message from moderator: ${appeal.decisionReason}` : 'Your ban has been lifted. You can sign in now.',
-          type: 'success', dur: 12000,
-        });
-      }
-    }
-
-    function wireCommonActions({ mode, username, ip, entry, banId }) {
-      const authBtn = $('#authBtn');
-      if (authBtn) authBtn.onclick = () => { clearPreview(); location.href = LOGIN_URL; };
-      const refreshBtn = $('#refreshBtn');
-      if (refreshBtn) refreshBtn.onclick = () => {
-        _lastIpCheck = 0;
-        banTick();
-        if (window.bpToast) bpToast({ title: 'Refreshed', msg: 'Ban status re-checked', type: 'info', dur: 2000 });
-      };
-      const appealBtn = $('#appealBtn');
-      if (appealBtn) appealBtn.onclick = () => openAppealModal(mode === 'account' ? username : '@' + ip);
-      const copyBtn = $('#copyBtn');
-      if (copyBtn) copyBtn.onclick = () => copyBanDetails({ mode, username, ip, entry, banId });
-      const heroBanId = $('#heroBanId');
-      if (heroBanId) heroBanId.onclick = () => {
-        copyToClipboard(banId, () => { if (window.bpToast) bpToast({ title: 'Copied', msg: banId, type: 'success', dur: 2000 }); });
-      };
-      const banFp = $('#banFp');
-      if (banFp) banFp.onclick = () => {
-        const fp = banFp.textContent || '';
-        copyToClipboard(fp, () => { if (window.bpToast) bpToast({ title: 'Fingerprint copied', msg: 'Hardware fingerprint copied to clipboard', type: 'success', dur: 2500 }); });
-      };
-    }
-
-    function copyToClipboard(text, onDone) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(onDone).catch(() => fallbackCopy(text, onDone));
-      } else {
-        fallbackCopy(text, onDone);
-      }
-    }
-    function fallbackCopy(text, onDone) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select(); document.execCommand('copy');
-        document.body.removeChild(ta); onDone && onDone();
-      } catch (_) {}
-    }
-
-    function copyBanDetails({ mode, username, ip, entry, banId }) {
-      const permanent = entry.expiresAt == null;
-      const lines = [
-        'SafeBeef Ban Details', '────────────────────',
-        'Ban ID: ' + banId,
-        'Type: ' + (permanent ? 'Permanent' : 'Temporary'),
-        mode === 'account' ? 'Account: @' + username : 'Device IP: ' + ip,
-        'Reason: ' + (entry.reason || 'Violation of terms'),
-        'Issued by: ' + (entry.automated ? 'Auto' : '@' + (entry.bannedBy || 'system')),
-        'Issued at: ' + fmtDate(entry.bannedAt),
-        permanent ? 'Expiry: Never' : 'Expiry: ' + fmtDate(entry.expiresAt),
-      ];
-      copyToClipboard(lines.join('\n'), () => {
-        if (window.bpToast) bpToast({ title: 'Copied to clipboard', msg: 'Ban details are on your clipboard', type: 'success', dur: 2500 });
-      });
-    }
-
-    function openAppealModal(target) {
-      $$('.appeal-overlay').forEach(el => el.remove());
-      const appeals = readAppeals();
-      const pending = appeals.find(a => (a.username === target || a.username === '@' + target) && a.status === 'pending');
-      if (pending) { if (window.bpToast) bpToast({ title: 'Already pending', msg: 'You already have a pending appeal', type: 'warn', dur: 4000 }); return; }
-      const latest = latestAppealFor(target);
-      if (latest && latest.status === 'denied' && latest.decidedAt) {
-        const elapsed = Date.now() - latest.decidedAt;
-        if (elapsed < DENIAL_COOLDOWN_MS) {
-          const remaining = Math.ceil((DENIAL_COOLDOWN_MS - elapsed) / 1000);
-          if (window.bpToast) bpToast({ title: 'Cooldown', msg: `Please wait ${remaining}s before submitting a new appeal`, type: 'warn', dur: 4000 });
-          return;
-        }
-      }
-      const previous = appeals
-        .filter(a => (a.username === target || a.username === '@' + target) && a.status === 'denied')
-        .sort((a, b) => (b.decidedAt || 0) - (a.decidedAt || 0))[0];
-      const prevHtml = previous && previous.decisionReason ? `
-        <div class="appeal-prev-note">
-          <strong>Previous appeal was denied:</strong><br>
-          "${esc(previous.decisionReason)}"
-          <br><span style="opacity:.75">Please address this in your new appeal.</span>
-        </div>` : '';
-      const overlay = document.createElement('div');
-      overlay.className = 'appeal-overlay';
-      overlay.innerHTML = `
-        <div class="appeal-modal" role="dialog" aria-modal="true">
-          <div class="appeal-modal-head">
-            <div class="appeal-modal-ico">📝</div>
-            <div class="appeal-modal-titles">
-              <h3>Submit an Appeal</h3>
-              <div class="appeal-modal-sub">A moderator will review your case and reply</div>
-            </div>
-            <button class="appeal-modal-close" type="button" aria-label="Close">×</button>
-          </div>
-          <div class="appeal-modal-body">
-            <p>Explain briefly why this ban should be lifted. Be honest and specific — vague appeals are usually denied.</p>
-            ${prevHtml}
-            <div>
-              <label for="appealText">Your appeal</label>
-              <textarea id="appealText" class="appeal-textarea" maxlength="1000" placeholder="I believe this ban was issued in error because…"></textarea>
-              <div class="appeal-char-count" id="appealCount">0 / 1000</div>
-            </div>
-            <p style="font-size:11px;color:var(--muted);margin:0">
-              💡 <strong>Tip:</strong> Appeals under 10 characters will be rejected automatically. Explain what happened and what you'll do differently.
-            </p>
-          </div>
-          <div class="appeal-modal-foot">
-            <button class="btn btn-secondary" id="appealCancel" type="button">Cancel</button>
-            <button class="btn btn-primary" id="appealSubmit" type="button" disabled>Submit Appeal</button>
-          </div>
-        </div>`;
-      document.body.appendChild(overlay);
-      const ta = overlay.querySelector('#appealText');
-      const countEl = overlay.querySelector('#appealCount');
-      const submitBtn = overlay.querySelector('#appealSubmit');
-      const close = () => overlay.remove();
-      setTimeout(() => ta.focus(), 100);
-      const updateState = () => {
-        const n = ta.value.length;
-        countEl.textContent = `${n} / 1000`;
-        countEl.classList.toggle('over', n > 1000);
-        submitBtn.disabled = ta.value.trim().length < 10;
-      };
-      ta.addEventListener('input', updateState);
-      updateState();
-      overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
-      overlay.querySelector('.appeal-modal-close').onclick = close;
-      overlay.querySelector('#appealCancel').onclick = close;
-      submitBtn.onclick = () => {
-        const text = ta.value.trim();
-        if (text.length < 10) { ta.style.borderColor = 'var(--danger)'; ta.focus(); return; }
-        let freshAppeals = readAppeals();
-        if (!Array.isArray(freshAppeals)) freshAppeals = [];
-        const now = Date.now();
-        const newAppeal = {
-          id: 'appeal-' + now.toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase(),
-          username: target, reason: text.slice(0, 1000),
-          at: now, atISO: new Date(now).toISOString(), atLocal: new Date(now).toLocaleString(),
-          status: 'pending', decidedAt: null, decidedBy: null, decisionReason: null,
-        };
-        freshAppeals.push(newAppeal);
-        while (freshAppeals.length > 200) freshAppeals.shift();
-        try { localStorage.setItem(APPEALS_KEY, JSON.stringify(freshAppeals)); } catch (e) {}
-        close();
-        if (window.bpToast) bpToast({ title: '✓ Appeal submitted', msg: `Reference: ${newAppeal.id}. A moderator will review your case.`, type: 'success', dur: 7000 });
-        beepConfirm();
-        _lastAppealSig = '';
-        if (_state && _state.mode === 'account') updateAppealStatus(_state.username);
-        else if (_state && _state.mode === 'ip') updateAppealStatus('@' + (_state.entry.ip || ''));
-        try { window.SafeBeef?.appChannel?.postMessage({ type: 'appeal-updated' }); } catch (e) {}
-        notifyModsAppeal(target);
-      };
-    }
-
-    function beepConfirm() {
-      try {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        const ctx = new AC();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 880;
-        gain.gain.setValueAtTime(0.08, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.12);
-      } catch (e) {}
-    }
-
-    function notifyModsAppeal(target) {
-      try {
-        const ch = new BroadcastChannel('safebeef_v26');
-        ch.postMessage({ type: 'appeal-created', target, at: Date.now() });
-        setTimeout(() => ch.close(), 100);
-      } catch (e) {}
-    }
-
-    function goLogin() { clearPreview(); location.href = LOGIN_URL; }
-
-    async function resolveTarget() {
-      const preview = sessionGet(PREVIEW_KEY);
-      if (preview) {
-        const usersEarly = readJSON(USERS_KEY, {});
-        const uEarly = usersEarly[preview];
-        if (uEarly) setTitleForBan(uEarly.display || preview);
-        const entry = getBanEntry(preview);
-        if (isBanActive(entry)) return { type: 'user', username: preview };
-      }
-      const session = readJSON(SESSION_KEY, null);
-      const current = session && session.username;
-      if (current) {
-        const entry = getBanEntry(current);
-        if (isBanActive(entry)) return { type: 'user', username: current };
-      }
-      if (window.IPBan) {
-        try {
-          const entry = await window.IPBan.checkSelf();
-          if (entry) return { type: 'ip', entry };
-        } catch (e) {}
-      }
-      const info = sessionGet(IP_BANNED_INFO);
-      if (info) { try { return { type: 'ip', entry: JSON.parse(info) }; } catch (e) {} }
-      return null;
-    }
-
-    async function boot() {
-      const target = await resolveTarget();
-      if (!target) { goLogin(); return; }
-      if (target.type === 'user') {
-        window.__sbPushUsername = target.username;
-        try { if (window.subscribePush) window.subscribePush(); } catch (e) {}
-      }
-      if (target.type === 'ip') { renderIPBan(target.entry); return; }
-      const users = readJSON(USERS_KEY, {});
-      const user = users[target.username];
-      if (!user) { goLogin(); return; }
-      if (user.role === 'owner' || user.role === 'mod') { goLogin(); return; }
-      const entry = getBanEntry(target.username);
-      if (!isBanActive(entry)) { goLogin(); return; }
-      sessionSet(PREVIEW_KEY, target.username);
-      renderAccountBan(target.username, user, entry);
-    }
-
+  async function loadAppeals() {
+    if (!state || state.mode === 'restored' || !readSession(TOKEN_KEY)) return;
     try {
-      const ch = new BroadcastChannel('sb26_bans_v64');
-      ch.onmessage = (e) => {
-        const m = e.data || {};
-        if (!m.action) return;
-        if (m.action.startsWith('ip-ban') || m.action.startsWith('ip-unban') ||
-            m.action.startsWith('account-ban') || m.action.startsWith('account-unban') ||
-            m.action === 'appeal-updated') { _lastIpCheck = 0; banTick(); }
-      };
-    } catch (e) {}
+      const result = await API.getAppeals();
+      state.appeals = (result.appeals || []).map(normalizeAppeal).filter((appeal) => appeal.target === targetForState());
+      renderAppealStatus();
+    } catch (_) {}
+  }
 
+  function renderAppealStatus() {
+    const banner = document.getElementById('appealBanner');
+    const button = document.getElementById('appealBtn');
+    if (!banner || !button) return;
+    const appeal = state.appeals[0];
+    if (!appeal) {
+      banner.hidden = true;
+      banner.innerHTML = '';
+      button.disabled = !readSession(TOKEN_KEY);
+      button.textContent = readSession(TOKEN_KEY) ? 'Submit Appeal' : 'Sign In to Appeal';
+      return;
+    }
+    banner.hidden = false;
+    if (appeal.status === 'pending') {
+      banner.className = 'appeal-banner pending visible';
+      banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">…</div><div class="appeal-banner-title">Appeal pending review</div><div class="appeal-banner-status">Pending</div></div><div class="appeal-banner-body">Submitted ${esc(fmtElapsed(Date.now() - appeal.createdAt))} ago. A moderator will review your case.</div><div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
+      button.disabled = true;
+      button.textContent = 'Appeal Pending';
+      return;
+    }
+    const approved = appeal.status === 'approved';
+    banner.className = `appeal-banner ${approved ? 'approved' : 'denied'} visible`;
+    banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">${approved ? '✓' : '×'}</div><div class="appeal-banner-title">Appeal ${approved ? 'approved' : 'denied'}</div><div class="appeal-banner-status">${approved ? 'Approved' : 'Denied'}</div></div><div class="appeal-banner-body">${approved ? 'A moderator approved your appeal. Refresh your status to continue.' : `Reviewed by ${appeal.handledBy ? `@${esc(appeal.handledBy)}` : 'a moderator'} on ${esc(fmtDate(appeal.handledAt))}.`}</div>${appeal.decisionReason ? `<div class="appeal-banner-reason"><strong>Moderator message</strong><br>${esc(appeal.decisionReason)}</div>` : ''}<div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
+    button.disabled = approved || !readSession(TOKEN_KEY);
+    button.textContent = approved ? 'Appeal Approved' : readSession(TOKEN_KEY) ? 'Submit Another Appeal' : 'Sign In to Appeal';
+  }
+
+  async function refreshStatus() {
+    if (refreshing || !state || state.mode === 'restored') return;
+    refreshing = true;
+    const button = document.getElementById('refreshBtn');
+    if (button) button.disabled = true;
     try {
-      const appCh = new BroadcastChannel('safebeef_v26');
-      appCh.onmessage = (e) => {
-        const m = e.data || {};
-        if (m.type === 'frozen-changed' || m.type === 'ban-changed' ||
-            m.type === 'report-created' || m.type === 'appeal-updated') { _lastIpCheck = 0; banTick(); }
-      };
-    } catch (e) {}
+      if (state.mode === 'account') {
+        const result = await API.getBan(state.username);
+        const entry = normalizeBan(result.ban);
+        if (!isActive(entry)) { renderRestored('account'); return; }
+        state.entry = entry;
+        renderRestriction('account', entry, state.user);
+      } else if (state.mode === 'ip') {
+        const result = await API.checkSelfIP();
+        const entry = normalizeBan(result.entry || result.ban);
+        if (!isActive(entry)) { renderRestored('ip'); return; }
+        state.entry = entry;
+        renderRestriction('ip', entry, state.user);
+      }
+      await loadAppeals();
+    } catch (error) {
+      notify('Refresh failed', error.message || 'Please try again.', 'danger');
+    } finally {
+      refreshing = false;
+      const current = document.getElementById('refreshBtn');
+      if (current) current.disabled = false;
+    }
+  }
 
-    window.addEventListener('storage', (e) => {
-      if (!e.key) return;
-      if (e.key === 'sb26_bans' || e.key === 'sb26_ip_bans' || e.key === 'sb26_ip_bans_mirror' ||
-          e.key === 'sb26_users' || e.key === 'sb26_appeals' || e.key === 'sb26_frozen_users') {
-        _lastIpCheck = 0;
-        banTick();
+  async function boot() {
+    if (refreshTimer) clearInterval(refreshTimer);
+    const session = sessionUser();
+    const token = readSession(TOKEN_KEY);
+    if (session?.username && token) API.setAuth(session.username, token);
+    setHero('Checking account status', 'Loading the latest restriction details…');
+    let accountEntry = null;
+    let user = session;
+    let ipEntry = null;
+    if (session?.username && token) {
+      try {
+        const me = await API.getMe();
+        user = me.user || session;
+        const result = await API.getBan(user.username);
+        accountEntry = normalizeBan(result.ban);
+      } catch (error) {
+        if (error.status === 401) {
+          removeSession(SESSION_KEY);
+          removeSession(TOKEN_KEY);
+          user = null;
+        }
+      }
+    }
+    try {
+      const result = await API.checkSelfIP();
+      ipEntry = normalizeBan(result.entry || result.ban);
+    } catch (_) {}
+    if (isActive(accountEntry)) {
+      renderRestriction('account', accountEntry, user);
+    } else if (isActive(ipEntry)) {
+      renderRestriction('ip', ipEntry, user);
+    } else {
+      renderRestored('account');
+      return;
+    }
+    refreshTimer = setInterval(refreshStatus, 15000);
+  }
+
+  function copyText(text, message) {
+    const done = () => notify('Copied', message, 'success');
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      textarea.remove();
+      done();
+    } catch (_) {
+      notify('Copy failed', 'Select the reference and copy it manually.', 'danger');
+    }
+  }
+
+  function copyDetails() {
+    const entry = state.entry;
+    const lines = [
+      'SafeBeef Restriction Details',
+      `Reference: ${state.banId}`,
+      `Type: ${entry.permanent ? 'Permanent' : 'Temporary'}`,
+      state.mode === 'account' ? `Account: @${state.username}` : `IP address: ${entry.ip}`,
+      `Reason: ${entry.reason}`,
+      `Issued by: ${entry.bannedBy}`,
+      `Issued: ${fmtDate(entry.bannedAt)}`,
+      `Expires: ${entry.permanent ? 'Never' : fmtDate(entry.expiresAt)}`,
+    ];
+    copyText(lines.join('\n'), 'Restriction details copied');
+  }
+
+  function closeAppeal() {
+    const overlay = document.getElementById('appealOverlay');
+    if (!overlay) return;
+    overlay.remove();
+    document.body.classList.remove('modal-open');
+    document.removeEventListener('keydown', trapModalFocus);
+    modalReturnFocus?.focus?.();
+    modalReturnFocus = null;
+  }
+
+  function trapModalFocus(event) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAppeal();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const overlay = document.getElementById('appealOverlay');
+    const focusable = $$('button:not([disabled]), textarea:not([disabled]), a[href], input:not([disabled])', overlay);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
+
+  function openAppeal() {
+    if (!state || !['account', 'ip'].includes(state.mode)) return;
+    if (!readSession(TOKEN_KEY)) {
+      notify('Sign in required', 'Sign in to submit and track an appeal.', 'info');
+      location.href = 'auth.html';
+      return;
+    }
+    const pending = state.appeals.find((appeal) => appeal.status === 'pending');
+    if (pending) { notify('Appeal pending', 'A moderator is already reviewing your appeal.', 'info'); return; }
+    const previous = state.appeals.find((appeal) => appeal.status === 'denied');
+    modalReturnFocus = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'appeal-overlay';
+    overlay.id = 'appealOverlay';
+    overlay.innerHTML = `<div class="appeal-modal" role="dialog" aria-modal="true" aria-labelledby="appealTitle" aria-describedby="appealDescription">
+      <div class="appeal-modal-head"><div class="appeal-modal-ico" aria-hidden="true">!</div><div class="appeal-modal-titles"><h3 id="appealTitle">Submit an appeal</h3><div class="appeal-modal-sub">A moderator will review your case and reply</div></div><button class="appeal-modal-close" type="button" aria-label="Close appeal dialog">×</button></div>
+      <div class="appeal-modal-body"><p id="appealDescription">Explain why this restriction should be lifted. Be specific and honest.</p>${previous?.decisionReason ? `<div class="appeal-prev-note"><strong>Previous appeal was denied</strong><br>${esc(previous.decisionReason)}<br><span>Address this message in your new appeal.</span></div>` : ''}<div><label for="appealText">Your appeal</label><textarea id="appealText" class="appeal-textarea" maxlength="1000" placeholder="I believe this restriction was issued in error because…" aria-describedby="appealCount appealHint"></textarea><div class="appeal-char-count" id="appealCount">0 / 1000</div></div><p id="appealHint" style="font-size:11px;color:var(--color-text-muted);margin:0">Appeals must contain at least 10 characters.</p><div id="appealError" class="alert alert-danger" role="alert" hidden></div></div>
+      <div class="appeal-modal-foot"><button class="btn btn-secondary" id="appealCancel" type="button">Cancel</button><button class="btn btn-primary" id="appealSubmit" type="button" disabled>Submit Appeal</button></div>
+    </div>`;
+    document.body.appendChild(overlay);
+    document.body.classList.add('modal-open');
+    document.addEventListener('keydown', trapModalFocus);
+    const textarea = overlay.querySelector('#appealText');
+    const count = overlay.querySelector('#appealCount');
+    const submit = overlay.querySelector('#appealSubmit');
+    const errorBox = overlay.querySelector('#appealError');
+    const update = () => {
+      count.textContent = `${textarea.value.length} / 1000`;
+      count.classList.toggle('over', textarea.value.length > 1000);
+      submit.disabled = textarea.value.trim().length < 10;
+      errorBox.hidden = true;
+    };
+    textarea.addEventListener('input', update);
+    overlay.addEventListener('click', (event) => { if (event.target === overlay) closeAppeal(); });
+    overlay.querySelector('.appeal-modal-close').addEventListener('click', closeAppeal);
+    overlay.querySelector('#appealCancel').addEventListener('click', closeAppeal);
+    submit.addEventListener('click', async () => {
+      const reason = textarea.value.trim();
+      if (reason.length < 10) { textarea.focus(); return; }
+      submit.disabled = true;
+      submit.textContent = 'Submitting…';
+      errorBox.hidden = true;
+      try {
+        await API.createAppeal({ target: targetForState(), reason });
+        closeAppeal();
+        await loadAppeals();
+        notify('Appeal submitted', 'A moderator will review your case.', 'success');
+      } catch (error) {
+        errorBox.textContent = error.message || 'Failed to submit appeal';
+        errorBox.hidden = false;
+        submit.disabled = false;
+        submit.textContent = 'Submit Appeal';
       }
     });
+    update();
+    setTimeout(() => textarea.focus(), 0);
+  }
 
-    setInterval(() => {
-      if (document.visibilityState === 'visible') { _lastIpCheck = 0; banTick(); }
-    }, 3000);
+  function $$(selector, root = document) { return Array.from(root.querySelectorAll(selector)); }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') { _lastIpCheck = 0; banTick(); }
-    });
-
-    window.addEventListener('beforeunload', stopBanTicker);
-
-    (function initPushOnBanned() {
-      try {
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-        window.__sbPushUsername = (_state && _state.username) || window.__sbPushUsername || 'unknown';
-
-        const trySubscribe = async () => {
-          try {
-            if (!window.isPushSupported || !window.isPushSupported()) return;
-            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-              await window.subscribePush();
-            }
-          } catch (e) { /* best effort */ }
-        };
-
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          trySubscribe();
-        } else {
-          const ask = async () => {
-            try {
-              if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-                await Notification.requestPermission();
-              }
-            } catch (e) {}
-            trySubscribe();
-          };
-          window.addEventListener('pointerdown', ask, { once: true });
-          window.addEventListener('keydown', ask, { once: true });
-        }
-      } catch (e) { /* ignore */ }
-    })();
-
-    boot();
-  })();
-  </script>
+  $('#currentYear').textContent = String(new Date().getFullYear());
+  window.addEventListener('beforeunload', () => { stopCountdown(); if (refreshTimer) clearInterval(refreshTimer); closeAppeal(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state && state.mode !== 'restored') refreshStatus(); });
+  boot();
+})();
+</script>
 </body>
 </html>

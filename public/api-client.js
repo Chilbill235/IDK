@@ -8,16 +8,31 @@
 
   const API_BASE = '/__sb__';
   let authToken = null;
+  try { authToken = sessionStorage.getItem('sb26_token'); } catch (e) {}
   let currentUsername = null;
+  try {
+    const raw = sessionStorage.getItem('sb26_session');
+    if (raw) {
+      try {
+        const session = JSON.parse(raw);
+        currentUsername = session && typeof session === 'object' ? session.username : raw;
+      } catch (e) { currentUsername = raw; }
+    }
+  } catch (e) {}
 
   function setAuth(username, token) {
     currentUsername = username;
-    authToken = token;
+    authToken = token || null;
+    try {
+      if (token) sessionStorage.setItem('sb26_token', token);
+      else sessionStorage.removeItem('sb26_token');
+    } catch (e) {}
   }
 
   function clearAuth() {
     currentUsername = null;
     authToken = null;
+    try { sessionStorage.removeItem('sb26_token'); } catch (e) {}
   }
 
   function getAuthHeaders() {
@@ -29,7 +44,11 @@
   async function request(method, path, body, query) {
     let url = API_BASE + path;
     if (query) {
-      const qs = new URLSearchParams(query).toString();
+      const params = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+      }
+      const qs = params.toString();
       if (qs) url += '?' + qs;
     }
     const opts = {
@@ -37,13 +56,20 @@
       headers: getAuthHeaders(),
       credentials: 'same-origin',
     };
-    if (body !== undefined) opts.body = JSON.stringify(body);
+    const allowsBody = method !== 'GET' && method !== 'HEAD';
+    if (allowsBody && body !== undefined && body !== null) opts.body = JSON.stringify(body);
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || 'Request failed');
       err.status = res.status;
       err.data = data;
+      const isCredentialAttempt = /\/(login|signin|register|signup)$/.test(path);
+      if (res.status === 401 && authToken && !isCredentialAttempt) {
+        clearAuth();
+        try { sessionStorage.removeItem('sb26_session'); } catch (e) {}
+        window.dispatchEvent(new CustomEvent('sb26:unauthorized'));
+      }
       throw err;
     }
     return data;
@@ -51,15 +77,11 @@
 
   // ---- Auth ----
   async function register(data) {
-    const res = await request('POST', '/auth/register', data);
-    if (res.user) setAuth(res.user.username, res.token);
-    return res;
+    return request('POST', '/auth/register', data);
   }
 
-  async function login(username, password, remember) {
-    const res = await request('POST', '/auth/login', { username, password, remember });
-    if (res.user) setAuth(res.user.username, res.token);
-    return res;
+  async function login(identifier, password, remember) {
+    return request('POST', '/auth/login', { email: identifier, password, remember });
   }
 
   async function logout() {
@@ -72,9 +94,14 @@
     return request('GET', '/auth/me', null, { username: currentUsername });
   }
 
-  async function updateMe(patch) {
-    if (!currentUsername) throw new Error('Not authenticated');
-    return request('PATCH', '/auth/me', patch, { username: currentUsername });
+  async function updateMe(patch, username) {
+    const u = username || currentUsername;
+    if (!u) throw new Error('Not authenticated');
+    return request('PATCH', '/auth/me', patch, { username: u });
+  }
+
+  async function getUser(username) {
+    return request('GET', '/auth/users/' + encodeURIComponent(username));
   }
 
   async function getUsers() {
@@ -217,6 +244,15 @@
     return request('GET', '/push/subscriptions');
   }
 
+  // ---- Maintenance ----
+  async function getMaintenanceState() {
+    return request('GET', '/auth/maintenance');
+  }
+
+  async function setMaintenanceState(state) {
+    return request('PATCH', '/auth/maintenance', state);
+  }
+
   // ---- Live Updates ----
   async function getChanges(since, limit) {
     return request('GET', '/changes', null, { since, limit });
@@ -230,16 +266,18 @@
     return request('POST', '/presence/touch', { username });
   }
 
-  // ---- Chat Messages (new endpoints needed) ----
+  // ---- Chat Messages ----
   async function getMessages(withUser, before, limit) {
-    const q = { with: withUser };
+    if (!currentUsername) throw new Error('Not authenticated');
+    const q = { username: currentUsername, with: withUser };
     if (before) q.before = before;
     if (limit) q.limit = limit;
     return request('GET', '/chat/messages', null, q);
   }
 
   async function sendMessage(to, text, type, extra) {
-    return request('POST', '/chat/messages', { to, text, type, ...extra });
+    if (!currentUsername) throw new Error('Not authenticated');
+    return request('POST', '/chat/messages', { to, text, type, ...extra }, { username: currentUsername });
   }
 
   async function markRead(messageId) {
@@ -263,8 +301,17 @@
     return request('GET', '/reports', null, { status });
   }
 
-  async function resolveReport(id, action) {
-    return request('POST', '/reports/' + id + '/resolve', { action });
+  async function resolveReport(id, action, decisionReason) {
+    return request('POST', '/reports/' + id + '/resolve', { action, decisionReason });
+  }
+
+  // ---- Appeals (stored as marked reports) ----
+  async function getAppeals(status) {
+    return request('GET', '/appeals', null, { status });
+  }
+
+  async function createAppeal(data) {
+    return request('POST', '/appeals', data);
   }
 
   // ---- Hook Logs (new endpoints needed) ----
@@ -303,7 +350,7 @@
   }
 
   async function setBalance(username, amount) {
-    return request('PATCH', '/user/balance', { amount }, { username });
+    return request('PATCH', '/user/balance', { username, amount });
   }
 
   // ---- Expose ----
@@ -311,11 +358,14 @@
     setAuth,
     clearAuth,
     getAuth: () => currentUsername,
+    getMaintenanceState,
+    setMaintenanceState,
     register,
     login,
     logout,
     getMe,
     updateMe,
+    getUser,
     getUsers,
     getSettings,
     saveSettings,
@@ -359,6 +409,8 @@
     createReport,
     getReports,
     resolveReport,
+    getAppeals,
+    createAppeal,
     getHookLogs,
     addHookLog,
     getUserPrefs,

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-motion="auto">
+<html lang="en" data-theme="dark" data-motion="auto" class="is-standalone-page">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04060a">
 <title>Sign In — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
@@ -16,21 +16,21 @@
 <header class="auth-topbar" role="banner">
   <div class="auth-topbar-left">
     <a class="auth-brand" href="about.html" aria-label="SafeBeef home">
-      <div class="auth-brand-mark">
-        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2.5"/><path d="M10 16c0-3.3 2.7-6 6-6s6 2.7 6 6-2.7 6-6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </div>
-      <div class="auth-brand-name">
+      <span class="auth-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
+      </span>
+      <span class="auth-brand-name">
         <strong>SafeBeef</strong>
         <span>Pentest Simulator</span>
-      </div>
+      </span>
     </a>
     <div class="auth-clock" data-sb-clock title="Local time"></div>
   </div>
   <nav class="auth-topnav" role="navigation" aria-label="Secondary navigation">
-    <a href="about.html" class="auth-nav-link"><span>About</span></a>
-    <a href="help.html" class="auth-nav-link"><span>Help</span></a>
-    <a href="terms.html" class="auth-nav-link"><span>Terms</span></a>
-    <a href="privacy.html" class="auth-nav-link"><span>Privacy</span></a>
+    <a href="about.html" class="auth-nav-link">About</a>
+    <a href="help.html" class="auth-nav-link">Help</a>
+    <a href="terms.html" class="auth-nav-link">Terms</a>
+    <a href="privacy.html" class="auth-nav-link">Privacy</a>
   </nav>
 </header>
 
@@ -38,98 +38,127 @@
   <div class="auth-card" id="authCard">
     <div class="auth-hero">
       <div class="auth-hero-icon" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="32" cy="32" r="28" stroke="currentColor" stroke-width="3"/><path d="M20 32c0-6.6 5.4-12 12-12s12 5.4 12 12-5.4 12-12 12" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
       </div>
       <h1 class="auth-hero-title">Welcome to <span class="auth-highlight">SafeBeef</span></h1>
       <p class="auth-hero-sub">Sign in or create an account to explore the pentest simulator.</p>
     </div>
 
-    <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
-      <button class="auth-tab on" data-tab="login" role="tab" aria-selected="true" aria-controls="loginForm">
-        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h-9a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="M8 11h8M8 15h5"/></svg></span>
+    <div class="auth-tabs" role="tablist" aria-label="Authentication mode" data-active="login">
+      <span class="auth-tab-glider" aria-hidden="true"></span>
+      <button type="button" class="auth-tab on" data-tab="login" role="tab" id="loginTab" aria-selected="true" aria-controls="loginForm">
+        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3h3.5A2.5 2.5 0 0 1 20 5.5v13A2.5 2.5 0 0 1 17.5 21H14"/><path d="m10 16 4-4-4-4"/><path d="M14 12H4"/></svg></span>
         <span class="auth-tab-label">Sign In</span>
       </button>
-      <button class="auth-tab" data-tab="register" role="tab" aria-selected="false" aria-controls="registerForm">
-        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v7h7M12 3a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/></svg></span>
+      <button type="button" class="auth-tab" data-tab="register" role="tab" id="registerTab" aria-selected="false" aria-controls="registerForm" tabindex="-1">
+        <span class="auth-tab-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M16 21v-1.8a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V21"/><circle cx="9" cy="7.2" r="3.8"/><path d="M19 8.2v5.6M21.8 11h-5.6"/></svg></span>
         <span class="auth-tab-label">Create Account</span>
       </button>
     </div>
 
-    <form class="auth-form" id="loginForm" autocomplete="on" novalidate>
+    <form class="auth-form" id="loginForm" role="tabpanel" aria-labelledby="loginTab" autocomplete="on" novalidate>
       <div class="auth-field">
         <label for="loginUser">Username or Email</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span>
-          <input type="text" id="loginUser" class="auth-input" placeholder="Enter your username" autocomplete="username" required aria-required="true" aria-describedby="loginError">
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1.5a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5V21"/></svg></span>
+          <input type="text" id="loginUser" class="auth-input" placeholder="Enter your username or email" autocomplete="username" autocapitalize="off" spellcheck="false" required aria-required="true" aria-describedby="loginError">
         </div>
       </div>
       <div class="auth-field">
         <label for="loginPass">Password</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M7 5V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/></svg></span>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg></span>
           <input type="password" id="loginPass" class="auth-input" placeholder="Enter your password" autocomplete="current-password" required aria-required="true" aria-describedby="loginError">
-          <button type="button" class="auth-pass-toggle" data-target="loginPass" aria-label="Show password">
-            <svg class="eye-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z"/><circle cx="10" cy="12" r="3"/></svg>
-            <svg class="eye-closed" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 10 19c-7 0-11-8-11-8a20.16 20.16 0 0 1 4.3-5.6"/><path d="M1 1l18 18"/></svg>
+          <button type="button" class="auth-pass-toggle" data-target="loginPass" aria-label="Show password" aria-pressed="false">
+            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 4"/><path d="M6.3 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 3.1-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
           </button>
         </div>
       </div>
       <label class="auth-remember">
         <input type="checkbox" id="rememberMe">
-        <span class="auth-remember-box"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></span>
+        <span class="auth-remember-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
         <span>Remember me on this device</span>
       </label>
       <div class="auth-error" id="loginError" role="alert" aria-live="polite" hidden></div>
       <button type="submit" class="auth-submit" id="loginBtn">
         <span class="btn-text">Sign In</span>
-        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
+        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" focusable="false"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
 
-    <form class="auth-form hidden" id="registerForm" autocomplete="on" novalidate>
+    <form class="auth-form hidden" id="registerForm" role="tabpanel" aria-labelledby="registerTab" autocomplete="on" novalidate aria-hidden="true">
       <div class="auth-field">
         <label for="regUser">Username</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/></svg></span>
-          <input type="text" id="regUser" class="auth-input" placeholder="3-24 letters, numbers, underscores" autocomplete="username" required aria-required="true" aria-describedby="registerError">
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21v-1.5a5.5 5.5 0 0 1 5.5-5.5h4a5.5 5.5 0 0 1 5.5 5.5V21"/></svg></span>
+          <input type="text" id="regUser" class="auth-input" placeholder="3–24 letters, numbers, underscores" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="24" required aria-required="true" aria-describedby="registerError">
         </div>
       </div>
       <div class="auth-field">
         <label for="regEmail">Email</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span>
-          <input type="email" id="regEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" required aria-required="true" aria-describedby="registerError">
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7.5 8.5 5.5 8.5-5.5"/></svg></span>
+          <input type="email" id="regEmail" class="auth-input" placeholder="you@example.com" autocomplete="email" autocapitalize="off" spellcheck="false" required aria-required="true" aria-describedby="registerError">
         </div>
       </div>
       <div class="auth-field">
         <label for="regPass">Password</label>
         <div class="auth-input-wrap">
-          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="12" rx="2"/><path d="M7 5V3a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/></svg></span>
-          <input type="password" id="regPass" class="auth-input" placeholder="At least 6 characters" autocomplete="new-password" required aria-required="true" aria-describedby="registerError">
-          <button type="button" class="auth-pass-toggle" data-target="regPass" aria-label="Show password">
-            <svg class="eye-open" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s3-7 9-7 9 7 9 7-3 7-9 7-9-7-9-7z"/><circle cx="10" cy="12" r="3"/></svg>
-            <svg class="eye-closed" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 10 19c-7 0-11-8-11-8a20.16 20.16 0 0 1 4.3-5.6"/><path d="M1 1l18 18"/></svg>
+          <span class="auth-input-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg></span>
+          <input type="password" id="regPass" class="auth-input" placeholder="At least 6 characters" autocomplete="new-password" minlength="6" required aria-required="true" aria-describedby="registerError">
+          <button type="button" class="auth-pass-toggle" data-target="regPass" aria-label="Show password" aria-pressed="false">
+            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+            <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 4"/><path d="M6.3 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 3.1-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
           </button>
         </div>
-        <div class="auth-pass-strength" id="regPassStrength" aria-live="polite" hidden>
-          <div class="pass-strength-bar"><span class="pass-strength-fill"></span></div>
-          <div class="pass-strength-labels">
+        <div class="auth-pass-strength" id="regPassStrength" hidden>
+          <div class="pass-strength-bar" aria-hidden="true"><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span></div>
+          <div class="pass-strength-labels" aria-hidden="true">
             <span>Weak</span><span>Fair</span><span>Good</span><span>Strong</span>
           </div>
-          <div class="pass-strength-text" id="passStrengthText"></div>
+          <div class="pass-strength-text" id="passStrengthText" aria-live="polite"></div>
         </div>
       </div>
+      <div class="auth-consent" id="consentCard">
+        <div class="auth-consent-head">
+          <span class="auth-consent-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3Z"/><path d="m9 11.8 2.1 2.1 4-4.2"/></svg>
+            <span id="consentLabel">Review required</span>
+          </span>
+          <span class="auth-consent-count" id="consentCount" aria-live="polite">0 / 2</span>
+        </div>
+        <p class="auth-consent-copy" id="consentHint">Read both documents to the end to unlock account creation.</p>
+        <div class="auth-consent-docs">
+          <button type="button" class="consent-doc" data-consent-doc="terms" aria-haspopup="dialog" aria-read="false">
+            <span class="consent-doc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+            <span class="consent-doc-body"><strong>Terms of Service</strong><small data-doc-status>Open and read to the end</small></span>
+            <span class="consent-doc-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
+          </button>
+          <button type="button" class="consent-doc" data-consent-doc="privacy" aria-haspopup="dialog" aria-read="false">
+            <span class="consent-doc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+            <span class="consent-doc-body"><strong>Privacy Policy</strong><small data-doc-status>Open and read to the end</small></span>
+            <span class="consent-doc-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
+          </button>
+        </div>
+        <label class="auth-agree" id="agreeRow">
+          <input type="checkbox" id="agreeLegal" disabled>
+          <span class="auth-remember-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
+          <span>I have read and agree to the Terms of Service and Privacy Policy.</span>
+        </label>
+      </div>
       <div class="auth-error" id="registerError" role="alert" aria-live="polite" hidden></div>
-      <button type="submit" class="auth-submit" id="registerBtn">
+      <button type="submit" class="auth-submit locked" id="registerBtn" disabled aria-describedby="consentHint registerError">
+        <span class="btn-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg></span>
         <span class="btn-text">Create Account</span>
-        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
+        <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" focusable="false"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
 
     <p class="auth-footer-note">
-      By signing in you agree to our <button class="auth-footer-link" onclick="openModal('terms')" class="auth-footer-link" aria-label="Terms of Service">Terms</button>
+      By continuing you agree to our <button type="button" class="auth-footer-link" data-legal-dialog="terms" aria-haspopup="dialog" aria-controls="termsModal">Terms</button>
       and
-      <button class="auth-footer-link" onclick="openModal('privacy')" class="auth-footer-link">Privacy Policy</button>.
+      <button type="button" class="auth-footer-link" data-legal-dialog="privacy" aria-haspopup="dialog" aria-controls="privacyModal">Privacy Policy</button>.
     </p>
   </div>
 </main>
@@ -144,6 +173,7 @@
   <p class="auth-page-footer-meta">SafeBeef v84 · Educational use only</p>
 </footer>
 
+<script src="api-client.js"></script>
 <script src="clock.js"></script>
 <script src="ip-ban.js"></script>
 <script src="realtime.js"></script>
@@ -152,18 +182,17 @@
 <script>
   (function () {
     const freeze = document.createElement('div');
+    freeze.className = 'boot-gate';
     freeze.id = 'sbAuthFreeze';
-    freeze.style.cssText = 'position:fixed;inset:0;background:var(--color-bg);z-index:2147483647;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:var(--space-4);font-family:var(--font-sans);color:var(--color-text-secondary)';
-    freeze.innerHTML = `
-      <div style="width:48px;height:48px;border-radius:50%;border:4px solid var(--color-brand-bg);border-top-color:var(--color-brand);animation:sbAuthSpin 1s linear infinite"></div>
-      <div style="color:var(--color-text-muted);font-size:var(--font-size-xs);letter-spacing:2px;text-transform:uppercase;font-weight:var(--font-weight-bold)">Verifying access…</div>
-      <style>@keyframes sbAuthSpin{to{transform:rotate(360deg)}}</style>`;
+    freeze.setAttribute('role', 'status');
+    freeze.setAttribute('aria-live', 'polite');
+    freeze.innerHTML = '<div class="boot-spinner" aria-hidden="true"></div><span>Verifying access…</span>';
     document.body.appendChild(freeze);
 
-    (async function() {
+    (async function () {
       try {
         if (window.IPBan) {
-          const ipEntry = await window.IPBan.checkSelf();
+          const ipEntry = await window.IPBan.checkSelf().catch(() => null);
           if (ipEntry) {
             try { sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(ipEntry)); } catch (e) {}
             location.replace('banned.html');
@@ -172,168 +201,374 @@
         }
       } catch (e) { console.warn('[auth] ban gate:', e); }
 
-      freeze.remove();
-
       if (window.Auth && typeof Auth.initAuthPage === 'function') {
-        try { Auth.initAuthPage(); } catch (e) {
-          console.error('[auth] initAuthPage failed:', e);
-          // Fallback: show forms anyway
-          document.getElementById('loginForm')?.classList.remove('hidden');
-          document.getElementById('registerForm')?.classList.add('hidden');
-          document.getElementById('authCard')?.classList.remove('hidden');
-        }
-      } else {
-        // Fallback if Auth module not loaded
-        document.getElementById('loginForm')?.classList.remove('hidden');
-        document.getElementById('registerForm')?.classList.add('hidden');
-        document.getElementById('authCard')?.classList.remove('hidden');
+        try { await Auth.initAuthPage(); } catch (e) { console.error('[auth] initAuthPage failed:', e); }
       }
-
-      // Password strength meter with lively animations
-      const regPass = document.getElementById('regPass');
-      const strengthUI = document.getElementById('regPassStrength');
-      const strengthFill = strengthUI?.querySelector('.pass-strength-fill');
-      const strengthText = document.getElementById('passStrengthText');
-      const strengthLabels = strengthUI?.querySelectorAll('.pass-strength-labels span');
-      const strengthSegments = strengthUI?.querySelectorAll('.pass-strength-segment');
-
-      function calcStrength(p) {
-        let score = 0;
-        if (p.length >= 6) score++;
-        if (p.length >= 10) score++;
-        if (/[A-Z]/.test(p)) score++;
-        if (/[a-z]/.test(p)) score++;
-        if (/[0-9]/.test(p)) score++;
-        if (/[^A-Za-z0-9]/.test(p)) score++;
-        return Math.min(4, score);
-      }
-
-      // Create animated strength meter segments
-      if (strengthUI && !strengthUI.querySelector('.pass-strength-segment')) {
-        const bar = strengthUI.querySelector('.pass-strength-bar');
-        if (bar) {
-          bar.innerHTML = `
-            <span class="pass-strength-segment" style="--i:0"></span>
-            <span class="pass-strength-segment" style="--i:1"></span>
-            <span class="pass-strength-segment" style="--i:2"></span>
-            <span class="pass-strength-segment" style="--i:3"></span>
-          `;
-        }
-      }
-
-      regPass?.addEventListener('input', (e) => {
-        const val = e.target.value;
-        if (!val) { strengthUI.hidden = true; return; }
-        strengthUI.hidden = false;
-        const score = calcStrength(val);
-        
-        // Animate segments with stagger
-        const segments = strengthUI.querySelectorAll('.pass-strength-segment');
-        segments.forEach((seg, i) => {
-          const active = i < score;
-          seg.style.setProperty('--active', active ? '1' : '0');
-          if (active) {
-            seg.style.animation = `segPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) ${i * 60}ms both`;
-          } else {
-            seg.style.animation = `segShrink 0.2s ease-out both`;
-          }
-        });
-        
-        // Animate labels
-        const labels = strengthUI.querySelectorAll('.pass-strength-labels span');
-        labels.forEach((l, i) => {
-          const active = i < score;
-          l.style.transition = 'color 0.2s ease, transform 0.2s ease';
-          l.style.color = active ? 'var(--color-text-primary)' : 'var(--color-text-muted)';
-          l.style.transform = active ? 'scale(1.05)' : 'scale(1)';
-        });
-        
-        // Update text with animation
-        const texts = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
-        const colors = ['var(--color-red)', 'var(--color-amber)', 'var(--color-green)', 'var(--color-brand)'];
-        strengthText.style.transition = 'opacity 0.15s ease, color 0.2s ease';
-        strengthText.style.opacity = '0';
-        setTimeout(() => {
-          strengthText.textContent = texts[score] || '';
-          strengthText.style.color = colors[score - 1] || 'var(--color-red)';
-          strengthText.style.opacity = '1';
-        }, 50);
-      });
-
+      freeze.remove();
     })();
   })();
-<!-- Terms and Privacy Modals -->
-<div class="auth-modal-overlay hidden" id="termsModalOverlay" aria-modal="true" role="dialog" aria-label="Terms of Service">
-  <div class="auth-modal">
-    <div class="auth-modal-header">
-      <h2 class="auth-modal-title">Terms of Service</h2>
-      <button class="auth-modal-close" aria-label="Close modal">&times;</button>
+</script>
+<dialog class="auth-modal" id="termsModal" aria-labelledby="termsModalTitle">
+  <header class="auth-modal-header">
+    <div>
+      <span class="auth-modal-eyebrow">Legal</span>
+      <h2 class="auth-modal-title" id="termsModalTitle">Terms of Service</h2>
     </div>
-    <div class="auth-modal-body" id="termsModalBody">
-      <!-- Content will be populated by JS -->
-    </div>
-    <div class="auth-modal-footer">
-      <button class="auth-modal-btn" data-modal-close>Close</button>
-    </div>
+    <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Terms of Service">×</button>
+  </header>
+  <div class="auth-modal-progress" id="termsProgress" role="progressbar" aria-label="Terms of Service reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="auth-modal-progress-fill"></span></div>
+  <div class="auth-modal-body" id="termsModalBody" tabindex="0">
+    <div class="auth-modal-status" role="status"><div class="boot-spinner" aria-hidden="true"></div><span>Loading Terms of Service…</span></div>
   </div>
-</div>
+  <footer class="auth-modal-footer">
+    <span class="auth-modal-hint" id="termsHint">Scroll to the end to continue</span>
+    <button type="button" class="auth-modal-btn" data-legal-close>Close</button>
+  </footer>
+  <div class="legal-complete" hidden>
+    <div class="legal-complete-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></div>
+    <p>Document read in full</p>
+    <span>Updating your account…</span>
+  </div>
+</dialog>
 
-<div class="auth-modal-overlay hidden" id="privacyModalOverlay" aria-modal="true" role="dialog" aria-label="Privacy Policy">
-  <div class="auth-modal">
-    <div class="auth-modal-header">
-      <h2 class="auth-modal-title">Privacy Policy</h2>
-      <button class="auth-modal-close" aria-label="Close modal">&times;</button>
+<dialog class="auth-modal" id="privacyModal" aria-labelledby="privacyModalTitle">
+  <header class="auth-modal-header">
+    <div>
+      <span class="auth-modal-eyebrow">Legal</span>
+      <h2 class="auth-modal-title" id="privacyModalTitle">Privacy Policy</h2>
     </div>
-    <div class="auth-modal-body" id="privacyModalBody">
-      <!-- Content will be populated by JS -->
-    </div>
-    <div class="auth-modal-footer">
-      <button class="auth-modal-btn" data-modal-close>Close</button>
-    </div>
+    <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Privacy Policy">×</button>
+  </header>
+  <div class="auth-modal-progress" id="privacyProgress" role="progressbar" aria-label="Privacy Policy reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="auth-modal-progress-fill"></span></div>
+  <div class="auth-modal-body" id="privacyModalBody" tabindex="0">
+    <div class="auth-modal-status" role="status"><div class="boot-spinner" aria-hidden="true"></div><span>Loading Privacy Policy…</span></div>
   </div>
-</div>
+  <footer class="auth-modal-footer">
+    <span class="auth-modal-hint" id="privacyHint">Scroll to the end to continue</span>
+    <button type="button" class="auth-modal-btn" data-legal-close>Close</button>
+  </footer>
+  <div class="legal-complete" hidden>
+    <div class="legal-complete-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></div>
+    <p>Document read in full</p>
+    <span>Updating your account…</span>
+  </div>
+</dialog>
+
 <script>
-  document.addEventListener('DOMContentLoaded', function() {
-    const modalTriggers = document.querySelectorAll('[data-modal]');
-    const termsModalOverlay = document.getElementById('termsModalOverlay');
-    const privacyModalOverlay = document.getElementById('privacyModalOverlay');
-    
-    function openModal(modalId) {
-      document.querySelectorAll('.auth-modal-overlay').forEach(el => el.classList.add('hidden'));
-      if (modalId === 'terms') {
-        termsModalOverlay.classList.remove('hidden');
-        setTimeout(() => { const f = termsModalOverlay.querySelector('button, [href], input, textarea'); if(f) f.focus(); }, 100);
-      } else if (modalId === 'privacy') {
-        privacyModalOverlay.classList.remove('hidden');
-        setTimeout(() => { const f = privacyModalOverlay.querySelector('button, [href], input, textarea'); if(f) f.focus(); }, 100);
+  (function () {
+    'use strict';
+
+    const READ_KEY = 'sb26_legal_read';
+    const DOCS = {
+      terms: { source: 'terms.html', name: 'Terms of Service', dialog: 'termsModal', body: 'termsModalBody', progress: 'termsProgress', hint: 'termsHint' },
+      privacy: { source: 'privacy.html', name: 'Privacy Policy', dialog: 'privacyModal', body: 'privacyModalBody', progress: 'privacyProgress', hint: 'privacyHint' },
+    };
+    const legalCache = new Map();
+    const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let read = { terms: false, privacy: false };
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(READ_KEY) || '{}');
+      read = { terms: stored.terms === true, privacy: stored.privacy === true };
+    } catch (e) {}
+
+    const consentCard = document.getElementById('consentCard');
+    const consentCount = document.getElementById('consentCount');
+    const consentHint = document.getElementById('consentHint');
+    const consentLabel = document.getElementById('consentLabel');
+    const agreeRow = document.getElementById('agreeRow');
+    const agreeCb = document.getElementById('agreeLegal');
+    const registerBtn = document.getElementById('registerBtn');
+    const docButtons = Array.from(document.querySelectorAll('[data-consent-doc]'));
+
+    function bothRead() { return read.terms && read.privacy; }
+    function isComplete() { return bothRead() && !!agreeCb?.checked; }
+    function persist() { try { sessionStorage.setItem(READ_KEY, JSON.stringify(read)); } catch (e) {} }
+
+    /* ---------- Confetti ---------- */
+    function confettiLayer(host) {
+      let layer = host.querySelector(':scope > .confetti-layer');
+      if (!layer) {
+        layer = document.createElement('div');
+        layer.className = 'confetti-layer';
+        host.appendChild(layer);
       }
-      document.body.style.overflow = 'hidden';
+      return layer;
     }
-    
-    function closeModal() {
-      document.querySelectorAll('.auth-modal-overlay').forEach(el => el.classList.remove('hidden'));
-      document.body.style.overflow = '';
+
+    function burst(target) {
+      if (!target || target.offsetParent === null || reduceMotion()) return;
+      const host = target.closest('dialog') || document.body;
+      const layer = confettiLayer(host);
+      const rect = target.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const colors = ['#7c8cff', '#bb8cff', '#3ddbd0', '#48d98b', '#f6bd60', '#ffffff'];
+      const count = target.closest('dialog') ? 18 : 26;
+      for (let i = 0; i < count; i++) {
+        const bit = document.createElement('span');
+        bit.className = 'confetti-bit';
+        bit.style.left = cx + 'px';
+        bit.style.top = cy + 'px';
+        bit.style.background = colors[i % colors.length];
+        if (i % 3 === 0) bit.style.borderRadius = '50%';
+        layer.appendChild(bit);
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const distance = 42 + Math.random() * 84;
+        const dx = Math.cos(angle) * distance;
+        const dy = Math.sin(angle) * distance * 0.8 - 26;
+        const spin = Math.random() * 540 - 270;
+        const anim = bit.animate([
+          { transform: 'translate(-50%, -50%) scale(1) rotate(0deg)', opacity: 1 },
+          { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.3) rotate(${spin}deg)`, opacity: 0 },
+        ], { duration: 680 + Math.random() * 480, easing: 'cubic-bezier(.16, .8, .32, 1)' });
+        anim.onfinish = () => bit.remove();
+      }
     }
-    
-    modalTriggers.forEach(button => {
-      button.addEventListener('click', function(e) {
-        e.preventDefault();
-        openModal(this.getAttribute('data-modal'));
+
+    /* ---------- Consent UI ---------- */
+    function celebrateRegisterButton() {
+      if (!registerBtn || registerBtn.disabled) return;
+      registerBtn.classList.remove('unlocked');
+      void registerBtn.offsetWidth;
+      registerBtn.classList.add('unlocked');
+      burst(registerBtn);
+    }
+
+    function syncRegisterButton(celebrate) {
+      if (!registerBtn) return;
+      const ready = isComplete();
+      const wasLocked = registerBtn.classList.contains('locked');
+      registerBtn.disabled = !ready;
+      registerBtn.classList.toggle('locked', !ready);
+      if (ready && wasLocked && celebrate) celebrateRegisterButton();
+    }
+
+    function syncConsent(options = {}) {
+      const allRead = bothRead();
+      docButtons.forEach(btn => {
+        const done = !!read[btn.dataset.consentDoc];
+        btn.setAttribute('aria-read', String(done));
+        const status = btn.querySelector('[data-doc-status]');
+        if (status) status.textContent = done ? 'Read in full' : 'Open and read to the end';
+      });
+      if (consentCount) consentCount.textContent = `${(read.terms ? 1 : 0) + (read.privacy ? 1 : 0)} / 2`;
+      consentCard?.classList.toggle('complete', allRead);
+      if (consentLabel) consentLabel.textContent = allRead ? 'Review complete' : 'Review required';
+      if (agreeCb) agreeCb.disabled = !allRead;
+      agreeRow?.classList.toggle('is-ready', allRead);
+
+      if (allRead && agreeCb && !agreeCb.checked && options.autoAgree) {
+        agreeCb.checked = true;
+        agreeRow?.classList.remove('pop');
+        void agreeRow?.offsetWidth;
+        agreeRow?.classList.add('pop');
+      }
+      if (consentHint) {
+        consentHint.textContent = !allRead
+          ? 'Read both documents to the end to unlock account creation.'
+          : agreeCb?.checked
+            ? 'Both documents read. You can create your account.'
+            : 'Confirm the agreement below to continue.';
+      }
+      syncRegisterButton(options.unlock);
+    }
+
+    document.querySelectorAll('[data-consent-doc], [data-legal-dialog]').forEach(trigger => {
+      trigger.addEventListener('click', () => {
+        openLegal(trigger.dataset.consentDoc || trigger.dataset.legalDialog);
       });
     });
-    
-    // Close on overlay click
-    [termsModalOverlay, privacyModalOverlay].forEach(overlay => {
-      overlay.addEventListener('click', function(e) {
-        if (e.target === overlay) closeModal();
+
+    agreeCb?.addEventListener('change', () => syncConsent({ unlock: isComplete() }));
+
+    /* ---------- Reader dialogs ---------- */
+    function showLegalStatus(body, message, retry) {
+      body.innerHTML = '<div class="auth-modal-status" role="status"><span>' + message + '</span></div>';
+      if (retry) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'auth-modal-retry';
+        button.textContent = 'Try again';
+        button.addEventListener('click', retry, { once: true });
+        body.querySelector('.auth-modal-status').appendChild(button);
+      }
+    }
+
+    function progressFor(type) {
+      const cfg = DOCS[type];
+      const body = document.getElementById(cfg.body);
+      const bar = document.getElementById(cfg.progress);
+      const hint = document.getElementById(cfg.hint);
+      return { body, bar, hint };
+    }
+
+    function updateProgress(dialog) {
+      const type = dialog.dataset.type;
+      if (!type || !DOCS[type]) return;
+      const { body, bar, hint } = progressFor(type);
+      if (!body || !bar) return;
+      const fill = bar.querySelector('.auth-modal-progress-fill');
+      const content = body.querySelector('.legal-body');
+
+      if (read[type]) {
+        bar.setAttribute('aria-valuenow', '100');
+        if (fill) fill.style.width = '100%';
+        dialog.classList.add('read');
+        if (hint) { hint.textContent = 'Already marked as read'; hint.classList.add('done'); }
+        return;
+      }
+
+      const max = body.scrollHeight - body.clientHeight;
+      const pct = !content ? 0 : max <= 8 ? 100 : Math.min(100, Math.max(0, (body.scrollTop / max) * 100));
+      bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+      if (fill) fill.style.width = pct + '%';
+      if (hint) {
+        hint.classList.remove('done');
+        hint.textContent = pct >= 99 ? 'Read to the end — finishing…' : `Read to the end to continue (${Math.round(pct)}%)`;
+      }
+      if (content && pct >= 99) completeDoc(type, dialog);
+    }
+
+    function completeDoc(type, dialog) {
+      if (read[type]) return;
+      read[type] = true;
+      persist();
+
+      const btn = document.querySelector(`[data-consent-doc="${type}"]`);
+      if (btn) {
+        btn.classList.remove('just-read');
+        void btn.offsetWidth;
+        btn.classList.add('just-read');
+      }
+      const allNow = bothRead();
+      syncConsent({ autoAgree: allNow });
+
+      const { bar, hint } = progressFor(type);
+      if (bar) {
+        bar.setAttribute('aria-valuenow', '100');
+        const fill = bar.querySelector('.auth-modal-progress-fill');
+        if (fill) fill.style.width = '100%';
+      }
+      dialog.classList.add('read');
+      if (hint) { hint.textContent = 'Marked as read'; hint.classList.add('done'); }
+
+      const overlay = dialog.querySelector('.legal-complete');
+      if (overlay) {
+        overlay.hidden = false;
+        burst(overlay.querySelector('.legal-complete-badge'));
+      }
+      setTimeout(() => {
+        closeLegal(dialog);
+        if (allNow) setTimeout(celebrateRegisterButton, reduceMotion() ? 0 : 260);
+      }, reduceMotion() ? 500 : 1250);
+    }
+
+    async function loadLegal(type, dialog, body) {
+      const cfg = DOCS[type];
+      if (legalCache.has(type)) {
+        body.replaceChildren(legalCache.get(type).cloneNode(true));
+        body.scrollTop = 0;
+        updateProgress(dialog);
+        return;
+      }
+      showLegalStatus(body, 'Loading ' + cfg.name + '…');
+      try {
+        const response = await fetch(cfg.source, { credentials: 'same-origin', cache: 'no-cache' });
+        if (!response.ok) throw new Error('Legal page unavailable');
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const article = page.querySelector('.legal-body');
+        if (!article) throw new Error('Legal content unavailable');
+        article.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+        legalCache.set(type, article);
+        if (!dialog.open) return;
+        body.replaceChildren(article.cloneNode(true));
+        body.scrollTop = 0;
+        updateProgress(dialog);
+      } catch (error) {
+        showLegalStatus(body, 'This document could not be loaded. Please try again.', () => loadLegal(type, dialog, body));
+      }
+    }
+
+    function openLegal(type) {
+      const cfg = DOCS[type];
+      if (!cfg) return;
+      const dialog = document.getElementById(cfg.dialog);
+      const body = document.getElementById(cfg.body);
+      if (!dialog || !body || dialog.open) return;
+      dialog.dataset.type = type;
+      dialog.classList.remove('read', 'is-closing');
+      const overlay = dialog.querySelector('.legal-complete');
+      if (overlay) overlay.hidden = true;
+      const { bar, hint } = progressFor(type);
+      if (bar) {
+        bar.setAttribute('aria-valuenow', '0');
+        const fill = bar.querySelector('.auth-modal-progress-fill');
+        if (fill) fill.style.width = '0%';
+      }
+      if (hint) { hint.classList.remove('done'); hint.textContent = 'Scroll to the end to continue'; }
+      body.scrollTop = 0;
+      dialog.showModal();
+      document.body.classList.add('modal-open');
+      loadLegal(type, dialog, body);
+    }
+
+    function closeLegal(dialog) {
+      if (!dialog.open || dialog.classList.contains('is-closing')) return;
+      const finish = () => dialog.close();
+      if (reduceMotion()) { finish(); return; }
+      dialog.classList.add('is-closing');
+      setTimeout(finish, 220);
+    }
+
+    document.querySelectorAll('.auth-modal').forEach(dialog => {
+      const type = dialog.id === 'termsModal' ? 'terms' : 'privacy';
+      dialog.dataset.type = type;
+      const body = document.getElementById(DOCS[type].body);
+      body?.addEventListener('scroll', () => updateProgress(dialog), { passive: true });
+      dialog.querySelectorAll('[data-legal-close]').forEach(button => button.addEventListener('click', () => closeLegal(dialog)));
+      dialog.addEventListener('cancel', event => { event.preventDefault(); closeLegal(dialog); });
+      dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeLegal(dialog);
+      });
+      dialog.addEventListener('close', () => {
+        dialog.classList.remove('is-closing');
+        const overlay = dialog.querySelector('.legal-complete');
+        if (overlay) overlay.hidden = true;
+        if (!document.querySelector('.auth-modal[open]')) document.body.classList.remove('modal-open');
+        const { bar } = progressFor(type);
+        if (bar) {
+          bar.setAttribute('aria-valuenow', '0');
+          const fill = bar.querySelector('.auth-modal-progress-fill');
+          if (fill) fill.style.width = '0%';
+        }
       });
     });
-    
-    // Close on ESC key
-    document.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') closeModal();
+
+    window.addEventListener('resize', () => {
+      document.querySelectorAll('.auth-modal[open]').forEach(dialog => {
+        if (!read[dialog.dataset.type]) updateProgress(dialog);
+      });
     });
-  });
+
+    window.LegalConsent = {
+      isComplete,
+      allRead: bothRead,
+      prompt() {
+        if (!consentCard) return;
+        consentCard.classList.remove('nudge');
+        void consentCard.offsetWidth;
+        consentCard.classList.add('nudge');
+        consentCard.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+        const next = !read.terms ? 'terms' : !read.privacy ? 'privacy' : null;
+        if (next) setTimeout(() => openLegal(next), 420);
+      },
+    };
+
+    syncConsent({ autoAgree: bothRead() });
+  })();
 </script>
 </body>
 </html>

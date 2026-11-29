@@ -1,5 +1,6 @@
+const path = require('path');
 const fs = require('fs');
-const h = fs.readFileSync('banned.html', 'utf8');
+const h = fs.readFileSync(path.join(__dirname, 'banned.html'), 'utf8');
 const re = /<script>([\s\S]*?)<\/script>/g;
 let m, n = 0;
 while ((m = re.exec(h))) {

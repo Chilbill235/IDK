@@ -1,7 +1,7 @@
 /* config-dialog.js — SafeBeef v84 — Module config dialog with new design system */
 (function () {
   'use strict';
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":''}[c]));
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function showModuleConfig(module, target, onConfirm) {
     if (!module || typeof onConfirm !== 'function') return;
@@ -59,12 +59,11 @@
         </div>
         <div class="modal-body">
           ${isMedia ? `
-            <div style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);background:var(--color-brand-bg);border:1px solid var(--color-brand-border);border-radius:var(--radius-lg);margin-bottom:var(--space-3);font-size:var(--font-size-sm);color:var(--color-brand)">
-              <span style="width:8px;height:8px;border-radius:50%;background:var(--color-brand);animation:promptPulse 1.5s ease-in-out infinite"></span>
+            <div class="cfg-media-notice">
+              <span class="cfg-media-dot" aria-hidden="true"></span>
               <span>Auto-capture enabled — device will activate automatically</span>
-              <style>@keyframes promptPulse{0%,100%{opacity:1}50%{opacity:0.5}}</style>
             </div>`
-            : `<div style="padding:var(--space-3);background:${isSelf ? 'var(--color-success-bg)' : 'var(--color-warning-bg)'};border:1px solid ${isSelf ? 'var(--color-success-border)' : 'var(--color-warning-border)'};border-radius:var(--radius-lg);font-size:var(--font-size-sm);color:${isSelf ? 'var(--color-success)' : 'var(--color-warning)'}">
+            : `<div class="cfg-target-notice ${isSelf ? 'self' : 'remote'}">
                 ${isSelf ? '▶ Will run on your screen' : `⚠ Will fire on <strong>@${esc(target.username)}</strong>'s screen`}
               </div>`}
           <div class="cfg-fields" style="display:flex;flex-direction:column;gap:var(--space-4)">${fieldsHtml}</div>

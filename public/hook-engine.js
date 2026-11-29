@@ -7,7 +7,7 @@
   const state = () => window.SafeBeef?.state || {};
   const toast = (t, m, ty, d) => window.showToast?.(t, m, ty, d);
   const log = (html) => window.SafeBeef?.log?.(html);
-  const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'\u2019'}[c]));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   window.hookTarget = function (username) {
     const s = state();

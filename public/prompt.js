@@ -1,7 +1,7 @@
 /* SafeBeef v84 — Custom prompt/confirm/alert/choose modals using new design system */
 'use strict';
 (function () {
-  function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&','<':'<','>':'>','"':'"',"'":'' }[c])); }
+  function escapeHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
 
   function mount(opts) {
     return new Promise((resolve) => {

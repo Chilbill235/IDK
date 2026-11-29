@@ -134,6 +134,20 @@ async function migrate() {
     await sql`CREATE INDEX IF NOT EXISTS idx_warnings_username ON warnings(username)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_warnings_expires ON warnings(expires_at)`;
 
+    // Mutes table
+    await sql`
+      CREATE TABLE IF NOT EXISTS mutes (
+        username TEXT PRIMARY KEY,
+        reason TEXT,
+        muted_by TEXT,
+        expires_at BIGINT,
+        is_active BOOLEAN DEFAULT true,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_mutes_username ON mutes(username)`;
+
     // Frozen users table
     await sql`
       CREATE TABLE IF NOT EXISTS frozen_users (

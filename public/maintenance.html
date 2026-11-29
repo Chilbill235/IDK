@@ -1,90 +1,93 @@
 <!DOCTYPE html>
-<html lang="en" data-motion="auto">
+<html lang="en" data-theme="dark" data-motion="auto" class="is-standalone-page">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04060a">
 <title>Maintenance — SafeBeef</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body class="standalone-page standalone-centered">
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<main class="page-content page-content-centered" id="main-content" role="main" tabindex="-1" style="max-width:480px">
-  <div class="card">
-    <div class="card-body" style="text-align:center">
-      <div class="card-icon" style="font-size:56px;margin-bottom:16px">🛠️</div>
-      <h1 class="card-title" style="margin-bottom:8px">We'll be right back</h1>
-      <p class="card-desc" id="sbMaintMessage" style="margin-bottom:24px">SafeBeef is getting an upgrade. Hang tight.</p>
-      
-      <div class="card-meta" style="display:flex;flex-direction:column;gap:8px;text-align:left;margin-bottom:24px">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="color:var(--text-3)">Status</span>
-          <span style="display:flex;align-items:center;gap:8px"><span class="badge-dot" style="width:8px;height:8px;border-radius:50%;background:var(--amber)"></span>Under maintenance</span>
-        </div>
-        <div id="sbMaintETA" style="display:none;display:flex;justify-content:space-between;align-items:center">
-          <span style="color:var(--text-3)">Estimated return</span>
-          <span id="sbMaintETAValue" class="mono" style="color:var(--text)"></span>
-        </div>
-        <div id="sbMaintBy" style="display:none;display:flex;justify-content:space-between;align-items:center">
-          <span style="color:var(--text-3)">Announced by</span>
-          <span id="sbMaintByValue" class="mono" style="color:var(--text)"></span>
-        </div>
+<main class="page-content page-content-centered" id="main-content" role="main" tabindex="-1">
+  <section class="card maintenance-card" aria-labelledby="maintenanceTitle">
+    <div class="card-body">
+      <div class="maintenance-icon" aria-hidden="true">🛠️</div>
+      <h1 class="maintenance-title" id="maintenanceTitle">We'll be right back</h1>
+      <p class="maintenance-message" id="sbMaintMessage">SafeBeef is getting an upgrade. Hang tight.</p>
+      <div class="maintenance-status" aria-live="polite">
+        <div class="maintenance-row"><span>Status</span><span><span class="status-dot" aria-hidden="true"></span>Under maintenance</span></div>
+        <div class="maintenance-row" id="sbMaintETA" hidden><span>Estimated return</span><span class="mono" id="sbMaintETAValue"></span></div>
+        <div class="maintenance-row" id="sbMaintBy" hidden><span>Announced by</span><span class="mono" id="sbMaintByValue"></span></div>
       </div>
-
-      <div class="alert alert-info" style="margin-bottom:24px">
-        <span class="alert-icon">⟳</span>
-        <div>Auto-checking every 5s — you'll be redirected automatically</div>
-      </div>
-
-      <div class="button-group" style="justify-content:center">
-        <button class="btn btn-primary" id="sbMaintRetry" type="button"><span>↻</span> Retry now</button>
-        <button class="btn btn-secondary" id="sbMaintSignOut" type="button"><span>🚪</span> Sign out</button>
+      <div class="alert alert-info"><span class="alert-icon" aria-hidden="true">⟳</span><div>Auto-checking every 5 seconds — you'll be redirected automatically.</div></div>
+      <div class="button-group">
+        <button class="btn btn-primary" id="sbMaintRetry" type="button"><span aria-hidden="true">↻</span> Retry now</button>
+        <button class="btn btn-secondary" id="sbMaintSignOut" type="button"><span aria-hidden="true">🚪</span> Sign out</button>
       </div>
     </div>
-  </div>
-
-  <div class="page-footer-meta" style="margin-top:24px;text-align:center;color:var(--text-3);font-size:12px">SafeBeef · Educational pentest simulator</div>
+  </section>
+  <p class="maintenance-footer">SafeBeef · Educational pentest simulator</p>
 </main>
 
+<script src="api-client.js"></script>
+<script src="auth.js"></script>
 <script src="maintenance.js"></script>
 <script>
 (function () {
-  function render() {
-    const m = SB_Maintenance.get();
-    const msgEl = document.getElementById('sbMaintMessage');
-    if (msgEl) msgEl.textContent = m.message || 'SafeBeef is getting an upgrade. Hang tight.';
-    const etaRow = document.getElementById('sbMaintETA');
-    const etaVal = document.getElementById('sbMaintETAValue');
-    if (m.until && m.until > Date.now()) {
-      if (etaRow) etaRow.style.display = '';
-      if (etaVal) {
-        const mins = Math.ceil((m.until - Date.now()) / 60000);
-        etaVal.textContent = mins < 60 ? `~${mins} min` : `~${Math.ceil(mins/60)} hr`;
-      }
-    } else if (etaRow) etaRow.style.display = 'none';
-    const byRow = document.getElementById('sbMaintBy');
-    const byVal = document.getElementById('sbMaintByValue');
-    if (m.by) { if (byRow) byRow.style.display = ''; if (byVal) byVal.textContent = '@' + m.by; }
-    else if (byRow) byRow.style.display = 'none';
+  const message = document.getElementById('sbMaintMessage');
+  const etaRow = document.getElementById('sbMaintETA');
+  const etaValue = document.getElementById('sbMaintETAValue');
+  const byRow = document.getElementById('sbMaintBy');
+  const byValue = document.getElementById('sbMaintByValue');
+  const retry = document.getElementById('sbMaintRetry');
+  let checking = false;
+
+  function render(state) {
+    message.textContent = state.message || 'SafeBeef is getting an upgrade. Hang tight.';
+    if (state.until && state.until > Date.now()) {
+      const minutes = Math.ceil((state.until - Date.now()) / 60000);
+      etaValue.textContent = minutes < 60 ? `~${minutes} min` : `~${Math.ceil(minutes / 60)} hr`;
+      etaRow.hidden = false;
+    } else etaRow.hidden = true;
+    const announcedBy = state.by || state.enabled_by;
+    if (announcedBy) {
+      byValue.textContent = '@' + announcedBy;
+      byRow.hidden = false;
+    } else byRow.hidden = true;
   }
-  function tryRedirect() { if (!SB_Maintenance.enabled()) { location.replace('index.html'); return true; } return false; }
-  if (tryRedirect()) return;
-  render();
-  document.getElementById('sbMaintRetry').onclick = () => {
-    if (tryRedirect()) return;
-    const btn = document.getElementById('sbMaintRetry');
-    btn.disabled = true; btn.innerHTML = '<span>⏳</span> Still down…';
-    setTimeout(() => { btn.disabled = false; btn.innerHTML = '<span>↻</span> Retry now'; }, 1400);
-  };
-  document.getElementById('sbMaintSignOut').onclick = () => {
-    try { window.Auth && Auth.logout(); } catch (e) {}
-    try { sessionStorage.clear(); } catch (e) {}
+
+  async function refresh() {
+    if (checking) return;
+    checking = true;
+    try {
+      const state = await SB_Maintenance.get();
+      render(state);
+      if (!state.enabled) { location.replace('index.html'); return; }
+      retry.disabled = true;
+      retry.innerHTML = '<span aria-hidden="true">⏳</span> Still down…';
+      setTimeout(() => {
+        retry.disabled = false;
+        retry.innerHTML = '<span aria-hidden="true">↻</span> Retry now';
+      }, 1400);
+    } finally { checking = false; }
+  }
+
+  retry.addEventListener('click', refresh);
+  document.getElementById('sbMaintSignOut').addEventListener('click', async () => {
+    if (window.Auth && typeof Auth.logout === 'function') { await Auth.logout(); return; }
+    try { sessionStorage.removeItem('sb26_session'); } catch (e) {}
     location.replace('auth.html');
-  };
-  SB_Maintenance.subscribe(() => { if (tryRedirect()) return; render(); });
-  setInterval(() => { if (tryRedirect()) return; render(); }, 5000);
+  });
+  SB_Maintenance.subscribe(async state => {
+    render(state);
+    if (!state.enabled) location.replace('index.html');
+  });
+  refresh();
+  setInterval(refresh, 5000);
 })();
 </script>
 </body>

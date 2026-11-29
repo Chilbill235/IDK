@@ -2,7 +2,7 @@
 <html lang="en" data-theme="dark" data-motion="auto">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04060a">
 <meta name="description" content="SafeBeef — Browser-based pentest simulator for education.">
 <title>SafeBeef — Pentest Simulator</title>
@@ -171,7 +171,7 @@
           <button class="imsg-info-btn" id="imsgInfoBtn" title="Info" aria-label="Info">ⓘ</button>
         </header>
         <div class="imsg-messages" id="imsgMessages"></div>
-        <div class="imsg-new-msg-pill" id="imsgNewMsgPill" style="text-align: center; padding: var(--space-2); color: var(--color-brand); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); display: none;">↓ New message</div>
+        <button class="imsg-new-msg-pill hidden" id="imsgNewMsgPill" type="button">↓ New message</button>
         <div id="imsgMuteBannerSlot"></div>
         <div id="imsgBlockBannerSlot"></div>
         <div id="imsgReplyBar"></div>
@@ -184,16 +184,16 @@
     </section>
     <div class="imsg-attach-sheet hidden" id="imsgAttachSheet">
       <button class="imsg-attach-close icon-btn" id="imsgAttachClose" aria-label="Close">×</button>
-      <div class="imsg-attach-grid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); padding: var(--space-4);">
-        <div class="imsg-attach-item" data-attach="photos"><div class="imsg-attach-ic ic-photos">🖼️</div><span>Photos</span></div>
-        <div class="imsg-attach-item" data-attach="camera"><div class="imsg-attach-ic ic-camera">📷</div><span>Camera</span></div>
-        <div class="imsg-attach-item" data-attach="video"><div class="imsg-attach-ic ic-video">🎥</div><span>Video</span></div>
-        <div class="imsg-attach-item" data-attach="location"><div class="imsg-attach-ic ic-location">📍</div><span>Location</span></div>
-        <div class="imsg-attach-item" data-attach="audio"><div class="imsg-attach-ic ic-audio">🎙️</div><span>Audio</span></div>
-        <div class="imsg-attach-item" data-attach="sticker"><div class="imsg-attach-ic ic-sticker">😀</div><span>Stickers</span></div>
-        <div class="imsg-attach-item" data-attach="pay"><div class="imsg-attach-ic ic-pay">💳</div><span>Apple Pay</span></div>
-        <div class="imsg-attach-item" data-attach="digital"><div class="imsg-attach-ic ic-digital">✋</div><span>Digital Touch</span></div>
-        <div class="imsg-attach-item" data-attach="effects"><div class="imsg-attach-ic ic-effects">✨</div><span>Effects</span></div>
+      <div class="imsg-attach-grid">
+        <button type="button" class="imsg-attach-item" data-attach="photos"><div class="imsg-attach-ic ic-photos">🖼️</div><span>Photos</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="camera"><div class="imsg-attach-ic ic-camera">📷</div><span>Camera</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="video"><div class="imsg-attach-ic ic-video">🎥</div><span>Video</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="location"><div class="imsg-attach-ic ic-location">📍</div><span>Location</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="audio"><div class="imsg-attach-ic ic-audio">🎙️</div><span>Audio</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="sticker"><div class="imsg-attach-ic ic-sticker">😀</div><span>Stickers</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="pay"><div class="imsg-attach-ic ic-pay">💳</div><span>Apple Pay</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="digital"><div class="imsg-attach-ic ic-digital">✋</div><span>Digital Touch</span></button>
+        <button type="button" class="imsg-attach-item" data-attach="effects"><div class="imsg-attach-ic ic-effects">✨</div><span>Effects</span></button>
       </div>
     </div>
     <div class="modal-overlay hidden" id="imsgPreviewModal">
@@ -253,7 +253,7 @@
     <a href="terms.html">Terms of Service</a>
     <a href="privacy.html">Privacy Policy</a>
   </div>
-  <div class="site-footer-copy">SafeBeef v84 · Educational use only · © 2025</div>
+  <div class="site-footer-copy">SafeBeef v84 · Educational use only · © 2026</div>
 </footer>
 
 <script src="maintenance.js"></script>
@@ -301,50 +301,7 @@
   if (window.__sbProfileV84) return;
   window.__sbProfileV84 = true;
 
-  (function injectProfileResponsiveCSS() {
-    if (document.getElementById('sb-profile-responsive-css')) return;
-    const s = document.createElement('style');
-    s.id = 'sb-profile-responsive-css';
-    s.textContent = `
-      .profile-panel-v2 .settings-shell { display: flex; flex-direction: column; height: 100dvh; max-height: 100dvh; overflow: hidden; }
-      .profile-panel-v2 .settings-head { flex-shrink: 0; }
-      .profile-panel-v2 .pv2-hero { flex-shrink: 0; }
-      .profile-panel-v2 .pv2-stats-grid { flex-shrink: 0; }
-      .profile-panel-v2 .pv2-tabs { flex-shrink: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
-      .profile-panel-v2 .pv2-body { flex: 1; overflow-y: auto; padding-bottom: calc(var(--space-6) + var(--safe-bottom)); }
-      .profile-panel-v2 .mod-dialog-foot { position: sticky; bottom: 0; z-index: 10; background: var(--color-surface); padding-top: var(--space-3); padding-bottom: calc(var(--space-4) + var(--safe-bottom)); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border-top: 1px solid var(--color-border); box-shadow: 0 -8px 24px rgba(0,0,0,0.25); }
-      .pv2-tab { min-width: 90px; white-space: nowrap; padding: var(--space-2) var(--space-3); font-size: var(--font-size-sm); }
-      @media (max-width: 600px) {
-        .pv2-tab { min-width: 78px; padding: var(--space-2) var(--space-2); font-size: var(--font-size-xs); gap: var(--space-1); }
-        .pv2-tab-ico { font-size: var(--font-size-base); }
-        .pv2-body { padding: var(--space-4); gap: var(--space-4); }
-        .pv2-hero { padding: var(--space-4) var(--space-3) var(--space-3); }
-        .pv2-avatar { width: 80px; height: 80px; font-size: var(--font-size-2xl); }
-        .pv2-display { font-size: var(--font-size-xl); }
-        .pv2-stats-grid { grid-template-columns: repeat(2, 1fr); gap: 1px; }
-        .pv2-stat { padding: var(--space-2) var(--space-1); }
-        .pv2-stat-val { font-size: var(--font-size-lg); }
-        .pv2-input { font-size: 16px; }
-        .pv2-color { width: 34px; height: 34px; }
-        .pv2-seg { gap: var(--space-1); padding: var(--space-1); }
-        .pv2-seg button { padding: var(--space-1) var(--space-2); font-size: var(--font-size-xs); min-width: 44px; }
-        .mod-dialog-foot .btn { min-height: 48px; font-size: var(--font-size-sm); padding: var(--space-3) var(--space-4); }
-      }
-      @media (min-width: 601px) {
-        .pv2-body { padding: var(--space-5); gap: var(--space-4); }
-        .pv2-color { width: 32px; height: 32px; }
-        .pv2-seg button { padding: var(--space-2) var(--space-3); min-width: 44px; }
-        .mod-dialog-foot .btn { min-height: 44px; }
-      }
-      .pv2-seg { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-      .pv2-colors { gap: var(--space-2); overflow-x: auto; -webkit-overflow-scrolling: touch; }
-      .pv2-hint { gap: var(--space-2); flex-wrap: wrap; }
-      .pv2-hint-count { min-width: 44px; text-align: right; }
-    `;
-    document.head.appendChild(s);
-  })();
-
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": '' }[c]));
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function hexToRgba(hex, a) {
     if (!hex || typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return `rgba(77,157,255,${a})`;
@@ -394,18 +351,6 @@
     return { boxShadow: `0 0 0 3px ${color}, 0 8px 32px ${hexToRgba(color, 0.4)}`, animation: 'none' };
   }
 
-  function injectAnimCSS() {
-    if (document.getElementById('sb-profile-anim-css')) return;
-    const s = document.createElement('style');
-    s.id = 'sb-profile-anim-css';
-    s.textContent = `
-      @keyframes sbProfilePulse { 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.04); } }
-      @keyframes sbProfileFloat { 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-4px); } }
-    `;
-    document.head.appendChild(s);
-  }
-  injectAnimCSS();
-
   window.openProfile = function () {
     const me = window.ME;
     if (!me) { try { window.toast?.({ title:'Not signed in', msg:'Please sign in again', type:'error' }); } catch (e) {} return; }
@@ -443,8 +388,6 @@
     const isOwner = window.Auth && Auth.isOwner && Auth.isOwner(me.username);
     const isMod = window.Auth && Auth.isMod && Auth.isMod(me.username);
     const roleBadge = isOwner ? '<span class="badge badge-warning">OWNER</span>' : isMod ? '<span class="badge badge-purple">MOD</span>' : '';
-
-    let msgCount = 0;
 
     let initialStatusExpires = fresh.statusExpires || 'never';
     if (typeof initialStatusExpires === 'number') {
@@ -512,7 +455,7 @@
           <div class="pv2-tabs" id="pv2Tabs"></div>
           <div class="pv2-body" id="pv2TabBody"></div>
         </div>
-        <div class="mod-dialog-foot" style="border-top:1px solid var(--color-border);padding:var(--space-4) var(--space-5);display:flex;gap:var(--space-3);justify-content:flex-end;background:var(--color-surface)">
+        <div class="mod-dialog-foot">
           <button class="btn btn-secondary" id="pv2Cancel" type="button">Cancel</button>
           <button class="btn btn-primary" id="pv2Save" type="button">Save Changes</button>
         </div>

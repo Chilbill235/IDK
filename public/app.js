@@ -61,7 +61,16 @@ window.addEventListener('error', e => {
 });
 
 const me = window.Auth ? Auth.current() : null;
-if (!me) { location.replace('auth.html'); }
+let sessionToken = null;
+try { sessionToken = sessionStorage.getItem('sb26_token'); } catch (e) {}
+if (!me || !sessionToken) { location.replace('auth.html'); }
+
+let redirectingToAuth = false;
+window.addEventListener('sb26:unauthorized', () => {
+  if (redirectingToAuth) return;
+  redirectingToAuth = true;
+  location.replace('auth.html');
+});
 
 window.__sbOnKicked = function (username) {
   document.querySelectorAll('.sb-kick-overlay').forEach(el => el.remove());
@@ -78,10 +87,11 @@ window.__sbOnKicked = function (username) {
   document.body.appendChild(overlay);
 };
 
-function setPageTitle() {
+async function setPageTitle() {
   try {
     const display = (window.ME && window.ME.display) || me.display || me.username;
-    document.title = isFrozen(me.username) ? `Frozen — ${display} · SafeBeef` : `SafeBeef — ${display}`;
+    const frozen = await isFrozen(me.username);
+    document.title = frozen ? `Frozen — ${display} · SafeBeef` : `SafeBeef — ${display}`;
   } catch (e) {}
 }
 window.setPageTitle = setPageTitle;
@@ -93,8 +103,10 @@ async function getFrozenMap() {
   const now = Date.now();
   if (_frozenCache && now - _frozenCacheTime < 10000) return _frozenCache;
   try {
-    const res = await API.getAllFrozen();
-    _frozenCache = res || {};
+    const frozen = window.Auth && typeof Auth.getAllFrozen === 'function'
+      ? await Auth.getAllFrozen()
+      : (await API.getAllFrozen()).frozen || {};
+    _frozenCache = frozen || {};
     _frozenCacheTime = now;
     return _frozenCache;
   } catch (e) {
@@ -111,8 +123,8 @@ function showFreezeOverlay(reason) {
   document.querySelectorAll('.sb-freeze-overlay').forEach(el => el.remove());
   getFrozenMap().then(map => {
     const info = map[me.username] || {};
-    const frozenAt = info.at || info.atLocal || Date.now();
-    const by = info.by || 'a moderator';
+    const frozenAt = info.frozenAt || info.at || info.atLocal || info.created_at || Date.now();
+    const by = info.frozenBy || info.by || info.frozen_by || 'a moderator';
     const caseId = 'FRZ-' + String(me.username || 'user').slice(0, 3).toUpperCase() + '-' +
       String(frozenAt).toString(36).slice(-6).toUpperCase();
 
@@ -205,8 +217,8 @@ function showFreezeOverlay(reason) {
     location.href = 'auth.html';
   };
   const retry = ov.querySelector('#sbFreezeRetryBtn');
-  if (retry) retry.onclick = () => {
-    if (!isFrozen(me.username)) {
+  if (retry) retry.onclick = async () => {
+    if (!(await isFrozen(me.username))) {
       hideFreezeOverlay();
       try { sessionStorage.removeItem('sb26_frozen'); } catch (e) {}
       try { toast({ title: 'Unfrozen', msg: 'Welcome back!', type: 'success', dur: 3500 }); } catch (e) {}
@@ -217,9 +229,9 @@ function showFreezeOverlay(reason) {
   };
 
   if (window.__sbFreezePoller) clearInterval(window.__sbFreezePoller);
-  window.__sbFreezePoller = setInterval(() => {
+  window.__sbFreezePoller = setInterval(async () => {
     if (!document.querySelector('.sb-freeze-overlay')) { clearInterval(window.__sbFreezePoller); return; }
-    if (!isFrozen(me.username)) {
+    if (!(await isFrozen(me.username))) {
       hideFreezeOverlay();
       try { sessionStorage.removeItem('sb26_frozen'); } catch (e) {}
       try { toast({ title: 'Unfrozen', msg: 'A moderator restored your access', type: 'success', dur: 4000 }); } catch (e) {}
@@ -238,15 +250,16 @@ function hideFreezeOverlay() {
 }
 
 try { Auth.startHeartbeat(); } catch (e) { console.warn('[app] heartbeat:', e); }
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible') {
     try { Auth.startHeartbeat(); } catch (_) {}
     setPageTitle();
-    if (isFrozen(me.username) && !document.querySelector('.sb-freeze-overlay')) {
-      const info = getFrozenMap()[me.username];
-      showFreezeOverlay(info.reason);
+    const frozen = await isFrozen(me.username);
+    if (frozen && !document.querySelector('.sb-freeze-overlay')) {
+      const info = (await getFrozenMap())[me.username];
+      showFreezeOverlay(info?.reason);
       try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {}
-    } else if (!isFrozen(me.username) && document.querySelector('.sb-freeze-overlay')) {
+    } else if (!frozen && document.querySelector('.sb-freeze-overlay')) {
       hideFreezeOverlay();
       try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {}
     }
@@ -313,15 +326,19 @@ const DEFAULT_SETTINGS = {
   autoLogoutMin: 0, autoDeleteDays: 0, debugMode: false, fontSize: 13,
 };
 window.DEFAULT_SETTINGS = DEFAULT_SETTINGS;
+window.__sbTabId = 'tab-' + Math.random().toString(36).slice(2, 10);
 let settings = { ...DEFAULT_SETTINGS };
+let settingsEpoch = 0;
 
 async function loadSettingsFromServer() {
   if (!window.ME?.username) return;
+  const epoch = settingsEpoch;
   try {
     const res = await API.getSettings(window.ME.username);
-    if (res.settings && typeof res.settings === 'object') {
+    if (epoch === settingsEpoch && res.settings && typeof res.settings === 'object') {
       settings = { ...DEFAULT_SETTINGS, ...res.settings };
       window.settings = settings;
+      applySettingsNow(false);
     }
   } catch (e) {
     console.warn('[settings] failed to load from server:', e);
@@ -330,7 +347,6 @@ async function loadSettingsFromServer() {
 
 try { const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); settings = { ...DEFAULT_SETTINGS, ...stored }; } catch (e) {}
 window.settings = settings;
-loadSettingsFromServer();
 
 async function saveSettingsToServer() {
   if (!window.ME?.username) return;
@@ -341,11 +357,7 @@ async function saveSettingsToServer() {
   }
 }
 
-function applySettings() {
-  applySettingsNow();
-}
-
-function applySettingsNow() {
+function applySettingsNow(persist = true) {
   document.documentElement.style.setProperty('--accent', settings.accent);
   document.documentElement.dataset.motion = settings.motion;
   let theme = settings.theme || 'dark';
@@ -357,38 +369,33 @@ function applySettingsNow() {
   state.settings = { ...settings };
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (_) {}
   try { const bc = new BroadcastChannel('sb26_settings_sync'); bc.postMessage({ action: 'settings-changed', settings: { ...settings }, tabId: window.__sbTabId }); bc.close(); } catch (e) {}
-  saveSettingsToServer().catch(() => {});
+  if (persist) saveSettingsToServer().catch(() => {});
 }
-window.applySettings = applySettings;
-applySettings();
 
-// Cross-tab settings sync — ignore messages from self to prevent loop
-window.__sbTabId = 'tab-' + Math.random().toString(36).slice(2, 10);
+function applySettings() {
+  settingsEpoch++;
+  applySettingsNow();
+}
+
+window.applySettings = applySettings;
+window.updateSettings = function (patch, persist = true) {
+  Object.assign(settings, patch || {});
+  window.settings = settings;
+  if (persist) applySettings();
+  else applySettingsNow(false);
+};
+applySettingsNow(false);
+loadSettingsFromServer();
+
 try {
   const bc = new BroadcastChannel('sb26_settings_sync');
   bc.onmessage = (e) => {
     const m = e.data || {};
     if (m.action === 'settings-changed' && m.settings && m.tabId !== window.__sbTabId) {
+      settingsEpoch++;
       settings = { ...DEFAULT_SETTINGS, ...m.settings };
       window.settings = settings;
-      applySettingsNow();
-    }
-  };
-} catch (e) {}
-
-window.applySettings = applySettings;
-applySettings();
-
-// Cross-tab settings sync — ignore messages from self to prevent loop
-window.__sbTabId = 'tab-' + Math.random().toString(36).slice(2, 10);
-try {
-  const bc = new BroadcastChannel('sb26_settings_sync');
-  bc.onmessage = (e) => {
-    const m = e.data || {};
-    if (m.action === 'settings-changed' && m.settings && m.tabId !== window.__sbTabId) {
-      settings = { ...DEFAULT_SETTINGS, ...m.settings };
-      window.settings = settings;
-      applySettingsNow();
+      applySettingsNow(false);
     }
   };
 } catch (e) {}
@@ -483,20 +490,21 @@ function showDialog(opts) {
 window.showDialog = showDialog;
 
 if (typeof window.reportUser !== 'function') {
-  window.reportUser = function (target, reason, reportedMessage) {
+  window.reportUser = async function (target, reason, reportedMessage) {
     if (!target) return { error: 'No target specified' };
     if (!reason) return { error: 'No reason specified' };
     if (target === me.username) return { error: 'You cannot report yourself' };
-    let reports = [];
-    try { reports = JSON.parse(localStorage.getItem('sb26_reports') || '[]') || []; } catch (e) {}
-    if (!Array.isArray(reports)) reports = [];
-    const recent = reports.find(r => r.target === target && r.reporter === me.username && !r.resolved && Date.now() - r.at < 60000);
-    if (recent) return { error: 'Already reported recently' };
-    reports.push({ id: 'r-' + Date.now(), target, reporter: me.username, reason, reportedMessage: reportedMessage || '', at: Date.now(), resolved: false });
-    if (reports.length > 500) reports = reports.slice(-500);
-    try { localStorage.setItem('sb26_reports', JSON.stringify(reports)); } catch (e) {}
-    try { window.appChannel?.postMessage({ type: 'report-created' }); } catch (e) {}
-    return { success: true };
+    try {
+      await API.createReport({
+        reported: target,
+        reason,
+        messageId: reportedMessage?.id || null,
+      });
+      try { window.appChannel?.postMessage({ type: 'report-created' }); } catch (e) {}
+      return { success: true };
+    } catch (e) {
+      return { error: e.message || 'Report failed' };
+    }
   };
 }
 
@@ -530,17 +538,17 @@ function openReportDialog() {
       </div>`,
     buttons: [
       { label: 'Cancel', action: 'close' },
-      { label: 'Submit Report', class: 'primary', action: () => {
+      { label: 'Submit Report', class: 'primary', action: async () => {
         const sel = dlg.card.querySelector('#reportUserSel');
         const reasonEl = dlg.card.querySelector('#reportReason');
         const target = sel ? sel.value : '';
         const reason = reasonEl ? reasonEl.value.trim() : '';
         if (!target) { toast({ title: 'No user', msg: 'Select a user to report', type: 'warn' }); return; }
         if (!reason) { toast({ title: 'Reason required', msg: 'Describe the issue', type: 'warn' }); return; }
-        const res = window.reportUser ? window.reportUser(target, reason, '') : { error: 'Reporting not available' };
+        const res = window.reportUser ? await window.reportUser(target, reason, '') : { error: 'Reporting not available' };
         if (res && res.error) { toast({ title: 'Cannot report', msg: res.error, type: 'error' }); return; }
         toast({ title: 'Report submitted', msg: 'A moderator will review it shortly', type: 'success', dur: 5000 });
-        try { window.SafeBeef?.appChannel?.postMessage({ type: 'report-created' }); } catch (e) {}
+        try { window.appChannel?.postMessage({ type: 'report-created' }); } catch (e) {}
         try { window.Live?.emit?.('modPanel'); } catch (e) {}
         dlg.close();
       }}
@@ -585,22 +593,6 @@ setInterval(() => {
 
 function isUserOnline(username) { return !!state.zombies.find(z => z.username === username && !z.isMe && z.visible !== false); }
 window.isUserOnline = isUserOnline;
-
-function reportAction(actionType) {
-  if (window.AM_PRIVILEGED) return;
-  if (!window.Auth || !Auth.reportSuspiciousAction) return;
-  let result;
-  try { result = Auth.reportSuspiciousAction(me.username, actionType); } catch (e) { return; }
-  if (!result) return;
-  if (result.action === 'ban') {
-    toast({ title: 'Auto-banned', msg: 'Suspicious activity detected — redirecting…', type: 'error', dur: 6000 });
-    setTimeout(() => location.replace('banned.html'), 1200);
-  } else if (result.action === 'warn') {
-    const c = result.count || 0;
-    toast({ title: 'Warning issued', msg: `${c} automated warning${c === 1 ? '' : 's'} on file.`, type: 'warn', dur: 6000 });
-  }
-}
-window.reportAction = reportAction;
 
 function roleBadgeFor(username) {
   if (Auth.isOwner(username)) return '<span class="role-tag owner">OWNER</span>';
@@ -667,7 +659,14 @@ function runCommand(cmd) {
   else if (c === 'hook' && parts[1]) window.hookTarget?.(parts[1]);
   else if (c === 'unhook') window.unhookTarget?.();
   else if (c === 'msg' && parts[1]) window.App?.chatWith(parts[1]);
-  else if (c === 'report' && parts[1]) { const reason = parts.slice(2).join(' ') || 'Reported from console'; const res = window.reportUser?.(parts[1], reason, ''); if (res && res.error) log(`<span style="color:var(--red-2)">✕ ${esc(res.error)}</span>`); else log(`<span style="color:var(--green-2)">✓</span> report filed on @${esc(parts[1])}`); }
+  else if (c === 'report' && parts[1]) {
+    const reason = parts.slice(2).join(' ') || 'Reported from console';
+    if (!window.reportUser) { log('<span style="color:var(--red-2)">✕ Reporting is unavailable</span>'); return; }
+    window.reportUser(parts[1], reason, '').then(res => {
+      if (res && res.error) log(`<span style="color:var(--red-2)">✕ ${esc(res.error)}</span>`);
+      else log(`<span style="color:var(--green-2)">✓</span> report filed on @${esc(parts[1])}`);
+    }).catch(e => log(`<span style="color:var(--red-2)">✕ ${esc(e.message)}</span>`));
+  }
   else if (c === 'freeze' && parts[1] && window.AM_PRIVILEGED) {
     API.freezeUser(parts[1], 'Frozen via console').then(() => {
       _frozenCache = null;
@@ -743,14 +742,25 @@ async function initServiceWorker() {
   try { const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' }); await navigator.serviceWorker.ready; return reg; } catch (e) { console.warn('[app] SW registration failed:', e); return null; }
 }
 
-window.switchMobileView = function (view) { document.querySelectorAll('.mobile-view').forEach(v => v.classList.remove('on')); const target = document.getElementById('view-' + view); if (target) target.classList.add('on'); document.querySelectorAll('.mnav-btn').forEach(b => { b.classList.toggle('on', b.dataset.view === view); }); };
+window.switchMobileView = function (view) {
+  document.querySelectorAll('.mobile-view').forEach(viewEl => {
+    const active = viewEl.id === 'view-' + view;
+    viewEl.classList.toggle('active', active);
+    viewEl.setAttribute('aria-hidden', String(!active));
+  });
+  document.querySelectorAll('.mobile-nav-btn').forEach(button => {
+    const active = button.dataset.view === view;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+};
 window.openSheet = function (id) { const sheet = document.getElementById(id); if (sheet) sheet.classList.add('show'); };
 window.closeSheet = function (id) { const sheet = document.getElementById(id); if (sheet) sheet.classList.remove('show'); };
 
 function updateInputBlockState() {
   const input = document.getElementById('imsgInput'); const sendBtn = document.getElementById('imsgSendBtn'); const plusBtn = document.getElementById('imsgPlusBtn');
   if (!input) return;
-  const block = Auth.canSendMessages(ME.username);
+  const block = typeof Auth.canSendMessages === 'function' ? Auth.canSendMessages(ME.username) : null;
   if (block) {
     input.disabled = true; input.placeholder = `${block.label} — ${block.detail}`; input.classList.add('imsg-input-blocked');
     if (sendBtn) { sendBtn.disabled = true; sendBtn.classList.remove('active'); }
@@ -800,10 +810,9 @@ function wireRealtime() {
     let isBanned = false;
     try { isBanned = await Auth.isUserBanned(username || ME.username); } catch (_) {}
     if (username === ME.username && !window.AM_PRIVILEGED && isBanned) {
-      try { sessionStorage.removeItem('sb26_session'); } catch (_) {}
       try {
         sessionStorage.setItem('sb26_banned_preview', ME.username);
-        const info = Auth.getBanInfo(ME.username);
+        const info = await Auth.getBanInfo(ME.username);
         if (info) sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: ME.username, display: ME.display, avatar: ME.avatar, color: ME.color, info }));
       } catch (_) {}
       location.replace('banned.html'); return;
@@ -1010,7 +1019,7 @@ window.App = {
   openReportDialog() { window.openReportDialog?.(); },
   openAccounts() { location.href = 'auth.html'; },
   testPush() { window.pushNotification?.('Test', 'This is a test notification'); },
-  logout() { try { Auth.logout(); } catch (_) {} location.replace('auth.html'); },
+  async logout() { try { await Auth.logout(); } catch (_) {} location.replace('auth.html'); },
   openCommandPalette() { window.openCommandPalette?.(); },
   openLegalPage(path) {
     if (window.Router?.openLegalPage) { window.Router.openLegalPage(path); return; }
@@ -1030,11 +1039,10 @@ function initChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
   try { appChannel = new BroadcastChannel(BC_NAME); } catch (e) { console.warn('[app] BroadcastChannel failed:', e); return; }
   window.appChannel = appChannel; window.SafeBeef.appChannel = appChannel;
-  if (window.Live) Live.wireChannel(appChannel);
   const makeProfile = () => ({ username: me.username, display: me.display, avatar: me.avatar, color: me.color, tabId: state.tabId, ts: Date.now(), visible: window.settings.showOnline !== false, hookable: window.settings.hideFromHooks !== true });
   addZombie(makeProfile(), true);
   appChannel.postMessage({ type: 'join', profile: makeProfile() });
-  appChannel.onmessage = e => {
+  appChannel.onmessage = async e => {
     const m = e.data || {};
     if (m.type === 'join' || m.type === 'ping') { addZombie(m.profile, m.profile.username === me.username); if (m.type === 'join') appChannel.postMessage({ type: 'ack', profile: makeProfile() }); }
     else if (m.type === 'ack') addZombie(m.profile, m.profile.username === me.username);
@@ -1052,11 +1060,13 @@ function initChannel() {
     else if (m.type === 'pin-updated') { if (window.handlePinUpdate) window.handlePinUpdate(m); }
     else if (m.type === 'force-reload') { if (m.username === ME.username || m.username === '__ALL__') { if (!window.AM_PRIVILEGED || m.username === ME.username) location.reload(); } }
     else if (m.type === 'frozen-changed') {
+      const frozen = await isFrozen(me.username);
       setPageTitle();
-      if (isFrozen(me.username) && !document.querySelector('.sb-freeze-overlay')) {
-        showFreezeOverlay(getFrozenMap()[me.username]?.reason);
+      if (frozen && !document.querySelector('.sb-freeze-overlay')) {
+        const info = (await getFrozenMap())[me.username];
+        showFreezeOverlay(info?.reason);
         try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {}
-      } else if (!isFrozen(me.username) && document.querySelector('.sb-freeze-overlay')) {
+      } else if (!frozen && document.querySelector('.sb-freeze-overlay')) {
         hideFreezeOverlay();
         try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {}
       }
@@ -1088,9 +1098,13 @@ function initChannel() {
 
 let _lastActivity = Date.now();
 ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(evt => { window.addEventListener(evt, () => { _lastActivity = Date.now(); }, { passive: true }); });
-setInterval(() => {
+setInterval(async () => {
   const mins = parseInt(settings.autoLogoutMin, 10); if (!mins || mins < 1) return;
-  if (Date.now() - _lastActivity > mins * 60000) { try { Auth.logout(); } catch (_) {} try { sessionStorage.setItem('sb26_autologout', '1'); } catch (_) {} location.replace('auth.html'); }
+  if (Date.now() - _lastActivity > mins * 60000) {
+    try { await Auth.logout(); } catch (_) {}
+    try { sessionStorage.setItem('sb26_autologout', '1'); } catch (_) {}
+    location.replace('auth.html');
+  }
 }, 30000);
 
 function autoDeleteOldMessages() {
@@ -1106,7 +1120,6 @@ function autoDeleteOldMessages() {
 async function init() {
   const isBanned = await Auth.isUserBanned(me.username);
   if (isBanned && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
-    try { sessionStorage.removeItem('sb26_session'); } catch (_) {}
     try { sessionStorage.setItem('sb26_banned_preview', me.username); } catch (_) {}
     location.replace('banned.html'); return;
   }
@@ -1115,8 +1128,15 @@ async function init() {
   const sid = $('sessId'); if (sid) sid.textContent = me.username;
   // Show mod entry points if privileged
   setModEntryVisible(!!window.AM_PRIVILEGED);
-  if (isFrozen(me.username)) { const info = getFrozenMap()[me.username]; try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {} showFreezeOverlay(info?.reason); }
-  else { try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {} }
+  const frozen = await isFrozen(me.username);
+  if (frozen) {
+    const info = (await getFrozenMap())[me.username];
+    try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {}
+    showFreezeOverlay(info?.reason);
+  } else {
+    try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {}
+    hideFreezeOverlay();
+  }
   const btnMenu = $('btnMenu'); const btnChat = $('btnChat'); const btnProfile = $('btnProfile'); const menu = $('topMenu');
   btnMenu?.addEventListener('click', e => { e.stopPropagation(); menu?.classList.toggle('hidden'); });
   document.addEventListener('click', e => { if (!e.target.closest('#btnMenu') && !e.target.closest('#topMenu')) menu?.classList.add('hidden'); });
@@ -1127,7 +1147,11 @@ async function init() {
   ['moduleSearch', 'moduleSearchM'].forEach(id => { $(id)?.addEventListener('input', e => renderModules(e.target.value)); });
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); window.App.openCommandPalette(); return; }
-    if (e.key === '/' && !e.target.matches('input,textarea')) { e.preventDefault(); $('moduleSearch')?.focus(); }
+    if (e.key === '/' && !e.target.matches('input,textarea,[contenteditable="true"]')) {
+      e.preventDefault();
+      const search = window.matchMedia('(max-width: 820px)').matches ? $('moduleSearchM') : $('moduleSearch');
+      search?.focus();
+    }
     if (e.key === 'Escape') window.App.closeChat?.();
   });
   window.addEventListener('keydown', () => { state.keys++; ['statKeys', 'statKeysM'].forEach(id => { const el = $(id); if (el) el.textContent = state.keys; }); });
@@ -1176,11 +1200,18 @@ setInterval(() => {
 }, 2000);
 
 (async function strictBootGate() {
-  try { if (window.SB_Maintenance && SB_Maintenance.guard()) return; } catch (e) {}
+  try {
+    if (window.SB_Maintenance && typeof SB_Maintenance.guard === 'function') {
+      const blocked = await SB_Maintenance.guard();
+      if (blocked) return;
+    }
+  } catch (e) { console.warn('[app] maintenance gate:', e); }
   const freeze = document.createElement('div');
+  freeze.className = 'boot-gate';
   freeze.id = 'sbBootFreeze';
-  freeze.style.cssText = 'position:fixed;inset:0;background:#03050a;z-index:2147483647;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-family:system-ui';
-  freeze.innerHTML = `<div style="width:48px;height:48px;border-radius:50%;border:4px solid rgba(77,157,255,.15);border-top-color:#4d9dff;animation:sbBootSpin 1s linear infinite"></div><div style="color:#7d90a8;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:800">Verifying access…</div><style>@keyframes sbBootSpin{to{transform:rotate(360deg)}}</style>`;
+  freeze.setAttribute('role', 'status');
+  freeze.setAttribute('aria-live', 'polite');
+  freeze.innerHTML = '<div class="boot-spinner" aria-hidden="true"></div><span>Verifying access…</span>';
   document.body.appendChild(freeze);
   try {
     if (window.Auth && typeof Auth.strictBanGate === 'function') {

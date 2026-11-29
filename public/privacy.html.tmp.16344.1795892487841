@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" class="is-standalone-page">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#04060a">
+<title>Privacy Policy — SafeBeef</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body class="standalone-page">
+
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<header class="topbar" role="banner">
+  <div class="topbar-left">
+    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
+      <div class="logo">🐝</div>
+      <span>SafeBeef</span>
+    </a>
+    <div data-sb-clock title="Local time"></div>
+  </div>
+  <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
+    <a href="about.html">About</a>
+    <a href="help.html">Help</a>
+    <a href="terms.html">Terms</a>
+    <a href="privacy.html" class="active" aria-current="page">Privacy</a>
+    <a href="auth.html">Sign In</a>
+  </nav>
+</header>
+
+<main class="page-content" id="main-content" role="main" tabindex="-1">
+  <div class="page-hero">
+    <div class="page-hero-icon">🔒</div>
+    <h1 class="page-hero-title">Privacy Policy</h1>
+    <p class="page-hero-desc">SafeBeef uses an authentication provider and server database to support accounts, messages, and moderation.</p>
+    <div class="page-hero-meta">Last updated · November 2026</div>
+  </div>
+
+  <div class="card">
+    <div class="card-body">
+      <div class="card-meta" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-3)">
+        <span>📅</span>
+        <span>Effective: <strong>November 2026</strong> · Version <strong>84</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert alert-success">
+    <span class="alert-icon">✓</span>
+    <div>
+      <div class="alert-title">The Short Version</div>
+      No advertising or analytics. Account, message, and moderation data is stored on the Service's servers. Some UI preferences and your active session are also kept in your browser.
+    </div>
+  </div>
+
+  <article class="legal-body">
+    <h2 id="overview">1. Overview</h2>
+    <p>SafeBeef is a server-hosted web application. It uses Neon Auth for sign-in and a PostgreSQL database for profiles, messages, settings, and moderation records. When you use the Service, relevant data is transmitted to those services so the application can function.</p>
+    <p>Your browser also stores session state and interface preferences. The Service does not use advertising trackers or analytics telemetry.</p>
+
+    <h2 id="what-we-store">2. Information the Service Processes</h2>
+    <p>The Service may process and store:</p>
+    <ul class="list">
+      <li><strong>Account information</strong> — email address, username, display name, avatar, profile fields, and role</li>
+      <li><strong>Session state</strong> — an authentication token and signed-in user in <code>sessionStorage</code></li>
+      <li><strong>Messages and attachments</strong> — chat text, timestamps, read receipts, and supported media metadata or content</li>
+      <li><strong>Moderation data</strong> — bans, mutes, warnings, freezes, reports, and related audit records</li>
+      <li><strong>Preferences</strong> — theme, accent, motion, notification choices, and workspace settings</li>
+      <li><strong>Technical information</strong> — IP address and basic request metadata used for security, abuse prevention, and IP bans</li>
+    </ul>
+    <p>Server-side records are not limited to your current browser. Signing in on another device can access the same account and its stored data.</p>
+
+    <h2 id="cookies">3. Cookies and Browser Storage</h2>
+    <p>SafeBeef does not use advertising cookies. Authentication may use cookies or tokens required by the authentication provider. The application also uses <code>localStorage</code> and <code>sessionStorage</code> for preferences, session state, and local interface data. A ban-evasion identifier may be stored locally when that feature is enabled.</p>
+
+    <h2 id="third-party">4. Third-Party Services</h2>
+    <p>The Service relies on infrastructure providers including Neon for authentication and database hosting, and may use S3-compatible storage for uploaded assets. These providers process data as needed to provide their services.</p>
+    <p>Some optional “Live Data” modules make read-only requests to public demo APIs for content such as quotes, weather, or Pokémon data. Those providers can see your IP address and normal request metadata. The requests do not intentionally include your SafeBeef credentials or account identifiers.</p>
+
+    <h2 id="analytics">5. Analytics & Tracking</h2>
+    <p>SafeBeef does not include first-party analytics, advertising trackers, or telemetry. Infrastructure providers may still keep ordinary access logs according to their own policies.</p>
+
+    <h2 id="security">6. Data Security</h2>
+    <p>Data is transmitted over HTTPS when the Service is deployed with HTTPS. Authentication credentials are handled by the authentication provider, and access to your browser profile should be protected with a strong device password. No online service can guarantee absolute security.</p>
+
+    <h2 id="retention">7. Data Retention & Deletion</h2>
+    <p>Server-side records may remain until they are deleted by the project operator, removed through an available account-management process, or retained as required for security and moderation. There is currently no universal self-service account-deletion button.</p>
+    <p>Clearing this site's browser data signs you out and removes local preferences, but it does <strong>not</strong> delete your server-side account, messages, or moderation records. Contact the project maintainer through the original distribution channel to request deletion.</p>
+
+    <h2 id="children">8. Children's Privacy</h2>
+    <p>The Service is intended for users aged 13 and older. If you are younger, use it only with permission from a parent or guardian. Do not submit sensitive personal information in profiles, messages, or attachments.</p>
+
+    <h2 id="gdpr">9. Privacy Rights</h2>
+    <p>Depending on your jurisdiction, you may have rights to access, correct, export, or delete personal data. Contact the project maintainer through the original distribution channel to make a request. Local browser data can be reviewed and removed through your browser settings; server-side requests require maintainer assistance.</p>
+
+    <h2 id="changes">10. Changes to This Policy</h2>
+    <p>We may update this Privacy Policy to reflect changes in the Service. The “Last updated” date at the top of the page indicates when changes were made. Continued use after an update is subject to the revised policy.</p>
+
+    <h2 id="contact">11. Contact</h2>
+    <p>Questions or concerns about privacy? Contact the project maintainer or original distributor through their published channel. Do not send passwords or authentication tokens.</p>
+
+    <div class="alert alert-info" style="margin-top:32px">
+      <span class="alert-icon">ℹ</span>
+      <div>
+        <div class="alert-title">Educational Simulator</div>
+        SafeBeef is a simulated penetration-testing training environment. Its modules are designed for education and must not be used against real systems or people without authorization.
+      </div>
+    </div>
+  </article>
+
+  <div class="card card-primary">
+    <div class="card-body">
+      <h3 class="card-title">Need more detail?</h3>
+      <p class="card-desc">Read the Terms of Service or check out Help.</p>
+      <div class="button-group">
+        <a href="terms.html" class="btn btn-primary">Terms of Service</a>
+        <a href="help.html" class="btn btn-secondary">Help</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="page-footer" role="contentinfo">
+  <div class="page-footer-meta">🐝 SafeBeef v84 · Educational use only · © 2026</div>
+</footer>
+
+<script src="clock.js" onerror="void 0"></script>
+</body>
+</html>
