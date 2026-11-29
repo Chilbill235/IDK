@@ -9,3 +9,17 @@ README.md
 .vercel
 *.sh
 .DS_Store
+
+# Never upload secrets needed only for local development.
+# Set these in the Vercel project environment instead.
+.env
+.env.*
+!.env.example
+
+# Local tooling and one-off scripts are not part of the deployed app
+db/
+test_*.js
+check_*.js
+fix_storage.js
+register_test.js
+*.tmp.*

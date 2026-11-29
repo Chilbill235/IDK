@@ -17,12 +17,22 @@ const neon = require('./lib/neon.js');
 require('dotenv/config');
 
 const PUBLIC_ROOT = path.join(__dirname, 'public');
-const PORT = process.env.PORT || 5173;
-const HOST = process.env.HOST || 'localhost';
+const ON_VERCEL = Boolean(process.env.VERCEL);
+// Vercel's Express runtime proxies to port 3000 when the app listens itself.
+const PORT = process.env.PORT || (ON_VERCEL ? 3000 : 5173);
+const HOST = process.env.HOST || (ON_VERCEL ? '0.0.0.0' : 'localhost');
 const NODE_ENV = process.env.NODE_ENV || 'production';
 const IS_DEV = NODE_ENV !== 'production';
 
 const app = express();
+
+// Never let a stray rejection kill the process (critical under Vercel Functions)
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] unhandled rejection:', reason && reason.stack ? reason.stack : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[server] uncaught exception:', err && err.stack ? err.stack : err);
+});
 
 app.set('trust proxy', 1);
 
@@ -1594,26 +1604,47 @@ app.use(express.static(PUBLIC_ROOT, {
 
 // SPA fallback for client-side routing
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/__sb__/')) return next();
-  res.sendFile(path.join(PUBLIC_ROOT, 'index.html'));
+  if (req.path.startsWith('/__sb__/')) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  res.sendFile(path.join(PUBLIC_ROOT, 'index.html'), (err) => {
+    if (!err) return;
+    // On Vercel the static build serves HTML from the CDN; the function bundle
+    // may not contain public/, so fail cleanly instead of returning a 500.
+    res.status(404).type('text').send('Not found');
+  });
+});
+
+// Uniform error handler so a thrown route never crashes the serverless function
+app.use((err, req, res, next) => {
+  console.error('[server] request failed:', req.method, req.originalUrl, err && err.stack ? err.stack : err);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 // ---------------------------------------------------------------------------
-// Start Server
+// Start Server (only when executed directly — Vercel imports `app` as a handler)
 // ---------------------------------------------------------------------------
-const server = http.createServer(app);
-server.listen(PORT, HOST, () => {
-  console.log(`[server] SafeBeef v84 running on http://${HOST}:${PORT}`);
-  console.log(`[server] Environment: ${NODE_ENV}`);
-  console.log(`[server] Neon Data API: ${process.env.VITE_NEON_DATA_API_URL ? 'configured' : 'NOT configured'}`);
-  console.log(`[server] Neon Auth: ${process.env.VITE_NEON_AUTH_URL ? 'configured' : 'NOT configured'}`);
-  console.log(`[server] S3 Storage: ${process.env.AWS_ENDPOINT_URL_S3 ? 'configured' : 'NOT configured'}`);
-});
+if (require.main === module) {
+  const server = http.createServer(app);
+  server.on('error', (err) => {
+    console.error('[server] failed to start:', err.message);
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`[server] SafeBeef v84 running on http://${HOST}:${PORT}`);
+    console.log(`[server] Environment: ${NODE_ENV}`);
+    console.log(`[server] Neon Data API: ${process.env.VITE_NEON_DATA_API_URL ? 'configured' : 'NOT configured'}`);
+    console.log(`[server] Neon Auth: ${process.env.VITE_NEON_AUTH_URL ? 'configured' : 'NOT configured'}`);
+    console.log(`[server] S3 Storage: ${process.env.AWS_ENDPOINT_URL_S3 ? 'configured' : 'NOT configured'}`);
+  });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('[server] SIGTERM received, shutting down gracefully');
-  server.close(() => process.exit(0));
-});
+  const shutdown = () => {
+    console.log('[server] SIGTERM received, shutting down gracefully');
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
 
 module.exports = app;

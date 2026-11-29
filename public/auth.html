@@ -10,6 +10,28 @@
 </head>
 <body class="auth-body">
 
+<div class="boot-gate auth-boot" id="sbAuthFreeze" role="status" aria-live="polite" aria-busy="true">
+  <div class="boot-aurora" aria-hidden="true"></div>
+  <div class="boot-card">
+    <div class="boot-emblem" aria-hidden="true">
+      <span class="boot-orbit boot-orbit--outer"></span>
+      <span class="boot-orbit boot-orbit--inner"></span>
+      <span class="boot-emblem-core">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
+      </span>
+    </div>
+    <p class="boot-brand"><strong>SafeBeef</strong><span>Pentest Simulator</span></p>
+    <p class="boot-headline" id="bootHeadline">Establishing a secure session</p>
+    <div class="boot-track" aria-hidden="true"><span class="boot-track-fill" id="bootProgress"></span></div>
+    <ul class="boot-steps" aria-hidden="true">
+      <li class="is-active"><span class="boot-dot"></span><span>Contacting the secure gateway</span></li>
+      <li><span class="boot-dot"></span><span>Verifying your access</span></li>
+      <li><span class="boot-dot"></span><span>Preparing your workspace</span></li>
+    </ul>
+    <p class="boot-foot"><span class="boot-ping" aria-hidden="true"></span>Encrypted channel · v84</p>
+  </div>
+</div>
+
 <div class="auth-bg-glow" aria-hidden="true"></div>
 <div class="auth-bg-particles" aria-hidden="true"></div>
 
@@ -181,15 +203,43 @@
 <script src="toast.js"></script>
 <script>
   (function () {
-    const freeze = document.createElement('div');
-    freeze.className = 'boot-gate';
-    freeze.id = 'sbAuthFreeze';
-    freeze.setAttribute('role', 'status');
-    freeze.setAttribute('aria-live', 'polite');
-    freeze.innerHTML = '<div class="boot-spinner" aria-hidden="true"></div><span>Verifying access…</span>';
-    document.body.appendChild(freeze);
+    const gate = document.getElementById('sbAuthFreeze');
+    if (!gate) return;
+
+    const fill = document.getElementById('bootProgress');
+    const headline = document.getElementById('bootHeadline');
+    const steps = Array.from(gate.querySelectorAll('.boot-steps li'));
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduce ? Math.min(ms, 120) : ms));
+    const PROGRESS = [16, 46, 78];
+
+    function setStep(index, label) {
+      steps.forEach((li, i) => {
+        li.classList.toggle('is-done', i < index);
+        li.classList.toggle('is-active', i === index);
+      });
+      if (headline && label) headline.textContent = label;
+      if (fill) fill.style.width = `${PROGRESS[Math.min(index, PROGRESS.length - 1)]}%`;
+    }
+
+    function revealPage() {
+      steps.forEach((li) => { li.classList.remove('is-active'); li.classList.add('is-done'); });
+      if (headline) headline.textContent = 'You’re in — welcome back';
+      if (fill) fill.style.width = '100%';
+      gate.classList.add('is-ready');
+      gate.setAttribute('aria-busy', 'false');
+      setTimeout(() => {
+        gate.classList.add('is-leaving');
+        setTimeout(() => gate.remove(), reduce ? 60 : 520);
+      }, reduce ? 150 : 460);
+    }
 
     (async function () {
+      setStep(0, 'Establishing a secure session');
+      const minDisplay = sleep(1000);
+      await sleep(300);
+
+      setStep(1, 'Checking for access restrictions');
       try {
         if (window.IPBan) {
           const ipEntry = await window.IPBan.checkSelf().catch(() => null);
@@ -201,10 +251,13 @@
         }
       } catch (e) { console.warn('[auth] ban gate:', e); }
 
+      setStep(2, 'Loading your session');
       if (window.Auth && typeof Auth.initAuthPage === 'function') {
         try { await Auth.initAuthPage(); } catch (e) { console.error('[auth] initAuthPage failed:', e); }
       }
-      freeze.remove();
+
+      await minDisplay;
+      revealPage();
     })();
   })();
 </script>
