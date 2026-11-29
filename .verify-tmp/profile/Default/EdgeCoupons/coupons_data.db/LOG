@@ -1,0 +1,5 @@
+2026/11/29-16:56:50.701 2a40 Creating DB D:\BEEF\.verify-tmp\profile\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/11/29-16:56:53.570 2a40 Reusing MANIFEST D:\BEEF\.verify-tmp\profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/11/29-16:57:11.827 38c8 Level-0 table #5: started
+2026/11/29-16:57:12.051 38c8 Level-0 table #5: 683284 bytes OK
+2026/11/29-16:57:12.184 38c8 Delete type=0 #3

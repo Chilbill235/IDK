@@ -146,7 +146,7 @@
           if (window.Auth && ME && Auth.isPrivileged) isPriv = Auth.isPrivileged(ME.username);
           else if (window.AM_OWNER || window.AM_MOD) isPriv = true;
         } catch (e) {}
-        if (!isPriv) { location.replace('maintenance.html'); return true; }
+        if (!isPriv) { location.replace('/maintenance'); return true; }
         return false;
       });
     },
@@ -158,7 +158,7 @@
           try {
             if (window.Auth && ME && Auth.isPrivileged) isPriv = Auth.isPrivileged(ME.username);
           } catch (e) {}
-          if (!isPriv) location.replace('maintenance.html');
+          if (!isPriv) location.replace('/maintenance');
         });
       });
     },

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-motion="auto">
+<html lang="en" data-theme="dark" data-motion="auto" class="is-booting">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -9,6 +9,66 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<div class="boot-gate app-boot" id="sbBootGate" role="status" aria-live="polite" aria-busy="true">
+  <div class="app-boot-aurora" aria-hidden="true"></div>
+  <div class="app-boot-grid" aria-hidden="true"></div>
+  <div class="app-boot-orbits" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="app-boot-stage">
+    <div class="app-boot-hero">
+      <div class="app-boot-wordmark">
+        <span class="app-boot-wordmark-mark">SB</span>
+        <span class="app-boot-wordmark-text">SafeBeef</span>
+      </div>
+      <p class="app-boot-tagline">A browser-native pentest simulator.<br>Hook targets, run modules, and explore in a safe sandbox.</p>
+      <ul class="app-boot-points">
+        <li><span class="app-boot-point-ico">🎣</span><span><strong>Hook &amp; prank</strong><small>Targets, payloads and live modules</small></span></li>
+        <li><span class="app-boot-point-ico">💬</span><span><strong>Direct messages</strong><small>Private threads with attachments</small></span></li>
+        <li><span class="app-boot-point-ico">🛡</span><span><strong>Built-in moderation</strong><small>Reports, bans and safety controls</small></span></li>
+      </ul>
+    </div>
+    <div class="app-boot-card">
+      <div class="app-boot-top">
+        <span class="app-boot-chip"><i aria-hidden="true"></i>Workspace</span>
+        <span class="app-boot-ver">v84</span>
+      </div>
+      <div class="app-boot-mark" aria-hidden="true">
+        <span class="app-boot-halo"></span>
+        <span class="app-boot-logo">SB</span>
+        <svg class="app-boot-ring" viewBox="0 0 140 140" focusable="false">
+          <circle class="app-boot-ring-track" cx="70" cy="70" r="64"/>
+          <circle class="app-boot-ring-fill" id="bootAppRing" cx="70" cy="70" r="64" stroke-dasharray="402.1" stroke-dashoffset="402.1"/>
+        </svg>
+        <span class="app-boot-sweep"></span>
+        <span class="app-boot-sat sat-1"></span>
+        <span class="app-boot-sat sat-2"></span>
+        <span class="app-boot-sat sat-3"></span>
+      </div>
+      <p class="app-boot-title">Welcome back<span id="bootUserName"></span></p>
+      <p class="app-boot-sub" id="bootAppSub">Restoring your secure session</p>
+      <div class="app-boot-meter"><span id="bootAppLabel">Session check</span><span class="app-boot-pct"><b id="bootAppPct">0</b>%</span></div>
+      <div class="app-boot-track" id="bootAppTrack" role="progressbar" aria-label="Loading workspace" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="app-boot-fill" id="bootAppProgress"></span></div>
+      <ul class="app-boot-steps" id="bootAppSteps">
+        <li class="is-active"><span class="app-boot-dot"></span>Verifying your session</li>
+        <li><span class="app-boot-dot"></span>Loading workspace modules</li>
+        <li><span class="app-boot-dot"></span>Syncing account data</li>
+      </ul>
+      <p class="app-boot-tip"><span class="app-boot-tip-tag">Tip</span><span id="bootAppTip">Press Ctrl K anywhere to open the command palette.</span></p>
+      <p class="app-boot-foot"><span class="app-boot-ping" aria-hidden="true"></span><span id="bootAppFoot">Secure channel</span></p>
+    </div>
+  </div>
+  <div class="app-boot-corner" aria-hidden="true"><span>SB / SECURE WORKSPACE</span><span>session encrypted</span></div>
+</div>
+<script>
+  // If app.js never reaches its boot gate (failed/blocked script), never leave
+  // the overlay covering the workspace forever.
+  setTimeout(function () {
+    if (window.__sbBootStarted) return;
+    var gate = document.getElementById('sbBootGate');
+    if (gate) gate.remove();
+    document.documentElement.classList.remove('is-booting');
+  }, 15000);
+</script>
+
 <a href="#main-workspace" class="skip-link">Skip to main content</a>
 
 <header class="topbar" role="banner">
@@ -58,7 +118,15 @@
       <button class="pane-style-btn" data-style="minimal" title="Minimal" aria-label="Minimal style">□</button>
     </div>
     <div class="hook-panel" id="hookPanel">
-      <div class="hook-empty" id="hookEmpty"><div class="hook-empty-icon">🎯</div><p class="hook-empty-title">No target hooked</p><small class="hook-empty-message">Pick a user below</small></div>
+      <div class="hook-empty" id="hookEmpty">
+        <div class="hook-empty-visual" aria-hidden="true">
+          <span class="hook-empty-ring"></span>
+          <span class="hook-empty-orbit"></span>
+          <span class="hook-empty-icon">🎯</span>
+        </div>
+        <p class="hook-empty-title">No target hooked</p>
+        <small class="hook-empty-message">Pick a user from the list or run <code>hook &lt;user&gt;</code> in the console.</small>
+      </div>
     </div>
     <div class="hook-online-list" id="hookOnlineList"></div>
     <div id="hookRecentAttacks" style="display:none"></div>
@@ -85,6 +153,13 @@
       <input type="text" id="consoleIn" class="console-input" placeholder='type "help"' autocomplete="off">
       <button id="consoleRun" class="btn btn-sm btn-primary">Run</button>
     </div>
+    <div class="console-quick" aria-label="Quick commands">
+      <button class="console-chip" type="button" onclick="runCommand('help')">help</button>
+      <button class="console-chip" type="button" onclick="runCommand('modules')">modules</button>
+      <button class="console-chip" type="button" onclick="runCommand('stats')">stats</button>
+      <button class="console-chip" type="button" onclick="runCommand('settings')">settings</button>
+      <button class="console-chip" type="button" onclick="runCommand('clear')">clear</button>
+    </div>
     <div class="stat-grid">
       <div class="stat-card"><div class="stat-value green" id="statKeys">0</div><div class="stat-label">Keys</div></div>
       <div class="stat-card"><div class="stat-value purple" id="statClicks">0</div><div class="stat-label">Clicks</div></div>
@@ -109,6 +184,12 @@
     <div class="pane-header"><h2><span class="pane-title-icon">⌨</span> Console</h2></div>
     <div class="console-output" id="consoleOutM"></div>
     <div class="console-input-row"><span class="console-prompt">❯</span><input type="text" id="consoleInM" class="console-input" placeholder='type "help"'><button id="consoleRunM" class="btn btn-sm btn-primary">Run</button></div>
+    <div class="console-quick" aria-label="Quick commands">
+      <button class="console-chip" type="button" onclick="runCommand('help')">help</button>
+      <button class="console-chip" type="button" onclick="runCommand('modules')">modules</button>
+      <button class="console-chip" type="button" onclick="runCommand('stats')">stats</button>
+      <button class="console-chip" type="button" onclick="runCommand('clear')">clear</button>
+    </div>
     <div class="stat-grid">
       <div class="stat-card"><div class="stat-value green" id="statKeysM">0</div><div class="stat-label">Keys</div></div>
       <div class="stat-card"><div class="stat-value purple" id="statClicksM">0</div><div class="stat-label">Clicks</div></div>
@@ -140,10 +221,8 @@
     <button class="dropdown-item" onclick="App.openChat();closeSheet('menuSheet')"><span class="dropdown-icon">💬</span> Messages</button>
     <button class="dropdown-item" onclick="App.openCommandPalette();closeSheet('menuSheet')"><span class="dropdown-icon">⌘</span> Command Palette</button>
     <div class="dropdown-section">Info</div>
-    <a class="dropdown-item" href="about.html"><span class="dropdown-icon">ℹ</span> About</a>
-    <a class="dropdown-item" href="help.html"><span class="dropdown-icon">❓</span> Help</a>
-    <a class="dropdown-item" href="terms.html"><span class="dropdown-icon">📜</span> Terms</a>
-    <a class="dropdown-item" href="privacy.html"><span class="dropdown-icon">🔒</span> Privacy</a>
+    <a class="dropdown-item" href="/about"><span class="dropdown-icon">ℹ</span> About</a>
+    <a class="dropdown-item" href="/help"><span class="dropdown-icon">❓</span> Help</a>
     <div class="dropdown-divider"></div>
     <button class="dropdown-item danger" onclick="App.logout()"><span class="dropdown-icon">🚪</span> Sign Out</button>
   </div>
@@ -153,16 +232,25 @@
   <div class="imsg-app" id="imsgApp">
     <button class="imsg-close icon-btn" id="imsgCloseBtn" aria-label="Close messages" title="Close (Esc)">×</button>
     <aside class="imsg-sidebar" id="imsgSidebar">
-      <header class="imsg-sidebar-header"><h3>Messages</h3></header>
-      <div class="imsg-search"><span aria-hidden="true">🔍</span><input type="search" id="imsgSearch" class="imsg-search-input" placeholder="Search conversations or messages" autocomplete="off"></div>
+      <header class="imsg-sidebar-header"><h3>Messages</h3><span class="imsg-sidebar-count" id="imsgConvCount" title="Active conversations">0</span></header>
+      <div class="imsg-search"><span aria-hidden="true">🔍</span><input type="search" id="imsgSearch" class="imsg-search-input" placeholder="Search people or messages" autocomplete="off"></div>
       <div class="imsg-conv-list" id="imsgConvList"></div>
-      <div class="imsg-sidebar-footer" style="padding: var(--space-4); border-top: 1px solid var(--color-border); flex-shrink: 0;">
+      <div class="imsg-sidebar-footer">
         <div class="imsg-avatar-me avatar avatar-md" id="imsgMeAvatar">?</div>
-        <div class="imsg-me-info" style="flex: 1; min-width: 0;"><div class="imsg-me-name" id="imsgMeName" style="font-weight: var(--font-weight-semibold);">—</div><div class="imsg-me-user" id="imsgMeUser" style="font-size: var(--font-size-xs); color: var(--color-text-muted); font-family: var(--font-mono);">@—</div></div>
+        <div class="imsg-me-info"><div class="imsg-me-name" id="imsgMeName">—</div><div class="imsg-me-user" id="imsgMeUser">@—</div></div>
       </div>
     </aside>
     <section class="imsg-thread-panel" id="imsgThreadPanel">
-      <div class="imsg-empty" id="imsgEmpty"><div class="empty-icon">💬</div><h2 class="empty-title">Select a conversation</h2><p class="empty-message">Choose someone from the sidebar to start messaging.</p></div>
+      <div class="imsg-empty" id="imsgEmpty">
+        <div class="imsg-empty-art" aria-hidden="true">
+          <span class="imsg-empty-glow"></span>
+          <span class="imsg-empty-bubble">💬</span>
+          <span class="imsg-empty-typing"><i></i><i></i><i></i></span>
+        </div>
+        <h2 class="empty-title">Your messages</h2>
+        <p class="empty-message">Choose a conversation from the sidebar, or search for someone new to say hello.</p>
+        <button class="imsg-empty-cta" id="imsgEmptyBtn" type="button">Start a conversation</button>
+      </div>
       <div class="imsg-thread hidden" id="imsgThread">
         <header class="imsg-thread-header">
           <button class="imsg-back-btn" id="imsgBackBtn" aria-label="Back">‹</button>
@@ -245,16 +333,6 @@
     </div>
   </div>
 </div>
-
-<footer class="site-footer" role="contentinfo">
-  <div class="site-footer-links">
-    <a href="about.html">About</a>
-    <a href="help.html">Help</a>
-    <a href="terms.html">Terms of Service</a>
-    <a href="privacy.html">Privacy Policy</a>
-  </div>
-  <div class="site-footer-copy">SafeBeef v84 · Educational use only · © 2026</div>
-</footer>
 
 <script src="maintenance.js"></script>
 <script src="clock.js"></script>

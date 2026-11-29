@@ -21,10 +21,28 @@ window.Auth = (function () {
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  /* ---------- Session (localStorage only for active session token) ---------- */
+  /* ---------- Session (persisted so reloads and new tabs stay signed in) ---------- */
+  function getStored(key) {
+    try {
+      const value = localStorage.getItem(key);
+      if (value) return value;
+    } catch (e) {}
+    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function setStored(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+    try { sessionStorage.setItem(key, value); } catch (e) {}
+  }
+
+  function removeStored(key) {
+    try { localStorage.removeItem(key); } catch (e) {}
+    try { sessionStorage.removeItem(key); } catch (e) {}
+  }
+
   function sessionUser() {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      const raw = getStored(SESSION_KEY);
       if (!raw) return null;
       try {
         const value = JSON.parse(raw);
@@ -33,6 +51,17 @@ window.Auth = (function () {
         return { username: raw };
       }
     } catch (e) { return null; }
+  }
+
+  function rememberSession(user) {
+    setStored(SESSION_KEY, JSON.stringify(user));
+    setStored(SESSION_KEY + '_ts', String(Date.now()));
+  }
+
+  function forgetSession() {
+    removeStored(SESSION_KEY);
+    removeStored(SESSION_KEY + '_ts');
+    removeStored('sb26_token');
   }
 
   function current() { return sessionUser(); }
@@ -420,8 +449,7 @@ window.Auth = (function () {
     const res = await API.register(data);
     if (res.user) {
       const user = { ...res.user, username: res.user.username || data.username, display: res.user.display_name || res.user.display || data.username };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-      sessionStorage.setItem(SESSION_KEY + '_ts', String(Date.now()));
+      rememberSession(user);
       API.setAuth(user.username, res.token || res.session?.token || res.session?.access_token || '');
       if (data.remember) localStorage.setItem(REMEMBER_KEY, user.username);
       return { user };
@@ -433,8 +461,7 @@ window.Auth = (function () {
     const res = await API.login(identifier, password, remember);
     if (res.user) {
       const user = { ...res.user, username: res.user.username || identifier, display: res.user.display_name || res.user.display || identifier };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-      sessionStorage.setItem(SESSION_KEY + '_ts', String(Date.now()));
+      rememberSession(user);
       API.setAuth(user.username, res.token || res.session?.token || res.session?.access_token || '');
       if (remember) localStorage.setItem(REMEMBER_KEY, user.username);
       else localStorage.removeItem(REMEMBER_KEY);
@@ -443,12 +470,36 @@ window.Auth = (function () {
     return { error: res.error || 'Login failed' };
   }
 
+  function routeToBanned(data, fallbackName) {
+    const ban = data?.ban || null;
+    const user = data?.user || null;
+    const name = user?.username || fallbackName || '';
+    try {
+      if (data?.token || data?.session) {
+        const session = { ...(user || {}), username: name };
+        rememberSession(session);
+        API.setAuth(name, data.token || data.session?.token || data.session?.access_token || '');
+      }
+      sessionStorage.setItem('sb26_banned_preview', name);
+      if (ban) {
+        sessionStorage.setItem('sb26_banned_info', JSON.stringify({
+          username: name,
+          display: user?.display_name || user?.display || name,
+          avatar: user?.avatar,
+          color: user?.color,
+          info: ban,
+        }));
+      }
+    } catch (_) {}
+    window.showToast?.({ title: 'Account restricted', msg: 'Taking you to your restriction details…', type: 'error', dur: 2600 });
+    setTimeout(() => location.replace('/banned'), 220);
+  }
+
   async function logout() {
     try { await API.logout(); } catch (_) {}
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(SESSION_KEY + '_ts');
+    forgetSession();
     localStorage.removeItem(REMEMBER_KEY);
-    window.location.replace('auth.html');
+    window.location.replace('/auth');
   }
 
   /* ---------- Auth page initialization ---------- */
@@ -463,6 +514,53 @@ window.Auth = (function () {
 
     const tabs = Array.from(document.querySelectorAll('.auth-tab'));
     const tablist = document.querySelector('.auth-tabs');
+    const authCard = document.getElementById('authCard');
+    const formsWrap = document.getElementById('authForms');
+    const heroSub = document.getElementById('heroSub');
+    const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function setHeroSub(isLogin) {
+      if (!heroSub) return;
+      const text = isLogin
+        ? 'Sign in to continue to the pentest simulator.'
+        : 'Create your operator account to enter the simulator.';
+      if (heroSub.textContent === text) return;
+      if (reduceMotion()) { heroSub.textContent = text; return; }
+      heroSub.classList.add('is-swap');
+      setTimeout(() => { heroSub.textContent = text; heroSub.classList.remove('is-swap'); }, 150);
+    }
+
+    function morphForms(nextForm, from) {
+      if (!formsWrap || !nextForm || !from) return;
+      formsWrap.style.height = from + 'px';
+      formsWrap.classList.add('is-morphing');
+      const to = nextForm.offsetHeight;
+      void formsWrap.offsetHeight;
+      formsWrap.style.height = to + 'px';
+      const end = () => {
+        formsWrap.style.height = '';
+        formsWrap.classList.remove('is-morphing');
+        formsWrap.removeEventListener('transitionend', onEnd);
+        clearTimeout(formsWrap._morphTimer);
+      };
+      const onEnd = event => {
+        if (event.target === formsWrap && event.propertyName === 'height') end();
+      };
+      formsWrap.addEventListener('transitionend', onEnd);
+      clearTimeout(formsWrap._morphTimer);
+      formsWrap._morphTimer = setTimeout(end, 560);
+    }
+
+    function markSuccess(btn, label) {
+      if (!btn) return;
+      btn.classList.remove('loading');
+      btn.classList.add('success');
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'false');
+      const text = btn.querySelector('.btn-text');
+      if (text) text.textContent = label;
+      authCard?.classList.add('success');
+    }
 
     function resetPasswordToggles() {
       document.querySelectorAll('.auth-pass-toggle').forEach(btn => {
@@ -485,13 +583,21 @@ window.Auth = (function () {
       if (tablist) tablist.dataset.active = isLogin ? 'login' : 'register';
       const loginForm = document.getElementById('loginForm');
       const registerForm = document.getElementById('registerForm');
+      const nextForm = isLogin ? loginForm : registerForm;
+      const morph = Boolean(formsWrap && nextForm && formsWrap.offsetHeight > 0 && !reduceMotion());
+      const fromHeight = morph ? formsWrap.offsetHeight : 0;
       loginForm?.classList.toggle('hidden', !isLogin);
       registerForm?.classList.toggle('hidden', isLogin);
       loginForm?.setAttribute('aria-hidden', String(!isLogin));
       registerForm?.setAttribute('aria-hidden', String(isLogin));
+      authCard?.classList.toggle('mode-register', !isLogin);
+      setHeroSub(isLogin);
+      clearFieldErrors(loginForm);
+      clearFieldErrors(registerForm);
       clearFieldError(document.getElementById('loginError'));
       clearFieldError(document.getElementById('registerError'));
       resetPasswordToggles();
+      if (morph) morphForms(nextForm, fromHeight);
       if (focus) tab.focus();
     }
     tabs.forEach((tab, index) => {
@@ -526,26 +632,47 @@ window.Auth = (function () {
         const errorEl = document.getElementById('loginError');
         const loginInput = document.getElementById('loginUser');
         const passInput = document.getElementById('loginPass');
+        if (!btn || btn.classList.contains('loading') || btn.classList.contains('success')) return;
         const username = loginInput.value.trim();
         const password = passInput.value;
         const remember = document.getElementById('rememberMe')?.checked || false;
-        loginInput.setAttribute('aria-invalid', 'false');
-        passInput.setAttribute('aria-invalid', 'false');
-        if (!username || !password) {
-          if (!username) loginInput.setAttribute('aria-invalid', 'true');
-          if (!password) passInput.setAttribute('aria-invalid', 'true');
-          showFieldError(errorEl, 'Username or email and password are required');
-          return;
-        }
-        setLoading(btn, true);
+        clearFieldErrors(loginForm);
         clearFieldError(errorEl);
+        let firstInvalid = null;
+        if (!username) { setFieldError(loginInput, 'Enter your username or email'); firstInvalid = firstInvalid || loginInput; }
+        if (!password) { setFieldError(passInput, 'Enter your password'); firstInvalid = firstInvalid || passInput; }
+        if (firstInvalid) { shakeForm(loginForm); firstInvalid.focus(); return; }
+        setLoading(btn, true);
         try {
           const res = await login(username, password, remember);
           if (res.user) {
+            markSuccess(btn, 'Signed in');
             window.showToast?.({ title: 'Welcome back', msg: `Signed in as @${res.user.username || username}`, type: 'success', dur: 2500 });
-            setTimeout(() => { location.replace('index.html'); }, 600);
-          } else { showFieldError(errorEl, res.error || 'Login failed'); setLoading(btn, false); }
-        } catch (err) { showFieldError(errorEl, err.message || 'Login failed'); setLoading(btn, false); }
+            setTimeout(() => { location.replace('/'); }, 1050);
+          } else {
+            showFieldError(errorEl, res.error || 'Login failed');
+            setLoading(btn, false);
+            passInput.focus();
+            passInput.select?.();
+          }
+        } catch (err) {
+          if (err && err.status === 403 && err.data?.code === 'banned') {
+            btn.classList.remove('loading');
+            btn.classList.add('restricted');
+            btn.disabled = true;
+            btn.setAttribute('aria-busy', 'false');
+            const text = btn.querySelector('.btn-text');
+            if (text) text.textContent = 'Restricted';
+            routeToBanned(err.data, username);
+            return;
+          }
+          showFieldError(errorEl, describeError(err, 'Login failed'));
+          setLoading(btn, false);
+          if (err && (err.status === 401 || err.status === 400)) {
+            passInput.focus();
+            passInput.select?.();
+          }
+        }
       });
     }
 
@@ -558,64 +685,93 @@ window.Auth = (function () {
         const userInput = document.getElementById('regUser');
         const emailInput = document.getElementById('regEmail');
         const passInput = document.getElementById('regPass');
+        if (!btn || btn.classList.contains('loading') || btn.classList.contains('success')) return;
         const username = userInput.value.trim();
         const email = emailInput.value.trim();
         const password = passInput.value;
+        clearFieldErrors(registerForm);
+        clearFieldError(errorEl);
+        let firstInvalid = null;
+        if (!username) {
+          setFieldError(userInput, 'Choose a username');
+          firstInvalid = firstInvalid || userInput;
+        } else if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+          setFieldError(userInput, 'Use 3–24 letters, numbers, or underscores');
+          firstInvalid = firstInvalid || userInput;
+        }
+        if (!email) {
+          setFieldError(emailInput, 'Enter your email address');
+          firstInvalid = firstInvalid || emailInput;
+        } else if (!emailInput.validity.valid) {
+          setFieldError(emailInput, 'Enter a valid email address');
+          firstInvalid = firstInvalid || emailInput;
+        }
+        if (!password) {
+          setFieldError(passInput, 'Create a password');
+          firstInvalid = firstInvalid || passInput;
+        } else if (password.length < 6) {
+          setFieldError(passInput, 'Use at least 6 characters');
+          firstInvalid = firstInvalid || passInput;
+        }
+        if (firstInvalid) { shakeForm(registerForm); firstInvalid.focus(); return; }
         if (window.LegalConsent && !window.LegalConsent.isComplete()) {
-          showFieldError(errorEl, 'Read the Terms of Service and Privacy Policy in full, then accept them to continue');
+          const readBoth = window.LegalConsent.allRead();
+          showFieldError(errorEl, readBoth
+            ? 'Tick the box to accept the Terms of Service and Privacy Policy.'
+            : 'Read both the Terms of Service and Privacy Policy, then tick the box to accept.');
           window.LegalConsent.prompt();
           return;
         }
-        [userInput, emailInput, passInput].forEach(input => input.setAttribute('aria-invalid', 'false'));
-        if (!username || !email || !password) {
-          if (!username) userInput.setAttribute('aria-invalid', 'true');
-          if (!email) emailInput.setAttribute('aria-invalid', 'true');
-          if (!password) passInput.setAttribute('aria-invalid', 'true');
-          showFieldError(errorEl, 'Username, email, and password are required');
-          return;
-        }
-        if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
-          userInput.setAttribute('aria-invalid', 'true');
-          showFieldError(errorEl, 'Username must be 3–24 letters, numbers, or underscores');
-          return;
-        }
-        if (!emailInput.validity.valid) {
-          emailInput.setAttribute('aria-invalid', 'true');
-          showFieldError(errorEl, 'Enter a valid email address');
-          return;
-        }
-        if (password.length < 6) {
-          passInput.setAttribute('aria-invalid', 'true');
-          showFieldError(errorEl, 'Password must be at least 6 characters');
-          return;
-        }
         setLoading(btn, true);
-        clearFieldError(errorEl);
         try {
           const res = await register({ username, email, password, remember: false });
           if (res.user) {
+            markSuccess(btn, 'Account created');
             window.showToast?.({ title: 'Account created', msg: `Welcome, @${res.user.username || username}!`, type: 'success', dur: 2500 });
-            setTimeout(() => { location.replace('index.html'); }, 800);
-          } else { showFieldError(errorEl, res.error || 'Registration failed'); setLoading(btn, false); }
-        } catch (err) { showFieldError(errorEl, err.message || 'Registration failed'); setLoading(btn, false); }
+            setTimeout(() => { location.replace('/'); }, 1150);
+          } else {
+            showFieldError(errorEl, res.error || 'Registration failed');
+            setLoading(btn, false);
+          }
+        } catch (err) {
+          showFieldError(errorEl, describeError(err, 'Registration failed'));
+          setLoading(btn, false);
+          if (err && err.status === 409) userInput.focus();
+        }
       });
     }
 
     document.querySelectorAll('#loginForm .auth-input').forEach(input => {
       input.addEventListener('input', () => {
-        input.setAttribute('aria-invalid', 'false');
+        clearFieldErrorFor(input);
         clearFieldError(document.getElementById('loginError'));
       });
     });
     document.querySelectorAll('#registerForm .auth-input').forEach(input => {
       input.addEventListener('input', () => {
-        input.setAttribute('aria-invalid', 'false');
+        clearFieldErrorFor(input);
         clearFieldError(document.getElementById('registerError'));
       });
     });
     initPasswordStrength();
+    initCapsLock();
+    initCardSpotlight(authCard);
 
     try { startHeartbeat(); } catch (e) { console.warn('[auth] heartbeat start failed:', e); }
+  }
+
+  function initCapsLock() {
+    [['loginPass', 'loginCaps'], ['regPass', 'regCaps']].forEach(([passId, hintId]) => {
+      const input = document.getElementById(passId);
+      const hint = document.getElementById(hintId);
+      if (!input || !hint) return;
+      const sync = event => {
+        if (typeof event.getModifierState === 'function') hint.hidden = !event.getModifierState('CapsLock');
+      };
+      input.addEventListener('keydown', sync);
+      input.addEventListener('keyup', sync);
+      input.addEventListener('blur', () => { hint.hidden = true; });
+    });
   }
 
   function initPasswordStrength() {
@@ -623,6 +779,8 @@ window.Auth = (function () {
     const meter = document.getElementById('regPassStrength');
     const text = document.getElementById('passStrengthText');
     if (!pass || !meter || !text) return;
+    meter.removeAttribute('hidden');
+    meter.classList.remove('is-on');
     const segments = Array.from(meter.querySelectorAll('.pass-strength-segment'));
     const labels = Array.from(meter.querySelectorAll('.pass-strength-labels span'));
     const LEVELS = [
@@ -646,7 +804,7 @@ window.Auth = (function () {
 
     pass.addEventListener('input', () => {
       const value = pass.value;
-      meter.hidden = !value;
+      meter.classList.toggle('is-on', !!value);
       const score = value ? scorePassword(value) : 0;
       if (!value) {
         text.textContent = '';
@@ -661,6 +819,74 @@ window.Auth = (function () {
   }
 
   /* ---------- UI helpers ---------- */
+  let fieldErrorSeq = 0;
+  function setFieldError(input, msg) {
+    if (!input) return;
+    input.setAttribute('aria-invalid', 'true');
+    const wrap = input.closest('.auth-input-wrap');
+    if (!wrap) return;
+    let el = wrap.parentElement.querySelector('.auth-field-error');
+    if (!el) {
+      el = document.createElement('p');
+      el.className = 'auth-field-error';
+      el.id = 'field-err-' + (input.id || ++fieldErrorSeq);
+      el.setAttribute('role', 'alert');
+      wrap.insertAdjacentElement('afterend', el);
+    }
+    el.textContent = msg;
+    el.hidden = false;
+    const described = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+    described.add(el.id);
+    input.setAttribute('aria-describedby', Array.from(described).join(' '));
+  }
+
+  function clearFieldErrorFor(input) {
+    if (!input) return;
+    input.setAttribute('aria-invalid', 'false');
+    const el = input.closest('.auth-input-wrap')?.parentElement.querySelector('.auth-field-error');
+    if (el) { el.hidden = true; el.textContent = ''; }
+  }
+
+  function clearFieldErrors(form) {
+    if (!form) return;
+    form.querySelectorAll('.auth-input').forEach(input => {
+      input.setAttribute('aria-invalid', 'false');
+      const el = input.closest('.auth-input-wrap')?.parentElement.querySelector('.auth-field-error');
+      if (el) { el.hidden = true; el.textContent = ''; }
+    });
+  }
+
+  function shakeForm(form) {
+    if (!form) return;
+    form.classList.remove('shake');
+    void form.offsetWidth;
+    form.classList.add('shake');
+    setTimeout(() => form.classList.remove('shake'), 420);
+  }
+
+  function describeError(err, fallback) {
+    if (!err) return fallback;
+    if (!err.status) return 'Couldn’t reach the server. Check your connection and try again.';
+    return err.message || fallback;
+  }
+
+  function initCardSpotlight(card) {
+    if (!card) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    card.addEventListener('pointermove', event => {
+      const rect = card.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / rect.width) * 100;
+      const y = ((event.clientY - rect.top) / rect.height) * 100;
+      card.style.setProperty('--mx', x.toFixed(2) + '%');
+      card.style.setProperty('--my', y.toFixed(2) + '%');
+    });
+    card.addEventListener('pointerleave', () => {
+      card.style.removeProperty('--mx');
+      card.style.removeProperty('--my');
+    });
+  }
+
   function clearFieldError(el) {
     if (!el) return;
     el.textContent = '';
@@ -681,6 +907,15 @@ window.Auth = (function () {
     void form.offsetWidth;
     form.classList.add('shake');
     setTimeout(() => form.classList.remove('shake'), 420);
+    if (el.classList.contains('auth-error')) {
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < 12 || rect.bottom > window.innerHeight - 12) {
+          el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+        }
+      });
+    }
   }
 
   function setLoading(btn, loading) {
@@ -706,14 +941,12 @@ window.Auth = (function () {
       if (await isUserBanned(u)) {
         const banInfo = await getBanInfo(u);
         try { sessionStorage.setItem('sb26_banned_preview', u); sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: u, info: banInfo })); } catch (e) {}
-        sessionStorage.removeItem(SESSION_KEY);
-        sessionStorage.removeItem('sb26_token');
-        location.replace('banned.html');
+        forgetSession();
+        location.replace('/banned');
         return;
       }
       if (isSessionInvalidated(u)) {
-        sessionStorage.removeItem(SESSION_KEY);
-        sessionStorage.removeItem('sb26_token');
+        forgetSession();
         if (typeof window.__sbOnKicked === 'function') window.__sbOnKicked(u);
         return;
       }

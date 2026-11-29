@@ -12,13 +12,13 @@
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <header class="topbar" role="banner">
   <div class="topbar-left">
-    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
+    <a class="topbar-brand" href="/" aria-label="SafeBeef home">
       <div class="logo" aria-hidden="true">SB</div>
       <span>SafeBeef</span>
     </a>
   </div>
   <nav class="topbar-nav" aria-label="Primary navigation">
-    <a href="auth.html" id="topAuthLink">Sign In</a>
+    <a href="/auth" id="topAuthLink">Sign In</a>
   </nav>
 </header>
 
@@ -44,10 +44,8 @@
       <span>SafeBeef v84</span>
     </div>
     <nav class="page-footer-links" aria-label="Footer navigation">
-      <a href="about.html">About</a>
-      <a href="help.html">Help</a>
-      <a href="terms.html">Terms</a>
-      <a href="privacy.html">Privacy</a>
+      <a href="/about">About</a>
+      <a href="/help">Help</a>
     </nav>
     <p class="page-footer-copy">Educational use only · © <span id="currentYear">2026</span></p>
   </div>
@@ -66,9 +64,9 @@
   const RESPONSE_MARKER = '\n\nModerator response: ';
   const $ = (selector, root = document) => root.querySelector(selector);
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const readSession = (key) => { try { return sessionStorage.getItem(key); } catch (_) { return null; } };
-  const writeSession = (key, value) => { try { sessionStorage.setItem(key, value); } catch (_) {} };
-  const removeSession = (key) => { try { sessionStorage.removeItem(key); } catch (_) {} };
+  const readSession = (key) => { try { const value = localStorage.getItem(key); if (value) return value; } catch (_) {} try { return sessionStorage.getItem(key); } catch (_) { return null; } };
+  const writeSession = (key, value) => { try { localStorage.setItem(key, value); } catch (_) {} try { sessionStorage.setItem(key, value); } catch (_) {} };
+  const removeSession = (key) => { try { localStorage.removeItem(key); } catch (_) {} try { sessionStorage.removeItem(key); } catch (_) {} };
   const fmtDate = (value) => value ? new Date(Number(value)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
   const fmtElapsed = (milliseconds) => {
     const total = Math.max(0, Math.floor(milliseconds / 1000));
@@ -255,20 +253,20 @@
       <div class="unbanned-hero"><div class="unbanned-icon" aria-hidden="true">✓</div><h2 class="unbanned-title">Welcome back</h2><p class="unbanned-sub">Your restriction is no longer active.</p></div>
       <div class="unbanned-card"><div class="unbanned-row"><span class="unbanned-label">Status</span><span class="unbanned-value">Active</span></div><div class="unbanned-row"><span class="unbanned-label">Checked</span><span class="unbanned-value">${esc(fmtDate(Date.now()))}</span></div></div>
       <div class="unbanned-footer"><button class="btn btn-primary" id="returnBtn" type="button">${state.username ? 'Return to SafeBeef' : 'Sign In'}</button></div>`;
-    $('#returnBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = state.username ? 'index.html' : 'auth.html'; });
+    $('#returnBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = state.username ? '/' : '/auth'; });
     removeSession(BANNED_INFO_KEY);
   }
 
   function renderError(message) {
     stopCountdown();
     setHero('Unable to check status', message, '!');
-    $('#contentGrid').innerHTML = `<div class="card"><div class="card-body"><h2 class="card-title">Status unavailable</h2><p class="card-desc">${esc(message)}</p><div class="button-group"><button class="btn btn-primary" id="retryBtn" type="button">Try Again</button><a class="btn btn-secondary" href="auth.html">Sign In</a></div></div></div>`;
+    $('#contentGrid').innerHTML = `<div class="card"><div class="card-body"><h2 class="card-title">Status unavailable</h2><p class="card-desc">${esc(message)}</p><div class="button-group"><button class="btn btn-primary" id="retryBtn" type="button">Try Again</button><a class="btn btn-secondary" href="/auth">Sign In</a></div></div></div>`;
     $('#retryBtn').addEventListener('click', boot);
   }
 
   function wireActions() {
     $('#refreshBtn').addEventListener('click', refreshStatus);
-    $('#authBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = 'auth.html'; });
+    $('#authBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = '/auth'; });
     $('#appealBtn').addEventListener('click', openAppeal);
     $('#copyBtn').addEventListener('click', copyDetails);
     $$('[data-copy]').forEach((button) => button.addEventListener('click', () => copyText(button.dataset.copy, 'Ban reference copied')));
@@ -481,7 +479,7 @@
     if (!state || !['account', 'ip'].includes(state.mode)) return;
     if (!readSession(TOKEN_KEY)) {
       notify('Sign in required', 'Sign in to submit and track an appeal.', 'info');
-      location.href = 'auth.html';
+      location.href = '/auth';
       return;
     }
     const pending = state.appeals.find((appeal) => appeal.status === 'pending');

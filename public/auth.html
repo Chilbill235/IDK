@@ -10,26 +10,82 @@
 </head>
 <body class="auth-body">
 
-<div class="boot-gate auth-boot" id="sbAuthFreeze" role="status" aria-live="polite" aria-busy="true">
-  <div class="boot-aurora" aria-hidden="true"></div>
-  <div class="boot-card">
-    <div class="boot-emblem" aria-hidden="true">
-      <span class="boot-orbit boot-orbit--outer"></span>
-      <span class="boot-orbit boot-orbit--inner"></span>
-      <span class="boot-emblem-core">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
+<div class="auth-loader" id="sbAuthFreeze" role="status" aria-live="polite" aria-busy="true">
+  <div class="al-aurora" aria-hidden="true"></div>
+  <div class="al-grid" aria-hidden="true"></div>
+  <div class="al-scanline" aria-hidden="true"></div>
+
+  <header class="al-top">
+    <span class="al-brand">
+      <span class="al-brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
+      </span>
+      <span class="al-brand-text"><strong>SafeBeef</strong><small>Pentest Simulator</small></span>
+    </span>
+    <span class="al-top-right">
+      <span class="al-live"><i aria-hidden="true"></i>Secure channel</span>
+      <span class="al-ver">v84</span>
+    </span>
+  </header>
+
+  <main class="al-main">
+    <div class="al-orbit" aria-hidden="true">
+      <svg class="al-orbit-svg" viewBox="0 0 240 240" focusable="false">
+        <defs>
+          <linearGradient id="alOrbitGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#8f9bff"/>
+            <stop offset="52%" stop-color="#c2a0ff"/>
+            <stop offset="100%" stop-color="#3ddbd0"/>
+          </linearGradient>
+        </defs>
+        <circle class="al-orbit-track" cx="120" cy="120" r="108"/>
+        <circle class="al-orbit-dashes" cx="120" cy="120" r="96"/>
+        <circle class="al-orbit-fill" id="alRing" cx="120" cy="120" r="108" stroke-dasharray="678.58" stroke-dashoffset="678.58"/>
+      </svg>
+      <span class="al-sweep"></span>
+      <span class="al-sat al-sat--a"></span>
+      <span class="al-sat al-sat--b"></span>
+      <span class="al-core">
+        <svg class="al-ico al-ico--shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
+        <svg class="al-ico al-ico--check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg>
       </span>
     </div>
-    <p class="boot-brand"><strong>SafeBeef</strong><span>Pentest Simulator</span></p>
-    <p class="boot-headline" id="bootHeadline">Establishing a secure session</p>
-    <div class="boot-track" aria-hidden="true"><span class="boot-track-fill" id="bootProgress"></span></div>
-    <ul class="boot-steps" aria-hidden="true">
-      <li class="is-active"><span class="boot-dot"></span><span>Contacting the secure gateway</span></li>
-      <li><span class="boot-dot"></span><span>Verifying your access</span></li>
-      <li><span class="boot-dot"></span><span>Preparing your workspace</span></li>
+
+    <p class="al-eyebrow">Secure entry</p>
+    <h1 class="al-title" id="alTitle">Securing the connection</h1>
+    <p class="al-sub" id="alSub">Establishing a pinned TLS 1.3 channel to the Neon Auth gateway.</p>
+
+    <div class="al-progress">
+      <div class="al-progress-head">
+        <span class="al-phase"><i class="al-phase-dot" aria-hidden="true"></i><span id="alPhase">Handshake</span></span>
+        <span class="al-count"><b id="alPct">0</b><i>%</i></span>
+      </div>
+      <div class="al-rail" id="alRail" role="progressbar" aria-label="Loading sign in" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span class="al-rail-fill" id="alFill"></span>
+        <span class="al-rail-ticks" aria-hidden="true"></span>
+      </div>
+      <div class="al-meta">
+        <span>Elapsed <b id="alElapsed">00:00</b></span>
+        <span>Remaining <b id="alEta">00:12</b></span>
+        <span class="al-meta-hint" id="alHint"><i aria-hidden="true"></i><span id="alHintText">Do not refresh</span></span>
+      </div>
+    </div>
+
+    <ul class="al-log" id="alLog" aria-hidden="true">
+      <li data-log="0"><span class="al-log-dot"></span><span class="al-log-text">Resolving the secure gateway</span><span class="al-log-time">00:00</span></li>
+      <li data-log="1"><span class="al-log-dot"></span><span class="al-log-text">Negotiating TLS 1.3 · certificate pinned</span><span class="al-log-time"></span></li>
+      <li data-log="2"><span class="al-log-dot"></span><span class="al-log-text">Checking account access restrictions</span><span class="al-log-time"></span></li>
+      <li data-log="3"><span class="al-log-dot"></span><span class="al-log-text">Loading interface modules and styles</span><span class="al-log-time"></span></li>
+      <li data-log="4"><span class="al-log-dot"></span><span class="al-log-text">Wiring sign-in, recovery and session checks</span><span class="al-log-time"></span></li>
     </ul>
-    <p class="boot-foot"><span class="boot-ping" aria-hidden="true"></span>Encrypted channel · v84</p>
-  </div>
+  </main>
+
+  <footer class="al-foot">
+    <span class="al-chip">TLS 1.3</span>
+    <span class="al-chip">Neon Auth</span>
+    <span class="al-chip">us-east-2</span>
+    <span class="al-foot-note">Educational use only</span>
+  </footer>
 </div>
 
 <div class="auth-bg-glow" aria-hidden="true"></div>
@@ -37,7 +93,7 @@
 
 <header class="auth-topbar" role="banner">
   <div class="auth-topbar-left">
-    <a class="auth-brand" href="about.html" aria-label="SafeBeef home">
+    <a class="auth-brand" href="/" aria-label="SafeBeef home">
       <span class="auth-brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
       </span>
@@ -49,10 +105,8 @@
     <div class="auth-clock" data-sb-clock title="Local time"></div>
   </div>
   <nav class="auth-topnav" role="navigation" aria-label="Secondary navigation">
-    <a href="about.html" class="auth-nav-link">About</a>
-    <a href="help.html" class="auth-nav-link">Help</a>
-    <a href="terms.html" class="auth-nav-link">Terms</a>
-    <a href="privacy.html" class="auth-nav-link">Privacy</a>
+    <a href="/about" class="auth-nav-link">About</a>
+    <a href="/help" class="auth-nav-link">Help</a>
   </nav>
 </header>
 
@@ -63,7 +117,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.2 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3.2Z"/><circle cx="12" cy="10.6" r="1.9"/><path d="M12 12.5v2.7"/></svg>
       </div>
       <h1 class="auth-hero-title">Welcome to <span class="auth-highlight">SafeBeef</span></h1>
-      <p class="auth-hero-sub">Sign in or create an account to explore the pentest simulator.</p>
+      <p class="auth-hero-sub" id="heroSub">Sign in to continue to the pentest simulator.</p>
     </div>
 
     <div class="auth-tabs" role="tablist" aria-label="Authentication mode" data-active="login">
@@ -78,6 +132,7 @@
       </button>
     </div>
 
+    <div class="auth-forms" id="authForms">
     <form class="auth-form" id="loginForm" role="tabpanel" aria-labelledby="loginTab" autocomplete="on" novalidate>
       <div class="auth-field">
         <label for="loginUser">Username or Email</label>
@@ -96,6 +151,7 @@
             <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 4"/><path d="M6.3 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 3.1-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
           </button>
         </div>
+        <p class="auth-caps" id="loginCaps" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 4 7 7h-4v4H9v-4H5l7-7Z"/><path d="M9 20h6"/></svg>Caps Lock is on</p>
       </div>
       <label class="auth-remember">
         <input type="checkbox" id="rememberMe">
@@ -105,6 +161,7 @@
       <div class="auth-error" id="loginError" role="alert" aria-live="polite" hidden></div>
       <button type="submit" class="auth-submit" id="loginBtn">
         <span class="btn-text">Sign In</span>
+        <span class="btn-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
         <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" focusable="false"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
@@ -134,6 +191,7 @@
             <svg class="eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17.6 17.6 0 0 1-3.3 4"/><path d="M6.3 7.6A17 17 0 0 0 2.5 12S6 18 12 18a9.7 9.7 0 0 0 3.1-.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
           </button>
         </div>
+        <p class="auth-caps" id="regCaps" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 4 7 7h-4v4H9v-4H5l7-7Z"/><path d="M9 20h6"/></svg>Caps Lock is on</p>
         <div class="auth-pass-strength" id="regPassStrength" hidden>
           <div class="pass-strength-bar" aria-hidden="true"><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span><span class="pass-strength-segment"></span></div>
           <div class="pass-strength-labels" aria-hidden="true">
@@ -142,55 +200,59 @@
           <div class="pass-strength-text" id="passStrengthText" aria-live="polite"></div>
         </div>
       </div>
-      <div class="auth-consent" id="consentCard">
+      <section class="auth-consent" id="consentCard" aria-labelledby="consentLabel">
         <div class="auth-consent-head">
-          <span class="auth-consent-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3Z"/><path d="m9 11.8 2.1 2.1 4-4.2"/></svg>
-            <span id="consentLabel">Review required</span>
+          <span class="auth-consent-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3Z"/><path d="m9 11.8 2.1 2.1 4-4.2"/></svg>
           </span>
-          <span class="auth-consent-count" id="consentCount" aria-live="polite">0 / 2</span>
+          <div class="auth-consent-heading">
+            <span class="auth-consent-title" id="consentLabel">Terms &amp; Privacy</span>
+            <span class="auth-consent-sub" id="consentSub">Read both documents to unlock the consent box</span>
+          </div>
+          <div class="consent-docs-inline" role="group" aria-label="Legal documents">
+            <button type="button" class="consent-link" data-consent-doc="terms" aria-haspopup="dialog" aria-read="false">
+              <span>Terms</span><span class="consent-link-chip" data-doc-chip>Open</span>
+            </button>
+            <button type="button" class="consent-link" data-consent-doc="privacy" aria-haspopup="dialog" aria-read="false">
+              <span>Privacy</span><span class="consent-link-chip" data-doc-chip>Open</span>
+            </button>
+          </div>
         </div>
-        <p class="auth-consent-copy" id="consentHint">Read both documents to the end to unlock account creation.</p>
-        <div class="auth-consent-docs">
-          <button type="button" class="consent-doc" data-consent-doc="terms" aria-haspopup="dialog" aria-read="false">
-            <span class="consent-doc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
-            <span class="consent-doc-body"><strong>Terms of Service</strong><small data-doc-status>Open and read to the end</small></span>
-            <span class="consent-doc-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
-          </button>
-          <button type="button" class="consent-doc" data-consent-doc="privacy" aria-haspopup="dialog" aria-read="false">
-            <span class="consent-doc-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
-            <span class="consent-doc-body"><strong>Privacy Policy</strong><small data-doc-status>Open and read to the end</small></span>
-            <span class="consent-doc-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
-          </button>
-        </div>
-        <label class="auth-agree" id="agreeRow">
-          <input type="checkbox" id="agreeLegal" disabled>
+        <label class="auth-agree is-locked" id="agreeRow">
+          <input type="checkbox" id="agreeLegal" disabled aria-describedby="consentHint">
           <span class="auth-remember-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
-          <span>I have read and agree to the Terms of Service and Privacy Policy.</span>
+          <span class="auth-agree-copy">I accept the <strong>Terms of Service</strong> and <strong>Privacy Policy</strong>.</span>
+          <span class="auth-agree-state" data-agree-state aria-hidden="true">0/2 read</span>
         </label>
-      </div>
+        <p class="auth-consent-hint" id="consentHint">Read both documents, then tick the box to accept.</p>
+      </section>
       <div class="auth-error" id="registerError" role="alert" aria-live="polite" hidden></div>
-      <button type="submit" class="auth-submit locked" id="registerBtn" disabled aria-describedby="consentHint registerError">
-        <span class="btn-lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg></span>
+      <button type="submit" class="auth-submit" id="registerBtn">
         <span class="btn-text">Create Account</span>
+        <span class="btn-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></span>
         <span class="btn-loader" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" focusable="false"><circle cx="12" cy="12" r="10" stroke-opacity="0.25"/><path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/></svg></span>
       </button>
     </form>
+    </div>
 
-    <p class="auth-footer-note">
-      By continuing you agree to our <button type="button" class="auth-footer-link" data-legal-dialog="terms" aria-haspopup="dialog" aria-controls="termsModal">Terms</button>
-      and
-      <button type="button" class="auth-footer-link" data-legal-dialog="privacy" aria-haspopup="dialog" aria-controls="privacyModal">Privacy Policy</button>.
-    </p>
+    <div class="auth-trust" aria-label="Connection security">
+      <span class="auth-trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>
+        Encrypted session
+      </span>
+      <span class="auth-trust-sep" aria-hidden="true"></span>
+      <span class="auth-trust-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 5.2 6v5.1c0 4.3 2.9 8.2 6.8 9.2 3.9-1 6.8-4.9 6.8-9.2V6L12 3Z"/><path d="m9 11.8 2.1 2.1 4-4.2"/></svg>
+        Protected by Neon Auth
+      </span>
+    </div>
   </div>
 </main>
 
 <footer class="auth-page-footer" role="contentinfo">
-  <nav class="footer-nav" aria-label="Legal links">
-    <a href="about.html">About</a>
-    <a href="help.html">Help</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
+  <nav class="footer-nav" aria-label="Site links">
+    <a href="/about">About</a>
+    <a href="/help">Help</a>
   </nav>
   <p class="auth-page-footer-meta">SafeBeef v84 · Educational use only</p>
 </footer>
@@ -203,107 +265,297 @@
 <script src="toast.js"></script>
 <script>
   (function () {
+    'use strict';
     const gate = document.getElementById('sbAuthFreeze');
     if (!gate) return;
 
-    const fill = document.getElementById('bootProgress');
-    const headline = document.getElementById('bootHeadline');
-    const steps = Array.from(gate.querySelectorAll('.boot-steps li'));
+    const $ = (id) => document.getElementById(id);
+    const fill = $('alFill');
+    const rail = $('alRail');
+    const pctEl = $('alPct');
+    const ring = $('alRing');
+    const titleEl = $('alTitle');
+    const subEl = $('alSub');
+    const phaseEl = $('alPhase');
+    const elapsedEl = $('alElapsed');
+    const etaEl = $('alEta');
+    const hintText = $('alHintText');
+    const logItems = Array.from(document.querySelectorAll('#alLog li'));
+    const root = document.documentElement;
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, reduce ? Math.min(ms, 120) : ms));
-    const PROGRESS = [16, 46, 78];
+    const baseTitle = document.title;
 
-    function setStep(index, label) {
-      steps.forEach((li, i) => {
-        li.classList.toggle('is-done', i < index);
-        li.classList.toggle('is-active', i === index);
-      });
-      if (headline && label) headline.textContent = label;
-      if (fill) fill.style.width = `${PROGRESS[Math.min(index, PROGRESS.length - 1)]}%`;
+    // Long, deliberate boot: 12s on normal motion, still readable with reduce.
+    const TOTAL = reduce ? 2600 : 12000;
+    const HARD_STOP = reduce ? 4600 : 15800;
+    const RING_LEN = 678.58;
+    const START = performance.now();
+
+    let shown = 0;
+    let target = 0;
+    let lastLog = -1;
+    let phaseIndex = 0;
+    let workDone = false;
+    let done = false;
+    let raf = 0;
+
+    root.classList.add('is-booting');
+    document.title = baseTitle;
+
+    const PHASES = [
+      { at: 0, title: 'Securing the connection', sub: 'Establishing a pinned TLS 1.3 channel to the Neon Auth gateway.', phase: 'Handshake' },
+      { at: 0.14, title: 'Checking account access', sub: 'Looking up your session and any access restrictions.', phase: 'Access' },
+      { at: 0.36, title: 'Loading the interface', sub: 'Fetching styles, scripts and the legal documents.', phase: 'Interface' },
+      { at: 0.62, title: 'Preparing sign in', sub: 'Wiring forms, validation and secure session recovery.', phase: 'Forms' },
+      { at: 0.85, title: 'Almost ready', sub: 'One last check before the gateway opens.', phase: 'Finalize' },
+    ];
+    const LOG_AT = [0.03, 0.16, 0.38, 0.63, 0.86];
+
+    const fmt = (ms) => {
+      const total = Math.max(0, Math.round(ms / 1000));
+      return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+    };
+    const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+
+    function paint(value) {
+      const v = Math.max(0, Math.min(100, value));
+      if (fill) fill.style.width = v + '%';
+      setText(pctEl, String(Math.round(v)));
+      if (ring) ring.style.strokeDashoffset = String(RING_LEN * (1 - v / 100));
+      if (rail) {
+        rail.setAttribute('aria-valuenow', String(Math.round(v)));
+        rail.setAttribute('aria-valuetext', Math.round(v) + '% complete');
+      }
     }
 
-    function revealPage() {
-      steps.forEach((li) => { li.classList.remove('is-active'); li.classList.add('is-done'); });
-      if (headline) headline.textContent = 'You’re in — welcome back';
-      if (fill) fill.style.width = '100%';
+    function swapText(el, text) {
+      if (!el || el.textContent === text) return;
+      if (reduce) { el.textContent = text; return; }
+      el.classList.add('is-swap');
+      setTimeout(() => {
+        el.textContent = text;
+        el.classList.remove('is-swap');
+      }, 150);
+    }
+
+    function setPhase(p) {
+      setText(phaseEl, p.phase);
+      swapText(titleEl, p.title);
+      swapText(subEl, p.sub);
+    }
+
+    function touchLog(index) {
+      if (index <= lastLog) return;
+      for (let i = 0; i <= index && i < logItems.length; i++) {
+        const li = logItems[i];
+        if (li.classList.contains('is-on')) continue;
+        li.classList.add('is-on');
+        const time = li.querySelector('.al-log-time');
+        if (time) time.textContent = fmt((LOG_AT[i] ?? 0) * TOTAL);
+      }
+      lastLog = index;
+    }
+
+    function frame() {
+      const elapsed = performance.now() - START;
+      const t = Math.min(1, elapsed / TOTAL);
+      target = Math.max(target, Math.min(99, t * 100));
+      shown += (target - shown) * (reduce ? 0.35 : 0.08);
+      if (Math.abs(target - shown) < 0.05) shown = target;
+      paint(shown);
+      setText(elapsedEl, fmt(elapsed));
+      setText(etaEl, t >= 1 ? '00:00' : fmt(TOTAL - elapsed));
+
+      while (phaseIndex < PHASES.length - 1 && t >= PHASES[phaseIndex + 1].at) {
+        phaseIndex++;
+        setPhase(PHASES[phaseIndex]);
+      }
+      for (let i = 0; i < LOG_AT.length; i++) if (t >= LOG_AT[i]) touchLog(i);
+      if (t >= 0.985) {
+        touchLog(logItems.length - 1);
+        setText(hintText, 'Opening the gateway');
+      }
+
+      if (workDone && elapsed >= TOTAL) { finish(false); return; }
+      if (!done) raf = requestAnimationFrame(frame);
+    }
+
+    function finish(forced) {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(safety);
+      if (forced) console.warn('[auth] boot hard stop reached');
+      swapText(titleEl, 'Gateway ready');
+      swapText(subEl, 'Welcome to SafeBeef.');
+      setText(phaseEl, 'Ready');
+      setText(etaEl, '00:00');
+      setText(hintText, 'Opening sign in');
+      logItems.forEach((li, i) => {
+        li.classList.add('is-on', 'is-done');
+        const time = li.querySelector('.al-log-time');
+        if (time && !time.textContent) time.textContent = fmt((LOG_AT[i] ?? 1) * TOTAL);
+      });
+      paint(100);
       gate.classList.add('is-ready');
       gate.setAttribute('aria-busy', 'false');
       setTimeout(() => {
         gate.classList.add('is-leaving');
-        setTimeout(() => gate.remove(), reduce ? 60 : 520);
-      }, reduce ? 150 : 460);
+        root.classList.remove('is-booting');
+        root.classList.add('booted');
+        setTimeout(() => gate.remove(), reduce ? 80 : 700);
+      }, reduce ? 260 : 900);
     }
 
-    (async function () {
-      setStep(0, 'Establishing a secure session');
-      const minDisplay = sleep(1000);
-      await sleep(300);
+    function readStore(key) {
+      try { return localStorage.getItem(key) || sessionStorage.getItem(key); } catch (e) { return null; }
+    }
 
-      setStep(1, 'Checking for access restrictions');
+    function dropStaleSession() {
+      ['sb26_session', 'sb26_session_ts', 'sb26_token'].forEach((key) => {
+        try { localStorage.removeItem(key); } catch (e) {}
+        try { sessionStorage.removeItem(key); } catch (e) {}
+      });
+    }
+
+    async function verifySession() {
+      const token = readStore('sb26_token');
+      if (!token) return false;
+      try {
+        const res = await fetch('/__sb__/auth/session', {
+          headers: { Authorization: 'Bearer ' + token },
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (!res.ok) return res.status >= 500 ? 'transient' : false;
+        const data = await res.json().catch(() => null);
+        return !!(data && data.session);
+      } catch (e) { return 'transient'; }
+    }
+
+    const safety = setTimeout(() => finish(true), HARD_STOP);
+
+    (async function boot() {
+      paint(0);
+      setPhase(PHASES[0]);
+      requestAnimationFrame(frame);
+
       try {
         if (window.IPBan) {
           const ipEntry = await window.IPBan.checkSelf().catch(() => null);
           if (ipEntry) {
             try { sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(ipEntry)); } catch (e) {}
-            location.replace('banned.html');
+            location.replace('/banned');
             return;
           }
         }
-      } catch (e) { console.warn('[auth] ban gate:', e); }
+      } catch (e) { console.warn('[auth] ip gate:', e); }
 
-      setStep(2, 'Loading your session');
+      if (window.Auth && typeof Auth.current === 'function' && Auth.current()?.username) {
+        try {
+          const gateResult = await Auth.strictBanGate();
+          if (gateResult && gateResult.banned) {
+            const u = Auth.current().username;
+            try {
+              sessionStorage.setItem('sb26_banned_preview', u);
+              if (gateResult.info) sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: u, info: gateResult.info }));
+            } catch (e) {}
+            location.replace('/banned');
+            return;
+          }
+          const valid = await verifySession();
+          if (valid === true) {
+            workDone = true;
+            setText(hintText, 'Session restored');
+            location.replace('/');
+            return;
+          }
+          if (valid === false) dropStaleSession();
+        } catch (e) { console.warn('[auth] session gate:', e); }
+      }
+
       if (window.Auth && typeof Auth.initAuthPage === 'function') {
         try { await Auth.initAuthPage(); } catch (e) { console.error('[auth] initAuthPage failed:', e); }
       }
 
-      await minDisplay;
-      revealPage();
+      try { await document.fonts?.ready; } catch (e) {}
+      if (document.readyState !== 'complete') {
+        await new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+      }
+
+      workDone = true;
     })();
   })();
 </script>
 <dialog class="auth-modal" id="termsModal" aria-labelledby="termsModalTitle">
   <header class="auth-modal-header">
-    <div>
-      <span class="auth-modal-eyebrow">Legal</span>
+    <div class="auth-modal-heading">
+      <span class="auth-modal-eyebrow">Account setup · Document 1 of 2</span>
       <h2 class="auth-modal-title" id="termsModalTitle">Terms of Service</h2>
+      <span class="auth-modal-meta" id="termsMeta">Scroll to the end to unlock account creation</span>
     </div>
-    <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Terms of Service">×</button>
+    <div class="auth-modal-head-right">
+      <span class="auth-modal-ring" aria-hidden="true">
+        <svg viewBox="0 0 40 40" focusable="false">
+          <circle class="auth-modal-ring-track" cx="20" cy="20" r="17"/>
+          <circle class="auth-modal-ring-fill" id="termsRing" cx="20" cy="20" r="17"/>
+        </svg>
+        <span class="auth-modal-ring-label" id="termsPct">0%</span>
+      </span>
+      <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Terms of Service">×</button>
+    </div>
   </header>
   <div class="auth-modal-progress" id="termsProgress" role="progressbar" aria-label="Terms of Service reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="auth-modal-progress-fill"></span></div>
   <div class="auth-modal-body" id="termsModalBody" tabindex="0">
     <div class="auth-modal-status" role="status"><div class="boot-spinner" aria-hidden="true"></div><span>Loading Terms of Service…</span></div>
   </div>
+  <div class="auth-modal-cue" id="termsCue" aria-hidden="true"><span class="auth-modal-cue-pill"><span>Scroll to read</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></div>
   <footer class="auth-modal-footer">
     <span class="auth-modal-hint" id="termsHint">Scroll to the end to continue</span>
-    <button type="button" class="auth-modal-btn" data-legal-close>Close</button>
+    <button type="button" class="auth-modal-btn auth-modal-btn--ghost" data-legal-close>Close</button>
   </footer>
   <div class="legal-complete" hidden>
+    <span class="legal-complete-glow" aria-hidden="true"></span>
     <div class="legal-complete-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></div>
-    <p>Document read in full</p>
-    <span>Updating your account…</span>
+    <p data-complete-title>Terms of Service reviewed</p>
+    <span data-complete-next>Next up: Privacy Policy</span>
+    <button type="button" class="auth-modal-btn legal-complete-btn" data-complete-action>Continue to Privacy Policy</button>
   </div>
 </dialog>
 
 <dialog class="auth-modal" id="privacyModal" aria-labelledby="privacyModalTitle">
   <header class="auth-modal-header">
-    <div>
-      <span class="auth-modal-eyebrow">Legal</span>
+    <div class="auth-modal-heading">
+      <span class="auth-modal-eyebrow">Account setup · Document 2 of 2</span>
       <h2 class="auth-modal-title" id="privacyModalTitle">Privacy Policy</h2>
+      <span class="auth-modal-meta" id="privacyMeta">Scroll to the end to unlock account creation</span>
     </div>
-    <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Privacy Policy">×</button>
+    <div class="auth-modal-head-right">
+      <span class="auth-modal-ring" aria-hidden="true">
+        <svg viewBox="0 0 40 40" focusable="false">
+          <circle class="auth-modal-ring-track" cx="20" cy="20" r="17"/>
+          <circle class="auth-modal-ring-fill" id="privacyRing" cx="20" cy="20" r="17"/>
+        </svg>
+        <span class="auth-modal-ring-label" id="privacyPct">0%</span>
+      </span>
+      <button type="button" class="auth-modal-close" data-legal-close aria-label="Close Privacy Policy">×</button>
+    </div>
   </header>
   <div class="auth-modal-progress" id="privacyProgress" role="progressbar" aria-label="Privacy Policy reading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="auth-modal-progress-fill"></span></div>
   <div class="auth-modal-body" id="privacyModalBody" tabindex="0">
     <div class="auth-modal-status" role="status"><div class="boot-spinner" aria-hidden="true"></div><span>Loading Privacy Policy…</span></div>
   </div>
+  <div class="auth-modal-cue" id="privacyCue" aria-hidden="true"><span class="auth-modal-cue-pill"><span>Scroll to read</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></div>
   <footer class="auth-modal-footer">
     <span class="auth-modal-hint" id="privacyHint">Scroll to the end to continue</span>
-    <button type="button" class="auth-modal-btn" data-legal-close>Close</button>
+    <button type="button" class="auth-modal-btn auth-modal-btn--ghost" data-legal-close>Close</button>
   </footer>
   <div class="legal-complete" hidden>
+    <span class="legal-complete-glow" aria-hidden="true"></span>
     <div class="legal-complete-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.2 4.2L19 7"/></svg></div>
-    <p>Document read in full</p>
-    <span>Updating your account…</span>
+    <p data-complete-title>Privacy Policy reviewed</p>
+    <span data-complete-next>You’re ready to create your account</span>
+    <button type="button" class="auth-modal-btn legal-complete-btn" data-complete-action>Finish review</button>
   </div>
 </dialog>
 
@@ -311,32 +563,35 @@
   (function () {
     'use strict';
 
-    const READ_KEY = 'sb26_legal_read';
     const DOCS = {
-      terms: { source: 'terms.html', name: 'Terms of Service', dialog: 'termsModal', body: 'termsModalBody', progress: 'termsProgress', hint: 'termsHint' },
-      privacy: { source: 'privacy.html', name: 'Privacy Policy', dialog: 'privacyModal', body: 'privacyModalBody', progress: 'privacyProgress', hint: 'privacyHint' },
+      terms: {
+        source: '/terms', name: 'Terms of Service', dialog: 'termsModal', body: 'termsModalBody',
+        progress: 'termsProgress', hint: 'termsHint', meta: 'termsMeta', pct: 'termsPct', ring: 'termsRing', cue: 'termsCue',
+      },
+      privacy: {
+        source: '/privacy', name: 'Privacy Policy', dialog: 'privacyModal', body: 'privacyModalBody',
+        progress: 'privacyProgress', hint: 'privacyHint', meta: 'privacyMeta', pct: 'privacyPct', ring: 'privacyRing', cue: 'privacyCue',
+      },
     };
+    const RING = { modal: 106.8 };
     const legalCache = new Map();
     const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    let read = { terms: false, privacy: false };
-    try {
-      const stored = JSON.parse(sessionStorage.getItem(READ_KEY) || '{}');
-      read = { terms: stored.terms === true, privacy: stored.privacy === true };
-    } catch (e) {}
+    // Both documents must be read to the end before consent can be given.
+    // Progress is session-only, so a fresh visit always starts unread.
+    const read = { terms: false, privacy: false };
+    let savedScrollY = 0;
+    const progressPct = { terms: 0, privacy: 0 };
 
     const consentCard = document.getElementById('consentCard');
-    const consentCount = document.getElementById('consentCount');
     const consentHint = document.getElementById('consentHint');
-    const consentLabel = document.getElementById('consentLabel');
+    const consentSub = document.getElementById('consentSub');
     const agreeRow = document.getElementById('agreeRow');
     const agreeCb = document.getElementById('agreeLegal');
-    const registerBtn = document.getElementById('registerBtn');
     const docButtons = Array.from(document.querySelectorAll('[data-consent-doc]'));
 
     function bothRead() { return read.terms && read.privacy; }
     function isComplete() { return bothRead() && !!agreeCb?.checked; }
-    function persist() { try { sessionStorage.setItem(READ_KEY, JSON.stringify(read)); } catch (e) {} }
 
     /* ---------- Confetti ---------- */
     function confettiLayer(host) {
@@ -380,60 +635,70 @@
     }
 
     /* ---------- Consent UI ---------- */
-    function celebrateRegisterButton() {
-      if (!registerBtn || registerBtn.disabled) return;
-      registerBtn.classList.remove('unlocked');
-      void registerBtn.offsetWidth;
-      registerBtn.classList.add('unlocked');
-      burst(registerBtn);
+    function updateDocButton(btn) {
+      const type = btn.dataset.consentDoc;
+      const done = !!read[type];
+      const pct = done ? 100 : progressPct[type] || 0;
+      btn.setAttribute('aria-read', String(done));
+      btn.classList.toggle('is-reading', !done && pct > 1);
+      const chip = btn.querySelector('[data-doc-chip]');
+      if (chip) chip.textContent = done ? 'Read' : pct > 1 ? 'Reading' : 'Open';
+      btn.setAttribute('aria-label', `${DOCS[type].name}${done ? ' (read)' : ''}. Open the reader.`);
     }
 
-    function syncRegisterButton(celebrate) {
-      if (!registerBtn) return;
-      const ready = isComplete();
-      const wasLocked = registerBtn.classList.contains('locked');
-      registerBtn.disabled = !ready;
-      registerBtn.classList.toggle('locked', !ready);
-      if (ready && wasLocked && celebrate) celebrateRegisterButton();
-    }
-
-    function syncConsent(options = {}) {
-      const allRead = bothRead();
-      docButtons.forEach(btn => {
-        const done = !!read[btn.dataset.consentDoc];
-        btn.setAttribute('aria-read', String(done));
-        const status = btn.querySelector('[data-doc-status]');
-        if (status) status.textContent = done ? 'Read in full' : 'Open and read to the end';
-      });
-      if (consentCount) consentCount.textContent = `${(read.terms ? 1 : 0) + (read.privacy ? 1 : 0)} / 2`;
-      consentCard?.classList.toggle('complete', allRead);
-      if (consentLabel) consentLabel.textContent = allRead ? 'Review complete' : 'Review required';
-      if (agreeCb) agreeCb.disabled = !allRead;
-      agreeRow?.classList.toggle('is-ready', allRead);
-
-      if (allRead && agreeCb && !agreeCb.checked && options.autoAgree) {
-        agreeCb.checked = true;
-        agreeRow?.classList.remove('pop');
-        void agreeRow?.offsetWidth;
-        agreeRow?.classList.add('pop');
+    function syncConsent() {
+      const doneCount = (read.terms ? 1 : 0) + (read.privacy ? 1 : 0);
+      const unlocked = bothRead();
+      docButtons.forEach(updateDocButton);
+      const accepted = unlocked && !!agreeCb?.checked;
+      if (agreeCb) {
+        agreeCb.disabled = !unlocked;
+        if (!unlocked && agreeCb.checked) agreeCb.checked = false;
       }
+      agreeRow?.classList.toggle('is-locked', !unlocked);
+      agreeRow?.classList.toggle('is-unlocked', unlocked);
+      consentCard?.classList.toggle('is-unlocked', unlocked);
+      consentCard?.classList.toggle('complete', accepted);
+      consentCard?.classList.toggle('has-progress', doneCount > 0);
+      if (consentSub) {
+        consentSub.textContent = doneCount === 2
+          ? 'Both documents read — consent unlocked'
+          : doneCount === 1
+            ? '1 of 2 read — open the other document to unlock consent'
+            : 'Read both documents to unlock the consent box';
+      }
+      const agreeState = agreeRow?.querySelector('[data-agree-state]');
+      if (agreeState) agreeState.textContent = accepted ? 'Accepted' : unlocked ? 'Ready' : `${doneCount}/2 read`;
       if (consentHint) {
-        consentHint.textContent = !allRead
-          ? 'Read both documents to the end to unlock account creation.'
-          : agreeCb?.checked
-            ? 'Both documents read. You can create your account.'
-            : 'Confirm the agreement below to continue.';
+        consentHint.textContent = accepted
+          ? 'Terms accepted — you can create your account.'
+          : unlocked
+            ? 'Both documents read — tick the box to accept and create your account.'
+            : 'Read both documents, then tick the box to accept.';
       }
-      syncRegisterButton(options.unlock);
     }
 
-    document.querySelectorAll('[data-consent-doc], [data-legal-dialog]').forEach(trigger => {
-      trigger.addEventListener('click', () => {
-        openLegal(trigger.dataset.consentDoc || trigger.dataset.legalDialog);
-      });
+    docButtons.forEach(btn => {
+      btn.addEventListener('click', () => openLegal(btn.dataset.consentDoc));
     });
 
-    agreeCb?.addEventListener('change', () => syncConsent({ unlock: isComplete() }));
+    agreeRow?.addEventListener('click', (event) => {
+      if (bothRead()) return;
+      event.preventDefault();
+      const next = !read.terms ? 'terms' : 'privacy';
+      const btn = docButtons.find(b => b.dataset.consentDoc === next);
+      if (btn) {
+        btn.classList.remove('just-read');
+        void btn.offsetWidth;
+        btn.classList.add('just-read');
+      }
+      openLegal(next);
+    });
+
+    agreeCb?.addEventListener('change', () => {
+      agreeRow?.classList.remove('nudge');
+      syncConsent();
+    });
 
     /* ---------- Reader dialogs ---------- */
     function showLegalStatus(body, message, retry) {
@@ -448,81 +713,108 @@
       }
     }
 
-    function progressFor(type) {
+    function readerEls(type) {
       const cfg = DOCS[type];
-      const body = document.getElementById(cfg.body);
-      const bar = document.getElementById(cfg.progress);
-      const hint = document.getElementById(cfg.hint);
-      return { body, bar, hint };
+      return {
+        cfg,
+        dialog: document.getElementById(cfg.dialog),
+        body: document.getElementById(cfg.body),
+        bar: document.getElementById(cfg.progress),
+        hint: document.getElementById(cfg.hint),
+        meta: document.getElementById(cfg.meta),
+        pct: document.getElementById(cfg.pct),
+        ring: document.getElementById(cfg.ring),
+        cue: document.getElementById(cfg.cue),
+      };
+    }
+
+    function paintReader(type, pct, done) {
+      const { dialog, bar, hint, pct: pctEl, ring, cue } = readerEls(type);
+      if (!bar) return;
+      const value = Math.max(0, Math.min(100, Math.round(pct)));
+      bar.setAttribute('aria-valuenow', String(value));
+      const fill = bar.querySelector('.auth-modal-progress-fill');
+      if (fill) fill.style.width = value + '%';
+      if (pctEl) pctEl.textContent = value + '%';
+      if (ring) ring.style.strokeDashoffset = String(RING.modal * (1 - value / 100));
+      if (hint) {
+        hint.classList.toggle('done', !!done);
+        hint.textContent = done
+          ? 'Marked as read'
+          : value >= 98
+            ? 'Read to the end — finishing…'
+            : value < 2
+              ? 'Scroll to the end to continue'
+              : `Keep scrolling — ${value}% read`;
+      }
+      if (cue) cue.classList.toggle('is-hidden', !!done || value > 8);
+      dialog?.classList.toggle('is-scrolled', !!done || value > 2);
+    }
+
+    function measureProgress(type) {
+      const { body } = readerEls(type);
+      if (!body || !body.querySelector('.legal-body')) return 0;
+      const max = body.scrollHeight - body.clientHeight;
+      if (max <= 8) return 100;
+      return Math.min(100, Math.max(0, (body.scrollTop / max) * 100));
     }
 
     function updateProgress(dialog) {
       const type = dialog.dataset.type;
       if (!type || !DOCS[type]) return;
-      const { body, bar, hint } = progressFor(type);
-      if (!body || !bar) return;
-      const fill = bar.querySelector('.auth-modal-progress-fill');
-      const content = body.querySelector('.legal-body');
-
-      if (read[type]) {
-        bar.setAttribute('aria-valuenow', '100');
-        if (fill) fill.style.width = '100%';
-        dialog.classList.add('read');
-        if (hint) { hint.textContent = 'Already marked as read'; hint.classList.add('done'); }
-        return;
-      }
-
-      const max = body.scrollHeight - body.clientHeight;
-      const pct = !content ? 0 : max <= 8 ? 100 : Math.min(100, Math.max(0, (body.scrollTop / max) * 100));
-      bar.setAttribute('aria-valuenow', String(Math.round(pct)));
-      if (fill) fill.style.width = pct + '%';
-      if (hint) {
-        hint.classList.remove('done');
-        hint.textContent = pct >= 99 ? 'Read to the end — finishing…' : `Read to the end to continue (${Math.round(pct)}%)`;
-      }
-      if (content && pct >= 99) completeDoc(type, dialog);
+      if (read[type]) { paintReader(type, 100, true); return; }
+      const pct = measureProgress(type);
+      if (pct > progressPct[type]) progressPct[type] = pct;
+      paintReader(type, pct, false);
+      if (pct >= 98) completeDoc(type, dialog);
     }
 
     function completeDoc(type, dialog) {
       if (read[type]) return;
       read[type] = true;
-      persist();
+      progressPct[type] = 100;
 
-      const btn = document.querySelector(`[data-consent-doc="${type}"]`);
+      const btn = docButtons.find(b => b.dataset.consentDoc === type);
       if (btn) {
         btn.classList.remove('just-read');
         void btn.offsetWidth;
         btn.classList.add('just-read');
       }
-      const allNow = bothRead();
-      syncConsent({ autoAgree: allNow });
+      syncConsent();
 
-      const { bar, hint } = progressFor(type);
-      if (bar) {
-        bar.setAttribute('aria-valuenow', '100');
-        const fill = bar.querySelector('.auth-modal-progress-fill');
-        if (fill) fill.style.width = '100%';
-      }
+      paintReader(type, 100, true);
       dialog.classList.add('read');
-      if (hint) { hint.textContent = 'Marked as read'; hint.classList.add('done'); }
+
+      if (bothRead() && consentCard) {
+        consentCard.classList.add('just-unlocked');
+        setTimeout(() => consentCard.classList.remove('just-unlocked'), 1200);
+      }
 
       const overlay = dialog.querySelector('.legal-complete');
       if (overlay) {
+        const other = type === 'terms' ? 'privacy' : 'terms';
+        const nextType = !read[other] ? other : '';
+        const title = overlay.querySelector('[data-complete-title]');
+        const nextText = overlay.querySelector('[data-complete-next]');
+        const action = overlay.querySelector('[data-complete-action]');
+        if (title) title.textContent = `${DOCS[type].name} read`;
+        if (nextText) nextText.textContent = nextType
+          ? `Next up: ${DOCS[nextType].name}`
+          : 'Both documents read. Tick the consent box to finish.';
+        if (action) action.textContent = nextType ? `Continue to ${DOCS[nextType].name}` : 'Back to sign up';
+        dialog.dataset.next = nextType;
         overlay.hidden = false;
         burst(overlay.querySelector('.legal-complete-badge'));
+        setTimeout(() => action?.focus({ preventScroll: true }), reduceMotion() ? 0 : 160);
       }
-      setTimeout(() => {
-        closeLegal(dialog);
-        if (allNow) setTimeout(celebrateRegisterButton, reduceMotion() ? 0 : 260);
-      }, reduceMotion() ? 500 : 1250);
     }
 
     async function loadLegal(type, dialog, body) {
       const cfg = DOCS[type];
+      const { meta } = readerEls(type);
       if (legalCache.has(type)) {
         body.replaceChildren(legalCache.get(type).cloneNode(true));
-        body.scrollTop = 0;
-        updateProgress(dialog);
+        prepReader(type, dialog, body, meta);
         return;
       }
       showLegalStatus(body, 'Loading ' + cfg.name + '…');
@@ -536,33 +828,51 @@
         legalCache.set(type, article);
         if (!dialog.open) return;
         body.replaceChildren(article.cloneNode(true));
-        body.scrollTop = 0;
-        updateProgress(dialog);
+        prepReader(type, dialog, body, meta, article);
       } catch (error) {
         showLegalStatus(body, 'This document could not be loaded. Please try again.', () => loadLegal(type, dialog, body));
       }
     }
 
+    function prepReader(type, dialog, body, meta, article) {
+      const content = article || body.querySelector('.legal-body');
+      if (content && meta) {
+        const sections = content.querySelectorAll('h2').length;
+        const words = (content.textContent || '').trim().split(/\s+/).filter(Boolean).length;
+        const mins = Math.max(1, Math.round(words / 220));
+        meta.textContent = `${sections} sections · about ${mins} min read`;
+      }
+      const saved = read[type] ? 100 : Math.min(progressPct[type] || 0, 96);
+      const max = body.scrollHeight - body.clientHeight;
+      body.scrollTop = max > 0 ? (saved / 100) * max : 0;
+      if (read[type]) dialog.classList.add('read');
+      paintReader(type, saved, read[type]);
+      updateProgress(dialog);
+    }
+
     function openLegal(type) {
       const cfg = DOCS[type];
       if (!cfg) return;
-      const dialog = document.getElementById(cfg.dialog);
-      const body = document.getElementById(cfg.body);
+      const { dialog, body, bar, hint, pct: pctEl, ring } = readerEls(type);
       if (!dialog || !body || dialog.open) return;
       dialog.dataset.type = type;
-      dialog.classList.remove('read', 'is-closing');
+      dialog.dataset.next = '';
+      dialog.classList.remove('read', 'is-closing', 'is-scrolled');
       const overlay = dialog.querySelector('.legal-complete');
       if (overlay) overlay.hidden = true;
-      const { bar, hint } = progressFor(type);
       if (bar) {
         bar.setAttribute('aria-valuenow', '0');
         const fill = bar.querySelector('.auth-modal-progress-fill');
         if (fill) fill.style.width = '0%';
       }
+      if (pctEl) pctEl.textContent = '0%';
+      if (ring) ring.style.strokeDashoffset = String(RING.modal);
       if (hint) { hint.classList.remove('done'); hint.textContent = 'Scroll to the end to continue'; }
       body.scrollTop = 0;
+      if (!document.querySelector('.auth-modal[open]')) savedScrollY = window.scrollY;
       dialog.showModal();
       document.body.classList.add('modal-open');
+      setTimeout(() => { try { body.focus({ preventScroll: true }); } catch (e) {} }, 30);
       loadLegal(type, dialog, body);
     }
 
@@ -571,15 +881,28 @@
       const finish = () => dialog.close();
       if (reduceMotion()) { finish(); return; }
       dialog.classList.add('is-closing');
-      setTimeout(finish, 220);
+      setTimeout(finish, 280);
     }
 
     document.querySelectorAll('.auth-modal').forEach(dialog => {
       const type = dialog.id === 'termsModal' ? 'terms' : 'privacy';
       dialog.dataset.type = type;
       const body = document.getElementById(DOCS[type].body);
-      body?.addEventListener('scroll', () => updateProgress(dialog), { passive: true });
+      let scrollRaf = null;
+      body?.addEventListener('scroll', () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => { scrollRaf = null; updateProgress(dialog); });
+      }, { passive: true });
       dialog.querySelectorAll('[data-legal-close]').forEach(button => button.addEventListener('click', () => closeLegal(dialog)));
+      dialog.querySelector('[data-complete-action]')?.addEventListener('click', () => {
+        const next = dialog.dataset.next;
+        closeLegal(dialog);
+        if (next) setTimeout(() => openLegal(next), reduceMotion() ? 40 : 300);
+        else setTimeout(() => {
+          agreeRow?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+          agreeCb?.focus({ preventScroll: true });
+        }, reduceMotion() ? 0 : 280);
+      });
       dialog.addEventListener('cancel', event => { event.preventDefault(); closeLegal(dialog); });
       dialog.addEventListener('click', event => {
         if (event.target !== dialog) return;
@@ -590,13 +913,12 @@
         dialog.classList.remove('is-closing');
         const overlay = dialog.querySelector('.legal-complete');
         if (overlay) overlay.hidden = true;
-        if (!document.querySelector('.auth-modal[open]')) document.body.classList.remove('modal-open');
-        const { bar } = progressFor(type);
-        if (bar) {
-          bar.setAttribute('aria-valuenow', '0');
-          const fill = bar.querySelector('.auth-modal-progress-fill');
-          if (fill) fill.style.width = '0%';
+        if (!document.querySelector('.auth-modal[open]')) {
+          document.body.classList.remove('modal-open');
+          window.scrollTo(0, savedScrollY);
         }
+        syncConsent();
+        paintReader(type, 0, false);
       });
     });
 
@@ -611,16 +933,32 @@
       allRead: bothRead,
       prompt() {
         if (!consentCard) return;
+        if (!bothRead()) {
+          const next = !read.terms ? 'terms' : 'privacy';
+          const btn = docButtons.find(b => b.dataset.consentDoc === next);
+          consentCard.classList.remove('nudge');
+          void consentCard.offsetWidth;
+          consentCard.classList.add('nudge');
+          if (btn) {
+            btn.classList.remove('just-read');
+            void btn.offsetWidth;
+            btn.classList.add('just-read');
+          }
+          openLegal(next);
+          return;
+        }
         consentCard.classList.remove('nudge');
         void consentCard.offsetWidth;
         consentCard.classList.add('nudge');
+        agreeRow?.classList.remove('nudge');
+        void agreeRow?.offsetWidth;
+        agreeRow?.classList.add('nudge');
         consentCard.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
-        const next = !read.terms ? 'terms' : !read.privacy ? 'privacy' : null;
-        if (next) setTimeout(() => openLegal(next), 420);
+        agreeCb?.focus({ preventScroll: true });
       },
     };
 
-    syncConsent({ autoAgree: bothRead() });
+    syncConsent();
   })();
 </script>
 </body>

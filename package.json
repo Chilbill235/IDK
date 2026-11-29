@@ -3,6 +3,7 @@
   "version": "84.0.0",
   "description": "SafeBeef — Browser-based pentest simulator for education. Runs on localhost.",
   "private": true,
+  "type": "commonjs",
   "scripts": {
     "start": "node server.js",
     "dev": "nodemon server.js",
@@ -12,7 +13,7 @@
     "db:reset": "node db/reset.js"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "24.x"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.500.0",

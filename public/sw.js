@@ -4,7 +4,7 @@
    ========================================================================== */
 
 self.addEventListener('push', (e) => {
-  let data = { title: 'SafeBeef', body: 'You have a new notification.', type: 'info', url: './index.html', tag: 'safebeef' };
+  let data = { title: 'SafeBeef', body: 'You have a new notification.', type: 'info', url: './', tag: 'safebeef' };
   try { if (e.data) data = e.data.json(); } catch (err) {}
 
   const notificationOptions = {
@@ -32,7 +32,7 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
 
   const action = e.action;
-  const url = e.notification.data && e.notification.data.url ? e.notification.data.url : './index.html';
+  const url = e.notification.data && e.notification.data.url ? e.notification.data.url : './';
 
   if (action === 'close') {
     return;
@@ -41,7 +41,7 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       for (const c of list) {
-        if (c.url.includes('index.html') || c.url.endsWith('/')) {
+        if (c.url.endsWith('/') || c.url.includes('index')) {
           return c.focus();
         }
       }

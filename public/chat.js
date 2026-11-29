@@ -274,6 +274,20 @@ if (!window.__sb_chat_loaded) {
     return (window.Auth?.getUsers?.() || {})[username] || { username, display: username, avatar: (username || '?').slice(0, 2).toUpperCase() };
   }
 
+  function avatarColor(user) {
+    const raw = String(user && user.color || '').trim();
+    if (/^#[0-9a-f]{3,8}$/i.test(raw) || /^rgba?\([\d\s.,%]+\)$/i.test(raw) || /^hsla?\([\d\s.,%]+\)$/i.test(raw)) return raw;
+    const seed = String((user && user.username) || '?');
+    let hash = 0;
+    for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) % 360;
+    return `hsl(${hash} 60% 46%)`;
+  }
+
+  function avatarText(user, fallback) {
+    const name = (user && (user.avatar || user.display || user.display_name)) || fallback || '?';
+    return String(name).slice(0, 2).toUpperCase();
+  }
+
   async function renderConversationList() {
     const list = document.getElementById('imsgConvList');
     if (!list) return;
@@ -296,9 +310,19 @@ if (!window.__sb_chat_loaded) {
       return (b.messages.at(-1)?.sentAt || 0) - (a.messages.at(-1)?.sentAt || 0);
     });
     if (!visible.length) {
-      list.innerHTML = '<div class="imsg-conv-empty">No conversations found.</div>';
+      const searching = !!query;
+      list.innerHTML = `<div class="imsg-conv-empty">
+        <span class="imsg-conv-empty-icon">${searching ? '🔍' : (allUsers.length ? '💬' : '👤')}</span>
+        <strong>${searching ? 'No conversations found' : (allUsers.length ? 'No conversations yet' : 'No one else is here yet')}</strong>
+        <span>${searching ? 'Try a different name or message.' : (allUsers.length ? 'Pick someone from the list to start chatting.' : 'New accounts will appear here once they join.')}</span>
+      </div>`;
+      const countEl = document.getElementById('imsgConvCount');
+      if (countEl) countEl.textContent = '0';
       return;
     }
+    const activeThreads = threads.filter(({ messages }) => messages.length).length;
+    const countEl = document.getElementById('imsgConvCount');
+    if (countEl) countEl.textContent = String(activeThreads);
     list.innerHTML = visible.map(({ user, messages }) => {
       const last = messages.at(-1);
       const unread = unreadByUser.get(user.username) || 0;
@@ -306,10 +330,10 @@ if (!window.__sb_chat_loaded) {
       const display = user.display || user.display_name || user.username;
       const avatar = user.avatar || display.slice(0, 2).toUpperCase();
       return `<button type="button" class="imsg-conv ${state.chatUser === user.username ? 'active' : ''}" data-user="${esc(user.username)}" aria-label="Chat with ${esc(display)}${unread ? `, ${unread} unread` : ''}">
-        <span class="avatar avatar-md ${online ? 'online' : ''}" style="--avatar-color:${esc(/^#[0-9a-f]{6}$/i.test(user.color || '') ? user.color : '#4d9dff')}">${esc(avatar)}</span>
+        <span class="avatar avatar-md ${online ? 'online' : ''}" style="--avatar-color:${esc(avatarColor(user))}">${esc(avatar)}</span>
         <span class="imsg-conv-body">
           <span class="imsg-conv-top"><span class="imsg-conv-name">${esc(display)}</span><span class="imsg-conv-time">${last ? esc(formatTimeShort(last.sentAt)) : ''}</span></span>
-          <span class="imsg-conv-bottom"><span class="imsg-conv-preview">${last ? `${last.from === ME.username ? 'You: ' : ''}${esc(previewText(last))}` : 'Start a conversation'}</span>${unread ? `<span class="imsg-conv-unread">${unread}</span>` : ''}</span>
+          <span class="imsg-conv-bottom"><span class="imsg-conv-preview">${last ? `${last.from === ME.username ? 'You: ' : ''}${esc(previewText(last))}` : '<span class="imsg-conv-hint">Say hello</span>'}</span>${unread ? `<span class="imsg-conv-unread">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
         </span>
       </button>`;
     }).join('');
@@ -318,11 +342,14 @@ if (!window.__sb_chat_loaded) {
 
   function updateMeLabels() {
     const user = userFor(ME.username);
-    const display = user.display || user.display_name || ME.username;
+    const display = user.display || user.display_name || ME.display || ME.username;
     const avatar = document.getElementById('imsgMeAvatar');
     const name = document.getElementById('imsgMeName');
     const handle = document.getElementById('imsgMeUser');
-    if (avatar) avatar.textContent = user.avatar || display.slice(0, 2).toUpperCase();
+    if (avatar) {
+      avatar.textContent = avatarText(user, display);
+      avatar.style.setProperty('--avatar-color', avatarColor({ username: ME.username, color: user.color || ME.color }));
+    }
     if (name) name.textContent = display;
     if (handle) handle.textContent = '@' + ME.username;
   }
@@ -352,7 +379,12 @@ if (!window.__sb_chat_loaded) {
     const avatar = document.getElementById('imsgThreadAvatar');
     const name = document.getElementById('imsgThreadName');
     const status = document.getElementById('imsgThreadStatus');
-    if (avatar) avatar.textContent = hookTarget ? '📡' : (user.avatar || display.slice(0, 2).toUpperCase());
+    if (avatar) {
+      avatar.textContent = hookTarget ? '📡' : avatarText(user, display);
+      if (hookTarget) avatar.style.removeProperty('--avatar-color');
+      else avatar.style.setProperty('--avatar-color', avatarColor(user));
+      avatar.classList.toggle('online', !hookTarget && !!window.isUserOnline?.(username));
+    }
     if (name) name.textContent = display;
     if (status) status.textContent = hookTarget ? 'Simulated target activity' : (window.isUserOnline?.(username) ? 'Online' : 'Offline');
     updateThreadComposerState(!!hookTarget);
@@ -885,6 +917,7 @@ if (!window.__sb_chat_loaded) {
     document.getElementById('imsgCloseBtn').onclick = closeChat;
     document.getElementById('imsgBackBtn').onclick = closeThread;
     document.getElementById('imsgSearch').oninput = renderConversationList;
+    document.getElementById('imsgEmptyBtn')?.addEventListener('click', () => document.getElementById('imsgSearch')?.focus());
     document.getElementById('imsgPlusBtn').onclick = () => {
       if (!isHookLogThread()) document.getElementById('imsgAttachSheet')?.classList.toggle('hidden');
     };

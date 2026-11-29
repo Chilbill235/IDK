@@ -7,11 +7,31 @@
   'use strict';
 
   const API_BASE = '/__sb__';
-  let authToken = null;
-  try { authToken = sessionStorage.getItem('sb26_token'); } catch (e) {}
+  const TOKEN_KEY = 'sb26_token';
+  const SESSION_KEY = 'sb26_session';
+
+  function readStore(key) {
+    try {
+      const value = localStorage.getItem(key);
+      if (value) return value;
+    } catch (e) {}
+    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function writeStore(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+    try { sessionStorage.setItem(key, value); } catch (e) {}
+  }
+
+  function dropStore(key) {
+    try { localStorage.removeItem(key); } catch (e) {}
+    try { sessionStorage.removeItem(key); } catch (e) {}
+  }
+
+  let authToken = readStore(TOKEN_KEY);
   let currentUsername = null;
   try {
-    const raw = sessionStorage.getItem('sb26_session');
+    const raw = readStore(SESSION_KEY);
     if (raw) {
       try {
         const session = JSON.parse(raw);
@@ -23,16 +43,14 @@
   function setAuth(username, token) {
     currentUsername = username;
     authToken = token || null;
-    try {
-      if (token) sessionStorage.setItem('sb26_token', token);
-      else sessionStorage.removeItem('sb26_token');
-    } catch (e) {}
+    if (token) writeStore(TOKEN_KEY, token);
+    else dropStore(TOKEN_KEY);
   }
 
   function clearAuth() {
     currentUsername = null;
     authToken = null;
-    try { sessionStorage.removeItem('sb26_token'); } catch (e) {}
+    dropStore(TOKEN_KEY);
   }
 
   function getAuthHeaders() {
@@ -41,7 +59,24 @@
     return h;
   }
 
-  async function request(method, path, body, query) {
+  async function confirmSession() {
+    if (!authToken) return false;
+    try {
+      const res = await fetch(API_BASE + '/auth/session', {
+        headers: { Authorization: 'Bearer ' + authToken },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      // A server hiccup must never be treated as an invalid session.
+      if (!res.ok) return res.status >= 500 ? 'transient' : false;
+      const data = await res.json().catch(() => null);
+      return !!(data && data.session);
+    } catch (e) {
+      return 'transient';
+    }
+  }
+
+  async function request(method, path, body, query, retried) {
     let url = API_BASE + path;
     if (query) {
       const params = new URLSearchParams();
@@ -58,17 +93,32 @@
     };
     const allowsBody = method !== 'GET' && method !== 'HEAD';
     if (allowsBody && body !== undefined && body !== null) opts.body = JSON.stringify(body);
-    const res = await fetch(url, opts);
+    let res;
+    try {
+      res = await fetch(url, opts);
+    } catch (networkError) {
+      networkError.status = 0;
+      throw networkError;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || 'Request failed');
       err.status = res.status;
       err.data = data;
       const isCredentialAttempt = /\/(login|signin|register|signup)$/.test(path);
-      if (res.status === 401 && authToken && !isCredentialAttempt) {
-        clearAuth();
-        try { sessionStorage.removeItem('sb26_session'); } catch (e) {}
-        window.dispatchEvent(new CustomEvent('sb26:unauthorized'));
+      const tokenAtRequest = opts.headers.Authorization;
+      if (res.status === 401 && tokenAtRequest && !isCredentialAttempt) {
+        // Confirm with the session endpoint before wiping a valid login. A
+        // single failed proxy/CDN call must not sign the user out.
+        const confirmed = await confirmSession();
+        if (confirmed === true && !retried) {
+          return request(method, path, body, query, true);
+        }
+        if (confirmed !== 'transient') {
+          clearAuth();
+          dropStore(SESSION_KEY);
+          window.dispatchEvent(new CustomEvent('sb26:unauthorized'));
+        }
       }
       throw err;
     }

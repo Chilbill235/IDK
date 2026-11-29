@@ -14,18 +14,16 @@
 
 <header class="topbar" role="banner">
   <div class="topbar-left">
-    <a class="topbar-brand" href="index.html" aria-label="SafeBeef home">
+    <a class="topbar-brand" href="/" aria-label="SafeBeef home">
       <div class="logo">🐝</div>
       <span>SafeBeef</span>
     </a>
     <div data-sb-clock title="Local time"></div>
   </div>
   <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
-    <a href="about.html">About</a>
-    <a href="help.html" class="active" aria-current="page">Help</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
-    <a href="auth.html">Sign In</a>
+    <a href="/about">About</a>
+    <a href="/help" class="active" aria-current="page">Help</a>
+    <a href="/auth">Sign In</a>
   </nav>
 </header>
 
@@ -58,7 +56,7 @@
   <div class="accordion">
     <details open>
       <summary>How do I create an account?</summary>
-      <p>Open <a href="auth.html">the sign-in page</a>, choose a username, and register with your email and a password. Credentials are handled by the authentication provider; your profile is stored on the Service server.</p>
+      <p>Open <a href="/auth">the sign-in page</a>, choose a username, and register with your email and a password. Credentials are handled by the authentication provider; your profile is stored on the Service server.</p>
     </details>
     <details>
       <summary>Do I need more than one browser tab?</summary>
@@ -70,7 +68,7 @@
     </details>
     <details>
       <summary>Is anything sent to a server?</summary>
-      <p>Yes. SafeBeef uses Neon Auth, a PostgreSQL database, and optional object storage. Same-origin tabs also use <code>BroadcastChannel</code> for immediate updates. See the <a href="privacy.html">Privacy Policy</a> for details.</p>
+      <p>Yes. SafeBeef uses Neon Auth, a PostgreSQL database, and optional object storage. Same-origin tabs also use <code>BroadcastChannel</code> for immediate updates. See the <a href="/privacy">Privacy Policy</a> for details.</p>
     </details>
   </div>
 
@@ -170,7 +168,7 @@
     </details>
     <details>
       <summary>Can I have multiple accounts?</summary>
-      <p>Multiple accounts are allowed, but using them to evade bans or moderation is against the <a href="terms.html">Terms</a>.</p>
+      <p>Multiple accounts are allowed, but using them to evade bans or moderation is against the <a href="/terms">Terms</a>.</p>
     </details>
     <details>
       <summary>How do I delete my account?</summary>
@@ -215,8 +213,8 @@
       <h3 class="card-title">Ready to dive in?</h3>
       <p class="card-desc">Sign in and start exploring modules.</p>
       <div class="button-group">
-        <a href="auth.html" class="btn btn-primary">Sign In</a>
-        <a href="about.html" class="btn btn-secondary">About SafeBeef</a>
+        <a href="/auth" class="btn btn-primary">Sign In</a>
+        <a href="/about" class="btn btn-secondary">About SafeBeef</a>
       </div>
     </div>
   </div>

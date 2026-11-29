@@ -10,11 +10,11 @@ const fs = require('fs');
 const http = require('http');
 const crypto = require('crypto');
 
+// Load dotenv before anything reads process.env
+require('dotenv/config');
+
 // Neon client (Data API + Auth + S3)
 const neon = require('./lib/neon.js');
-
-// Load dotenv
-require('dotenv/config');
 
 const PUBLIC_ROOT = path.join(__dirname, 'public');
 const ON_VERCEL = Boolean(process.env.VERCEL);
@@ -112,6 +112,91 @@ async function authResponse(result, profile) {
   };
 }
 
+/* ---------------------------------------------------------------------------
+   Durable app sessions
+
+   Neon's session.token is an opaque, short-lived credential that cannot be
+   re-validated later through get-session. We issue our own long-lived opaque
+   token (stored only as a SHA-256 hash) so clients stay signed in across
+   reloads, tabs and devices until they explicitly sign out.
+--------------------------------------------------------------------------- */
+const APP_TOKEN_PREFIX = 'sbs_';
+const APP_SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
+const APP_SESSION_TOUCH = 60 * 60 * 1000;
+let sessionTableReady = null;
+
+function ensureSessionTable() {
+  if (!sessionTableReady) {
+    sessionTableReady = neon.query(
+      `CREATE TABLE IF NOT EXISTS app_sessions (
+         token_hash text PRIMARY KEY,
+         username text NOT NULL,
+         created_at bigint NOT NULL,
+         last_seen_at bigint NOT NULL,
+         expires_at bigint NOT NULL
+       )`
+    ).then(() => neon.query(
+      'CREATE INDEX IF NOT EXISTS app_sessions_username_idx ON app_sessions (username)'
+    )).catch((e) => {
+      sessionTableReady = null;
+      console.error('[sessions] table bootstrap failed:', e.message);
+      throw e;
+    });
+  }
+  return sessionTableReady;
+}
+
+function appTokenHash(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
+
+async function issueAppSession(username) {
+  await ensureSessionTable();
+  const token = APP_TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');
+  const now = Date.now();
+  await neon.query(
+    `INSERT INTO app_sessions (token_hash, username, created_at, last_seen_at, expires_at)
+     VALUES ($1, $2, $3, $3, $4)`,
+    [appTokenHash(token), username, now, now + APP_SESSION_TTL]
+  );
+  neon.query('DELETE FROM app_sessions WHERE expires_at < $1', [now]).catch(() => {});
+  return token;
+}
+
+async function resolveAppSession(token) {
+  await ensureSessionTable();
+  const row = await neon.queryOne(
+    `SELECT username, last_seen_at FROM app_sessions
+     WHERE token_hash = $1 AND expires_at > $2 LIMIT 1`,
+    [appTokenHash(token), Date.now()]
+  );
+  if (!row) return null;
+  const now = Date.now();
+  if (now - Number(row.last_seen_at || 0) > APP_SESSION_TOUCH) {
+    neon.query(
+      'UPDATE app_sessions SET last_seen_at = $2, expires_at = $3 WHERE token_hash = $1',
+      [appTokenHash(token), now, now + APP_SESSION_TTL]
+    ).catch(() => {});
+  }
+  return String(row.username);
+}
+
+async function revokeAppSession(token) {
+  await ensureSessionTable();
+  await neon.query('DELETE FROM app_sessions WHERE token_hash = $1', [appTokenHash(token)]);
+}
+
+async function attachDurableSession(response, username) {
+  try {
+    const token = await issueAppSession(username);
+    response.token = token;
+    response.session = { ...(response.session || {}), token };
+  } catch (e) {
+    console.error('[sessions] issue failed:', e.message);
+  }
+  return response;
+}
+
 async function findProfile(authUser, fallbackIdentifier) {
   if (!authUser && !fallbackIdentifier) return null;
   return neon.queryOne(
@@ -121,6 +206,35 @@ async function findProfile(authUser, fallbackIdentifier) {
      ORDER BY updated_at DESC LIMIT 1`,
     [authUser?.email || null, authUser?.name || fallbackIdentifier || null]
   );
+}
+
+// A fresh deployment has nobody who can moderate; the first account created
+// becomes the owner so the site is never locked out of its own admin tools.
+async function roleForNewAccount() {
+  const row = await neon.queryOne('SELECT COUNT(*)::int AS count FROM users');
+  return row && Number(row.count) > 0 ? 'user' : 'owner';
+}
+
+// Existing deployments created before the bootstrap rule can also end up with
+// no privileged account at all. Promote the earliest account once per instance.
+let bootstrapOwnerChecked = false;
+async function ensureBootstrapOwner() {
+  if (bootstrapOwnerChecked) return;
+  try {
+    const row = await neon.queryOne(
+      `SELECT COUNT(*)::int AS count FROM users
+       WHERE role IN ('owner', 'admin', 'mod') OR lower(username) IN ('owner', 'admin', 'mod')`
+    );
+    if (row && Number(row.count) === 0) {
+      await neon.execute(
+        `UPDATE users SET role = 'owner'
+         WHERE username = (SELECT username FROM users ORDER BY created_at ASC, username ASC LIMIT 1)`
+      );
+    }
+    bootstrapOwnerChecked = true;
+  } catch (e) {
+    console.warn('[neon] bootstrap owner check failed:', e?.message || e);
+  }
 }
 
 async function handleRegister(req, res) {
@@ -150,12 +264,17 @@ async function handleRegister(req, res) {
     if (!payload.user) return res.status(502).json({ error: 'Sign up did not return a user' });
 
     const profile = await neon.queryOne(
-      `INSERT INTO users (username, display_name, email, password_hash)
-       VALUES ($1, $1, $2, 'neon-auth') RETURNING ${USER_COLUMNS}`,
-      [normalizedUsername, normalizedEmail]
+      `INSERT INTO users (username, display_name, email, password_hash, role)
+       VALUES ($1, $1, $2, 'neon-auth', $3) RETURNING ${USER_COLUMNS}`,
+      [normalizedUsername, normalizedEmail, await roleForNewAccount()]
     );
-    res.json(await authResponse(result, profile));
+    const response = await authResponse(result, profile);
+    res.json(await attachDurableSession(response, profile.username));
   } catch (e) {
+    if (neon.isTransientError(e)) {
+      console.error('[auth] register unavailable:', e.message);
+      return res.status(503).json({ error: 'Account service is temporarily unavailable. Please try again in a moment.', retryable: true });
+    }
     res.status(400).json({ error: e.message || 'Sign up failed' });
   }
 }
@@ -184,15 +303,33 @@ async function handleLogin(req, res) {
         ? fallbackName
         : 'user_' + String(payload.user.id || '').replace(/\W/g, '').slice(0, 12);
       profile = await neon.queryOne(
-        `INSERT INTO users (username, display_name, email, password_hash)
-         VALUES ($1, $1, $2, 'neon-auth')
+        `INSERT INTO users (username, display_name, email, password_hash, role)
+         VALUES ($1, $1, $2, 'neon-auth', $3)
          ON CONFLICT (email) DO UPDATE SET updated_at = EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
          RETURNING ${USER_COLUMNS}`,
-        [username, payload.user.email || email]
+        [username, payload.user.email || email, await roleForNewAccount()]
       );
     }
-    res.json(await authResponse(result, profile));
+    const response = await attachDurableSession(await authResponse(result, profile), profile.username);
+    let ban = null;
+    try { ban = await activeBan(profile.username); } catch (_) {}
+    if (ban) {
+      return res.status(403).json({
+        error: 'Your account is banned',
+        code: 'banned',
+        detail: ban.reason || '',
+        ban,
+        user: response.user,
+        session: response.session,
+        token: response.token,
+      });
+    }
+    res.json(response);
   } catch (e) {
+    if (neon.isTransientError(e)) {
+      console.error('[auth] login unavailable:', e.message);
+      return res.status(503).json({ error: 'Sign in is temporarily unavailable. Please try again in a moment.', retryable: true });
+    }
     res.status(401).json({ error: 'Invalid email or password' });
   }
 }
@@ -205,12 +342,22 @@ function requestToken(req) {
 app.post('/__sb__/auth/signup', express.json(), handleRegister);
 app.post('/__sb__/auth/signin', express.json(), handleLogin);
 
+async function destroySession(token) {
+  if (!token) return;
+  sessionCache.delete(token);
+  if (token.startsWith(APP_TOKEN_PREFIX)) {
+    try { await revokeAppSession(token); } catch (e) { console.error('[sessions] revoke failed:', e.message); }
+    return;
+  }
+  try { await neon.signOut(token); } catch (e) { console.warn('[auth] sign out failed:', e.message); }
+}
+
 app.post('/__sb__/auth/signout', async (req, res) => {
   try {
-    await neon.signOut(requestToken(req));
+    await destroySession(requestToken(req));
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Sign out failed' });
+    res.json({ ok: true });
   }
 });
 
@@ -219,26 +366,44 @@ app.post('/__sb__/auth/register', express.json(), handleRegister);
 app.post('/__sb__/auth/login', express.json(), handleLogin);
 
 app.post('/__sb__/auth/logout', async (req, res) => {
-  const token = requestToken(req);
   try {
-    await neon.signOut(token);
-    if (token) sessionCache.delete(token);
+    await destroySession(requestToken(req));
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Sign out failed' });
+    res.json({ ok: true });
   }
 });
 
 app.get('/__sb__/auth/session', async (req, res) => {
   const token = requestToken(req);
-  const session = token ? await neon.getSession(token) : null;
-  res.json({ ok: true, session });
+  if (!token) return res.json({ ok: true, session: null, user: null });
+  try {
+    const session = await verifiedSession(token);
+    if (!session?.user) return res.json({ ok: true, session: null, user: null });
+    let profile = null;
+    try { profile = await findProfile(session.user); } catch (_) {}
+    res.json({
+      ok: true,
+      session,
+      user: profile ? { ...session.user, ...publicUser(profile, true) } : session.user,
+    });
+  } catch (e) {
+    res.status(503).json({ error: 'Session check unavailable' });
+  }
 });
 
 app.get('/__sb__/auth/user', async (req, res) => {
   const token = requestToken(req);
-  const user = token ? await neon.getUser(token) : null;
-  res.json({ ok: true, user });
+  if (!token) return res.json({ ok: true, user: null });
+  try {
+    const session = await verifiedSession(token);
+    if (!session?.user) return res.json({ ok: true, user: null });
+    let profile = null;
+    try { profile = await findProfile(session.user); } catch (_) {}
+    res.json({ ok: true, user: profile ? { ...session.user, ...publicUser(profile, true) } : session.user });
+  } catch (e) {
+    res.status(503).json({ error: 'Session check unavailable' });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -248,6 +413,15 @@ const sessionCache = new Map();
 
 async function verifiedSession(token) {
   if (!token) return null;
+  if (token.startsWith(APP_TOKEN_PREFIX)) {
+    try {
+      const username = await resolveAppSession(token);
+      return username ? { user: { name: username, username }, session: { token } } : null;
+    } catch (e) {
+      console.error('[sessions] lookup failed:', e.message);
+      throw e;
+    }
+  }
   const cached = sessionCache.get(token);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
   const value = await neon.getSession(token);
@@ -265,7 +439,13 @@ function moderator(user) {
 app.use('/__sb__', async (req, res, next) => {
   if ((req.method === 'GET' && req.path === '/auth/maintenance') || req.path === '/push/vapid-public-key' || req.path === '/ip-ban/check-self') return next();
   const token = requestToken(req);
-  const session = await verifiedSession(token);
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  let session;
+  try {
+    session = await verifiedSession(token);
+  } catch (e) {
+    return res.status(503).json({ error: 'Session check unavailable' });
+  }
   if (!session?.user) return res.status(401).json({ error: 'Authentication required' });
   try {
     const profile = await findProfile(session.user);
@@ -275,7 +455,7 @@ app.use('/__sb__', async (req, res, next) => {
     req.authToken = token;
     next();
   } catch (e) {
-    res.status(500).json({ error: 'Failed to verify account' });
+    res.status(503).json({ error: 'Failed to verify account' });
   }
 });
 
@@ -435,6 +615,7 @@ async function updateProfile(username, updates) {
 
 // Current user (me) — frontend expects /auth/me
 app.get('/__sb__/auth/me', async (req, res) => {
+  await ensureBootstrapOwner();
   res.json({ ok: true, user: publicUser(req.user, true) });
 });
 
@@ -858,12 +1039,29 @@ app.get('/__sb__/ip-ban/list', requireModerator, async (req, res) => {
   }
 });
 
+const ipBanCheckCache = new Map();
+const IP_BAN_CHECK_TTL = 30 * 1000;
+
 app.get('/__sb__/ip-ban/check-self', async (req, res) => {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  const cached = ipBanCheckCache.get(ip);
+  if (cached && Date.now() - cached.at < IP_BAN_CHECK_TTL) {
+    res.set('Cache-Control', 'no-store');
+    return res.json(cached.payload);
+  }
   try {
     const ban = await neon.queryOne('SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1', [ip, Date.now()]);
-    res.json({ ok: true, banned: !!ban, ban: ban || null, entry: ban || null });
+    const payload = { ok: true, banned: !!ban, ban: ban || null, entry: ban || null };
+    if (ipBanCheckCache.size > 500) ipBanCheckCache.clear();
+    ipBanCheckCache.set(ip, { at: Date.now(), payload });
+    res.set('Cache-Control', 'no-store');
+    res.json(payload);
   } catch (e) {
+    if (neon.isTransientError(e)) {
+      console.warn('[ip-ban] check degraded:', e.message);
+      res.set('Cache-Control', 'no-store');
+      return res.json({ ok: true, banned: false, ban: null, entry: null, degraded: true });
+    }
     res.status(500).json({ error: 'Failed to check IP ban' });
   }
 });
@@ -1593,7 +1791,28 @@ app.patch('/__sb__/auth/maintenance', express.json(), requireModerator, async (r
 // ---------------------------------------------------------------------------
 // Static assets (HTML, JS, CSS, images, manifest, sw)
 // ---------------------------------------------------------------------------
+const PAGE_FILES = new Map([
+  ['/index.html', '/'],
+  ['/auth.html', '/auth'],
+  ['/about.html', '/about'],
+  ['/help.html', '/help'],
+  ['/terms.html', '/terms'],
+  ['/privacy.html', '/privacy'],
+  ['/banned.html', '/banned'],
+  ['/maintenance.html', '/maintenance'],
+]);
+
+// Keep URLs extensionless: /auth.html -> /auth, /index.html -> /
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  const clean = PAGE_FILES.get(req.path.toLowerCase());
+  if (!clean) return next();
+  const query = req.originalUrl.slice(req.path.length);
+  res.redirect(301, clean + query);
+});
+
 app.use(express.static(PUBLIC_ROOT, {
+  extensions: ['html'],
   maxAge: IS_DEV ? 0 : '1y',
   etag: true,
   lastModified: true,
@@ -1602,11 +1821,13 @@ app.use(express.static(PUBLIC_ROOT, {
   },
 }));
 
-// SPA fallback for client-side routing
+// Client-side fallback for app routes. Missing assets must stay 404s so a
+// typo in a script/style URL doesn't return the HTML shell.
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/__sb__/')) {
     return res.status(404).json({ error: 'Not found' });
   }
+  if (path.extname(req.path)) return next();
   res.sendFile(path.join(PUBLIC_ROOT, 'index.html'), (err) => {
     if (!err) return;
     // On Vercel the static build serves HTML from the CDN; the function bundle
@@ -1623,9 +1844,9 @@ app.use((err, req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// Start Server (only when executed directly — Vercel imports `app` as a handler)
+// Start Server (only for local execution — Vercel imports `app` as a handler)
 // ---------------------------------------------------------------------------
-if (require.main === module) {
+if (require.main === module && !ON_VERCEL) {
   const server = http.createServer(app);
   server.on('error', (err) => {
     console.error('[server] failed to start:', err.message);

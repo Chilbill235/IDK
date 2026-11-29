@@ -66,7 +66,7 @@
     try {
       const state = await SB_Maintenance.get();
       render(state);
-      if (!state.enabled) { location.replace('index.html'); return; }
+      if (!state.enabled) { location.replace('/'); return; }
       retry.disabled = true;
       retry.innerHTML = '<span aria-hidden="true">⏳</span> Still down…';
       setTimeout(() => {
@@ -80,11 +80,11 @@
   document.getElementById('sbMaintSignOut').addEventListener('click', async () => {
     if (window.Auth && typeof Auth.logout === 'function') { await Auth.logout(); return; }
     try { sessionStorage.removeItem('sb26_session'); } catch (e) {}
-    location.replace('auth.html');
+    location.replace('/auth');
   });
   SB_Maintenance.subscribe(async state => {
     render(state);
-    if (!state.enabled) location.replace('index.html');
+    if (!state.enabled) location.replace('/');
   });
   refresh();
   setInterval(refresh, 5000);

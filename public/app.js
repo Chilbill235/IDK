@@ -62,14 +62,14 @@ window.addEventListener('error', e => {
 
 const me = window.Auth ? Auth.current() : null;
 let sessionToken = null;
-try { sessionToken = sessionStorage.getItem('sb26_token'); } catch (e) {}
-if (!me || !sessionToken) { location.replace('auth.html'); }
+try { sessionToken = localStorage.getItem('sb26_token') || sessionStorage.getItem('sb26_token'); } catch (e) {}
+if (!me || !sessionToken) { location.replace('/auth'); }
 
 let redirectingToAuth = false;
 window.addEventListener('sb26:unauthorized', () => {
   if (redirectingToAuth) return;
   redirectingToAuth = true;
-  location.replace('auth.html');
+  location.replace('/auth');
 });
 
 window.__sbOnKicked = function (username) {
@@ -82,7 +82,7 @@ window.__sbOnKicked = function (username) {
       <div style="font-size:48px;margin-bottom:12px">🔒</div>
       <h2 style="font-size:18px;font-weight:800;margin-bottom:8px">Signed in elsewhere</h2>
       <p style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:20px"><strong>@${esc(username)}</strong> was just signed in on another tab.<br>This tab has been signed out.</p>
-      <button class="btn primary" style="width:100%" onclick="location.href='auth.html'">Sign in again</button>
+      <button class="btn primary" style="width:100%" onclick="location.href='/auth'">Sign in again</button>
     </div>`;
   document.body.appendChild(overlay);
 };
@@ -214,7 +214,7 @@ function showFreezeOverlay(reason) {
   if (outBtn) outBtn.onclick = () => {
     try { Auth.logout(); } catch (e) {}
     try { sessionStorage.removeItem('sb26_frozen'); } catch (e) {}
-    location.href = 'auth.html';
+    location.href = '/auth';
   };
   const retry = ov.querySelector('#sbFreezeRetryBtn');
   if (retry) retry.onclick = async () => {
@@ -288,7 +288,7 @@ Object.assign(window.SafeBeef, {
       // Check sessionStorage for ban preview (set by realtime events) - sync check
       const bannedPreview = sessionStorage.getItem('sb26_banned_preview');
       if (bannedPreview && bannedPreview === me.username && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
-        location.replace('banned.html'); return;
+        location.replace('/banned'); return;
       }
     } catch (_) {}
     window.refreshPrivilegeFlags?.();
@@ -300,8 +300,8 @@ Object.assign(window.SafeBeef, {
 });
 window.state = state;
 
-let AM_OWNER = Auth.isOwner(me.username);
-let AM_MOD = Auth.isMod(me.username);
+let AM_OWNER = Auth.isOwner(me?.username);
+let AM_MOD = Auth.isMod(me?.username);
 let AM_PRIVILEGED = AM_OWNER || AM_MOD;
 window.AM_OWNER = AM_OWNER;
 window.AM_MOD = AM_MOD;
@@ -627,12 +627,13 @@ function renderModules(filter = '') {
   });
   let html = '';
   for (const cat in grouped) {
-    html += `<div class="m-cat-group"><div class="m-cat-title">${esc(cat)}</div><div class="modules">`;
-    grouped[cat].forEach(m => { html += `<button class="module" data-module-id="${esc(m.id)}" data-cat="${esc(m.cat)}"><span class="m-ico">${m.ico}</span><span class="m-name">${esc(m.name)}</span><span class="m-desc">${esc(m.desc)}</span></button>`; });
+    html += `<div class="m-cat-group" data-cat="${esc(cat)}"><div class="m-cat-head"><span class="m-cat-title">${esc(cat)}</span><span class="m-cat-count">${grouped[cat].length}</span><span class="m-cat-line" aria-hidden="true"></span></div><div class="modules">`;
+    grouped[cat].forEach(m => { html += `<button class="module" type="button" title="${esc(m.name)}" data-module-id="${esc(m.id)}" data-cat="${esc(m.cat)}"><span class="m-ico">${m.ico}</span><span class="m-name">${esc(m.name)}</span><span class="m-desc">${esc(m.desc)}</span></button>`; });
     html += `</div></div>`;
   }
-  const d = $('modulesWrap'); if (d) d.innerHTML = html || '<div class="empty-state">No modules match.</div>';
-  const mm = $('modulesWrapMobile'); if (mm) mm.innerHTML = html || '<div class="empty-state">No modules match.</div>';
+  const emptyHtml = '<div class="modules-empty"><div class="modules-empty-icon">🔍</div><p>No modules match that search.</p><small>Try a different name, or press <kbd>/</kbd> to clear.</small></div>';
+  const d = $('modulesWrap'); if (d) d.innerHTML = html || emptyHtml;
+  const mm = $('modulesWrapMobile'); if (mm) mm.innerHTML = html || emptyHtml;
 }
 window.renderModules = renderModules;
 
@@ -801,7 +802,7 @@ function wireRealtime() {
   const pushTo = (username, title, body, extra) => {
     try {
       window.pushToUser?.(username, Object.assign({
-        title, body, tag: 'safebeef', silent: true, type: 'info', url: './index.html',
+        title, body, tag: 'safebeef', silent: true, type: 'info', url: './',
       }, extra || {}));
     } catch (_) {}
   };
@@ -815,7 +816,7 @@ function wireRealtime() {
         const info = await Auth.getBanInfo(ME.username);
         if (info) sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: ME.username, display: ME.display, avatar: ME.avatar, color: ME.color, info }));
       } catch (_) {}
-      location.replace('banned.html'); return;
+      location.replace('/banned'); return;
     }
     if (document.querySelector('.mod-panel') && window.AM_PRIVILEGED) { document.querySelector('.mod-panel').remove(); window.openModPanel?.(); }
     window.renderConversationList?.();
@@ -864,7 +865,7 @@ function wireRealtime() {
     const ov = document.createElement('div');
     ov.className = 'sb-overlay-fullscreen sb-kick-overlay';
     ov.style.cssText = 'background:rgba(0,0,0,.92);z-index:999999;cursor:default';
-    ov.innerHTML = `<div style="max-width:420px;padding:32px;background:var(--surface);border:2px solid var(--red);border-radius:16px;text-align:center;color:var(--text)"><div style="font-size:56px;margin-bottom:16px">🚪</div><h2 style="font-size:20px;font-weight:900;margin-bottom:12px;color:var(--red-2)">You were kicked</h2><p style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px">${reason ? `<strong style="color:var(--amber-2)">${esc(reason)}</strong><br>` : ''}A moderator removed you from this session.</p><button class="btn primary" style="width:100%" onclick="location.href='auth.html'">Sign in again</button></div>`;
+    ov.innerHTML = `<div style="max-width:420px;padding:32px;background:var(--surface);border:2px solid var(--red);border-radius:16px;text-align:center;color:var(--text)"><div style="font-size:56px;margin-bottom:16px">🚪</div><h2 style="font-size:20px;font-weight:900;margin-bottom:12px;color:var(--red-2)">You were kicked</h2><p style="font-size:13px;color:var(--text-2);line-height:1.6;margin-bottom:16px">${reason ? `<strong style="color:var(--amber-2)">${esc(reason)}</strong><br>` : ''}A moderator removed you from this session.</p><button class="btn primary" style="width:100%" onclick="location.href='/auth'">Sign in again</button></div>`;
     document.body.appendChild(ov);
   });
 
@@ -940,7 +941,7 @@ function wireRealtime() {
     }
     pushTo(ME.username, 'Signed out', 'You have been signed out by a moderator', { type: 'error' });
     try { Auth.logout(); } catch (_) {}
-    location.replace('auth.html');
+    location.replace('/auth');
   });
 
   RT.on('message-blocked', ({ username, reason, until }) => {
@@ -1017,15 +1018,14 @@ window.App = {
   openStats() { window.openStats?.(); },
   openModPanel() { window.openModPanel?.(); },
   openReportDialog() { window.openReportDialog?.(); },
-  openAccounts() { location.href = 'auth.html'; },
+  openAccounts() { location.href = '/auth'; },
   testPush() { window.pushNotification?.('Test', 'This is a test notification'); },
-  async logout() { try { await Auth.logout(); } catch (_) {} location.replace('auth.html'); },
+  async logout() { try { await Auth.logout(); } catch (_) {} location.replace('/auth'); },
   openCommandPalette() { window.openCommandPalette?.(); },
   openLegalPage(path) {
     if (window.Router?.openLegalPage) { window.Router.openLegalPage(path); return; }
-    // Fallback: navigate directly to the legal page file.
-    const file = { about:'about.html', terms:'terms.html', privacy:'privacy.html', help:'help.html' }[path] || `${path}.html`;
-    try { location.href = file; } catch (e) {}
+    const target = { about: '/about', terms: '/terms', privacy: '/privacy', help: '/help' }[path] || `/${path}`;
+    try { location.href = target; } catch (e) {}
   },
   reportUser(target, reason, message) { return window.reportUser?.(target, reason, message); },
 };
@@ -1103,7 +1103,7 @@ setInterval(async () => {
   if (Date.now() - _lastActivity > mins * 60000) {
     try { await Auth.logout(); } catch (_) {}
     try { sessionStorage.setItem('sb26_autologout', '1'); } catch (_) {}
-    location.replace('auth.html');
+    location.replace('/auth');
   }
 }, 30000);
 
@@ -1121,10 +1121,10 @@ async function init() {
   const isBanned = await Auth.isUserBanned(me.username);
   if (isBanned && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
     try { sessionStorage.setItem('sb26_banned_preview', me.username); } catch (_) {}
-    location.replace('banned.html'); return;
+    location.replace('/banned'); return;
   }
   setPageTitle();
-  const av = $('myAvatar'); if (av) { av.textContent = me.avatar; av.style.background = me.color; }
+  const av = $('myAvatar'); if (av) { av.textContent = me.avatar || String(me.display || me.username || '?').slice(0, 2).toUpperCase(); av.style.background = me.color || 'linear-gradient(135deg, #7c8cff, #bb8cff)'; }
   const sid = $('sessId'); if (sid) sid.textContent = me.username;
   // Show mod entry points if privileged
   setModEntryVisible(!!window.AM_PRIVILEGED);
@@ -1137,6 +1137,11 @@ async function init() {
     try { sessionStorage.removeItem('sb26_frozen'); } catch (_) {}
     hideFreezeOverlay();
   }
+  // Roles come from the server users cache; sync before deciding on mod UI
+  try { await Auth.fetchUsers?.(); } catch (_) {}
+  window.refreshPrivilegeFlags?.();
+  _lastPriv = !!window.AM_PRIVILEGED;
+  setModEntryVisible(!!window.AM_PRIVILEGED);
   const btnMenu = $('btnMenu'); const btnChat = $('btnChat'); const btnProfile = $('btnProfile'); const menu = $('topMenu');
   btnMenu?.addEventListener('click', e => { e.stopPropagation(); menu?.classList.toggle('hidden'); });
   document.addEventListener('click', e => { if (!e.target.closest('#btnMenu') && !e.target.closest('#topMenu')) menu?.classList.add('hidden'); });
@@ -1161,7 +1166,7 @@ async function init() {
   window.updateChatBadge?.(); window.wireChatUI?.(); updateInputBlockState(); updateOnlineCount(); autoDeleteOldMessages();
   await initServiceWorker();
   log(`SafeBeef v83 — ${(window.MODULE_REGISTRY || []).length} modules ready.`);
-  toast({ title: `Welcome, ${me.display}`, msg: window.AM_PRIVILEGED ? 'Privileged access enabled' : 'Ctrl+K for command palette', type: 'success', dur: 4000 });
+  toast({ title: `Welcome, ${me.display}`, msg: window.AM_PRIVILEGED ? 'Moderator tools are ready' : 'Ctrl+K for command palette', type: 'success', dur: 4000 });
 
   // Periodic sync with server (every 30 seconds)
   setInterval(() => {
@@ -1200,20 +1205,110 @@ setInterval(() => {
 }, 2000);
 
 (async function strictBootGate() {
+  window.__sbBootStarted = true;
+  if (!me || !sessionToken) {
+    document.getElementById('sbBootGate')?.remove();
+    document.documentElement.classList.remove('is-booting');
+    return;
+  }
+  const gate = document.getElementById('sbBootGate');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const progressEl = document.getElementById('bootAppProgress');
+  const pctEl = document.getElementById('bootAppPct');
+  const ring = document.getElementById('bootAppRing');
+  const track = document.getElementById('bootAppTrack');
+  const subEl = document.getElementById('bootAppSub');
+  const labelEl = document.getElementById('bootAppLabel');
+  const footEl = document.getElementById('bootAppFoot');
+  const stepEls = Array.from(document.querySelectorAll('#bootAppSteps li'));
+  const RING_LEN = 402.1;
+  // Long enough to feel like a real boot, short enough to never annoy.
+  const MIN_VISIBLE = reduceMotion ? 1100 : 3600;
+  const HARD_LIMIT = 12000;
+  const startedAt = performance.now();
+  let progress = 4;
+  let finished = false;
+  let creepTimer = null;
+
+  const nameEl = document.getElementById('bootUserName');
+  if (nameEl && me.username) nameEl.textContent = ' @' + me.username;
+  const tipEl = document.getElementById('bootAppTip');
+  if (tipEl) {
+    const tips = [
+      'Press Ctrl K anywhere to open the command palette.',
+      'Type help in the console to see every command.',
+      'Click a user in the Hook pane to target them.',
+      'Right-click a module to pin or configure it.',
+      'Messages stay encrypted and sync across devices.',
+    ];
+    tipEl.textContent = tips[Math.floor(Math.random() * tips.length)];
+  }
+
+  try { document.documentElement.classList.add('is-booting'); } catch (e) {}
+
+  function paint(value) {
+    progress = Math.max(progress, Math.min(100, value));
+    const shown = Math.round(progress);
+    if (progressEl) progressEl.style.width = shown + '%';
+    if (pctEl) pctEl.textContent = String(shown);
+    if (ring) ring.style.strokeDashoffset = String(RING_LEN * (1 - shown / 100));
+    if (track) {
+      track.setAttribute('aria-valuenow', String(shown));
+      track.setAttribute('aria-valuetext', shown + '% complete');
+    }
+  }
+
+  function step(index, label, sub, value) {
+    stepEls.forEach((el, i) => {
+      el.classList.toggle('is-active', i === index);
+      el.classList.toggle('is-done', i < index);
+    });
+    if (labelEl && label) labelEl.textContent = label;
+    if (subEl && sub) subEl.textContent = sub;
+    paint(value);
+  }
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    clearInterval(creepTimer);
+    stepEls.forEach((el) => { el.classList.remove('is-active'); el.classList.add('is-done'); });
+    if (labelEl) labelEl.textContent = 'Workspace ready';
+    if (subEl) subEl.textContent = 'Everything is loaded and connected';
+    if (footEl) footEl.textContent = 'Session secured · ready';
+    paint(100);
+    gate?.classList.add('is-ready');
+    gate?.setAttribute('aria-busy', 'false');
+    document.documentElement.classList.remove('is-booting');
+    if (!gate) return;
+    setTimeout(() => {
+      gate.classList.add('is-leaving');
+      setTimeout(() => gate.remove(), reduceMotion ? 80 : 520);
+    }, reduceMotion ? 160 : 560);
+  }
+
+  function fail() {
+    if (finished) return;
+    finished = true;
+    clearInterval(creepTimer);
+    gate?.remove();
+    document.documentElement.classList.remove('is-booting');
+  }
+
+  const minWait = new Promise((resolve) => setTimeout(resolve, MIN_VISIBLE));
+  const hardStop = setTimeout(fail, HARD_LIMIT);
+
   try {
+    paint(10);
+    step(0, 'Session check', 'Verifying your secure token', 12);
+
     if (window.SB_Maintenance && typeof SB_Maintenance.guard === 'function') {
       const blocked = await SB_Maintenance.guard();
       if (blocked) return;
     }
-  } catch (e) { console.warn('[app] maintenance gate:', e); }
-  const freeze = document.createElement('div');
-  freeze.className = 'boot-gate';
-  freeze.id = 'sbBootFreeze';
-  freeze.setAttribute('role', 'status');
-  freeze.setAttribute('aria-live', 'polite');
-  freeze.innerHTML = '<div class="boot-spinner" aria-hidden="true"></div><span>Verifying access…</span>';
-  document.body.appendChild(freeze);
-  try {
+
+    step(1, 'Loading workspace', 'Mounting modules, hooks and messages', 40);
+
     if (window.Auth && typeof Auth.strictBanGate === 'function') {
       const result = await Auth.strictBanGate();
       if (result && result.banned) {
@@ -1227,13 +1322,32 @@ setInterval(() => {
             } catch (e) {}
           }
         }
-        location.replace('banned.html'); return;
+        location.replace('/banned');
+        return;
       }
     }
-  } catch (e) { console.warn('[app] strict gate error:', e); }
-  freeze.remove();
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+
+    step(2, 'Syncing account data', 'Pulling profile, roles and access', 68);
+    creepTimer = setInterval(() => {
+      if (finished) return;
+      paint(Math.min(91, progress + 0.6 + Math.random() * 1.4));
+    }, 340);
+
+    if (document.readyState === 'loading') {
+      await new Promise((resolve) => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+    }
+    await init();
+    paint(92);
+
+    await minWait;
+    clearTimeout(hardStop);
+    finish();
+  } catch (e) {
+    console.warn('[app] boot failed:', e);
+    clearTimeout(hardStop);
+    fail();
+  }
+  window.__sbBootMs = Math.round(performance.now() - startedAt);
 })();
 
 try { window.SB_Maintenance && SB_Maintenance.startWatcher(); } catch (e) {}
