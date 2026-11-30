@@ -9,13 +9,23 @@
     return API.unblockUser(blocked);
   }
 
-  async function isBlocked(blocker, blocked) {
-    try { const res = await API.getBlockedList(blocker); return res.blocked?.includes(blocked); } catch (e) { return false; }
-  }
-
   async function getBlockedList(blocker) {
-    try { const res = await API.getBlockedList(blocker); return res.blocked || []; } catch (e) { return []; }
+    try {
+      const res = await API.getBlockedList(blocker);
+      return (res && res.blocked) || [];
+    } catch (e) { return []; }
   }
 
-  window.SBBlocks = { blockUser, unblockUser, isBlocked, getBlockedList, isBlockedEither: isBlocked };
+  async function isBlocked(blocker, blocked) {
+    const list = await getBlockedList(blocker);
+    const b = String(blocked || '').toLowerCase();
+    return list.some(x => String(x).toLowerCase() === b);
+  }
+
+  async function isBlockedEither(a, b) {
+    if (!a || !b) return false;
+    return (await isBlocked(a, b)) || (await isBlocked(b, a));
+  }
+
+  window.SBBlocks = { blockUser, unblockUser, isBlocked, getBlockedList, isBlockedEither };
 })();

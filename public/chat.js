@@ -495,7 +495,7 @@ if (!window.__sb_chat_loaded) {
     const hasMedia = !!(mediaUrl(payload) || ['digital', 'sticker', 'location', 'pay'].includes(payload.type));
     if (!text && !hasMedia) return null;
     if (text.length > 4000) { toast('Message too long', 'Keep messages under 4,000 characters', 'error'); return null; }
-    if (window.SBBlocks && SBBlocks.isBlockedEither(ME.username, to)) { toast('Blocked', 'You or this user has blocked contact', 'error'); return null; }
+    if (window.SBBlocks && await SBBlocks.isBlockedEither(ME.username, to)) { toast('Blocked', 'You or this user has blocked contact', 'error'); return null; }
     const block = await Auth.canSendMessages(ME.username);
     if (isHookLogThread()) return null;
     if (block) {
@@ -551,7 +551,7 @@ if (!window.__sb_chat_loaded) {
 
   window.handleIncomingChat = async function (data) {
     if (!data || !data.from || !data.to || data.to !== ME.username) return;
-    if (window.SBBlocks && SBBlocks.isBlockedEither(ME.username, data.from)) return;
+    if (window.SBBlocks && await SBBlocks.isBlockedEither(ME.username, data.from)) return;
     const all = await threadWith(data.from);
     if (all.some(m => m.id === data.id)) return;
     const stored = normalizeMsg({ ...data, sentAt: data.ts || Date.now(), deliveredAt: Date.now(), readAt: null });

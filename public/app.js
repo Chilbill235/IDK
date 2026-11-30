@@ -278,6 +278,7 @@ const state = {
   voiceStartTime: 0, voiceTimerInt: null,
   voiceAudioCtx: null, voiceAnalyser: null, voiceData: null, voiceRafId: null, voiceBlobUrl: null,
   recentModules: [], mutedUsers: new Set(), pinnedUsers: new Set(),
+  onlineUsers: new Set(),
   settings: { theme: 'dark', sound: true, notifications: 'all' },
 };
 window.SafeBeef = window.SafeBeef || {};
@@ -583,8 +584,35 @@ function removeZombie(tabId) {
 }
 function updateOnlineCount() {
   const el = $('onlineCount');
-  if (el) el.textContent = state.zombies.filter(z => !z.isMe && z.visible !== false).length;
+  if (!el) return;
+  const meName = String((window.ME && window.ME.username) || '').toLowerCase();
+  const names = new Set();
+  for (const z of state.zombies) {
+    if (!z.isMe && z.visible !== false && z.username) names.add(String(z.username).toLowerCase());
+  }
+  for (const n of (state.onlineUsers || [])) {
+    if (n && n !== meName) names.add(n);
+  }
+  el.textContent = names.size;
 }
+async function refreshPresence() {
+  try {
+    if (!window.API || typeof API.getPresence !== 'function') return;
+    const res = await API.getPresence();
+    const meName = String((window.ME && window.ME.username) || '').toLowerCase();
+    const set = new Set();
+    for (const u of (res && res.users) || []) {
+      const name = String((u && u.username) || '').toLowerCase();
+      if (name) set.add(name);
+    }
+    state.onlineUsers = set;
+  } catch (e) {}
+  updateOnlineCount();
+  window.renderHookListV28?.();
+  window.renderConversationList?.();
+}
+window.refreshPresence = refreshPresence;
+setInterval(refreshPresence, 20000);
 setInterval(() => {
   const now = Date.now();
   const before = state.zombies.length;
@@ -592,7 +620,11 @@ setInterval(() => {
   if (state.zombies.length !== before) { window.renderHookListV28?.(); window.renderConversationList?.(); updateOnlineCount(); }
 }, 5000);
 
-function isUserOnline(username) { return !!state.zombies.find(z => z.username === username && !z.isMe && z.visible !== false); }
+function isUserOnline(username) {
+  const u = String(username || '').toLowerCase();
+  if (u && state.onlineUsers && state.onlineUsers.has(u)) return true;
+  return !!state.zombies.find(z => z.username === username && !z.isMe && z.visible !== false);
+}
 window.isUserOnline = isUserOnline;
 
 function roleBadgeFor(username) {
@@ -1221,6 +1253,7 @@ async function init() {
   initResizers(); initChannel(); wireRealtime(); renderModules(); renderRecentModules();
   window.renderHookPanelV28?.(); window.renderConversationList?.(); window.computeUnread?.(); wireConsole();
   window.updateChatBadge?.(); window.wireChatUI?.(); updateInputBlockState(); updateOnlineCount(); autoDeleteOldMessages();
+  refreshPresence();
   await initServiceWorker();
   log(`SafeBeef v83 — ${(window.MODULE_REGISTRY || []).length} modules ready.`);
   toast({ title: `Welcome, ${me.display}`, msg: window.AM_PRIVILEGED ? 'Moderator tools are ready' : 'Ctrl+K for command palette', type: 'success', dur: 4000 });

@@ -341,6 +341,23 @@
     return request('POST', '/presence/touch', { username });
   }
 
+  // ---- Blocks ----
+  async function getBlockedList(username) {
+    const u = username || currentUsername;
+    if (!u) return { blocked: [] };
+    return request('GET', '/blocks', null, { username: u });
+  }
+
+  async function blockUser(blocked) {
+    if (!currentUsername) throw new Error('Not authenticated');
+    return request('POST', '/blocks', { username: currentUsername, blocked });
+  }
+
+  async function unblockUser(blocked) {
+    if (!currentUsername) throw new Error('Not authenticated');
+    return request('POST', '/blocks/unblock', { username: currentUsername, blocked });
+  }
+
   // ---- Chat Messages ----
   async function getMessages(withUser, before, limit) {
     if (!currentUsername) throw new Error('Not authenticated');
@@ -480,6 +497,9 @@
     getChanges,
     getPresence,
     touchPresence,
+    getBlockedList,
+    blockUser,
+    unblockUser,
     getMessages,
     sendMessage,
     markRead,

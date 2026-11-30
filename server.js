@@ -2006,6 +2006,51 @@ app.post('/__sb__/presence/touch', express.json(), async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Blocks
+// ---------------------------------------------------------------------------
+app.get('/__sb__/blocks', async (req, res) => {
+  try {
+    const username = String(req.query.username || (req.user && req.user.username) || '').toLowerCase();
+    if (!username) return res.status(400).json({ error: 'username required' });
+    const rows = await neon.query(
+      'SELECT blocked FROM blocks WHERE blocker = $1 ORDER BY created_at DESC',
+      [username]
+    );
+    res.json({ ok: true, blocked: rows.map(r => r.blocked) });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load blocked list' });
+  }
+});
+
+app.post('/__sb__/blocks', express.json(), async (req, res) => {
+  try {
+    const blocker = String((req.body && req.body.username) || (req.user && req.user.username) || '').toLowerCase();
+    const blocked = String((req.body && req.body.blocked) || '').toLowerCase().trim();
+    if (!blocker || !blocked) return res.status(400).json({ error: 'username and blocked are required' });
+    if (blocker === blocked) return res.status(400).json({ error: 'You cannot block yourself' });
+    await neon.execute(
+      'INSERT INTO blocks (blocker, blocked, created_at) VALUES ($1, $2, $3) ON CONFLICT (blocker, blocked) DO NOTHING',
+      [blocker, blocked, Date.now()]
+    );
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to block user' });
+  }
+});
+
+app.post('/__sb__/blocks/unblock', express.json(), async (req, res) => {
+  try {
+    const blocker = String((req.body && req.body.username) || (req.user && req.user.username) || '').toLowerCase();
+    const blocked = String((req.body && req.body.blocked) || '').toLowerCase().trim();
+    if (!blocker || !blocked) return res.status(400).json({ error: 'username and blocked are required' });
+    await neon.execute('DELETE FROM blocks WHERE blocker = $1 AND blocked = $2', [blocker, blocked]);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unblock user' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Push Notifications
 // ---------------------------------------------------------------------------
 app.post('/__sb__/push/subscribe', express.json(), async (req, res) => {
