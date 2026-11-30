@@ -904,6 +904,240 @@ async function checkAccountStickyBans(username, ip, fingerprint) {
   return { banned: false };
 }
 
+// ============================================================================
+// Auto Moderation System
+// ============================================================================
+
+const AUTO_MOD_COOLDOWN = new Map(); // username -> last action timestamp
+const AUTO_MOD_ACTION_TTL = 60 * 1000; // 1 minute cooldown between auto actions per user
+
+async function getAutoModConfig() {
+  try {
+    const row = await neon.queryOne('SELECT * FROM auto_mod_config WHERE id = 1');
+    return row || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function trackAutoModMessage(username, ip, fingerprint, text) {
+  const now = Date.now();
+  const hash = hashStr(String(text || '').trim().toLowerCase().slice(0, 200));
+  const mentionCount = (String(text || '').match(/@\w+/g) || []).length;
+  const linkCount = (String(text || '').match(/https?:\/\/[^\s]+/g) || []).length;
+  try {
+    await neon.execute(
+      `INSERT INTO auto_mod_messages (username, ip, fingerprint, message_hash, message_length, mention_count, link_count, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [username, ip || null, fingerprint || null, hash, String(text || '').length, mentionCount, linkCount, now]
+    );
+    // Clean old entries (older than 2 minutes)
+    await neon.execute('DELETE FROM auto_mod_messages WHERE created_at < $1', [now - 120000]);
+  } catch (e) {
+    console.warn('[auto-mod] track message failed:', e.message);
+  }
+}
+
+async function countRecentMessages(username, ip, fingerprint, windowMs = 60000) {
+  const now = Date.now();
+  const since = now - windowMs;
+  try {
+    const rows = await neon.query(
+      `SELECT * FROM auto_mod_messages WHERE created_at >= $1
+       AND (username = $2 OR ip = $3 OR fingerprint = $4)
+       ORDER BY created_at DESC`,
+      [since, username || null, ip || null, fingerprint || null]
+    );
+    return rows || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+async function countDuplicateMessages(messageHash, windowMs = 10000) {
+  const now = Date.now();
+  const since = now - windowMs;
+  try {
+    const rows = await neon.query(
+      'SELECT * FROM auto_mod_messages WHERE message_hash = $1 AND created_at >= $2',
+      [messageHash, since]
+    );
+    return (rows || []).length;
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function logAutoModAction(username, ip, fingerprint, actionType, reason, durationMs) {
+  try {
+    await neon.execute(
+      `INSERT INTO auto_mod_actions (username, ip, fingerprint, action_type, reason, triggered_by, duration_ms, created_at)
+       VALUES ($1, $2, $3, $4, $5, 'system', $6, $7)`,
+      [username, ip || null, fingerprint || null, actionType, reason || null, durationMs || null, Date.now()]
+    );
+    await recordChange('auto_mod_actions', 'create', username, 'system', { actionType, reason, username, ip, fingerprint });
+  } catch (e) {
+    console.warn('[auto-mod] log action failed:', e.message);
+  }
+}
+
+async function canAutoAct(username) {
+  const now = Date.now();
+  const last = AUTO_MOD_COOLDOWN.get(username);
+  if (last && now - last < AUTO_MOD_ACTION_TTL) return false;
+  AUTO_MOD_COOLDOWN.set(username, now);
+  if (AUTO_MOD_COOLDOWN.size > 5000) {
+    for (const [k, v] of AUTO_MOD_COOLDOWN) {
+      if (now - v > AUTO_MOD_ACTION_TTL * 2) AUTO_MOD_COOLDOWN.delete(k);
+    }
+  }
+  return true;
+}
+
+async function runAutoModChecks(username, ip, fingerprint, text) {
+  const config = await getAutoModConfig();
+  if (config.enabled === false) return null;
+
+  const now = Date.now();
+  const msgLen = String(text || '').length;
+  const mentionCount = (String(text || '').match(/@\w+/g) || []).length;
+  const linkCount = (String(text || '').match(/https?:\/\/[^\s]+/g) || []).length;
+  const hash = hashStr(String(text || '').trim().toLowerCase().slice(0, 200));
+
+  // Track the message
+  await trackAutoModMessage(username, ip, fingerprint, text);
+
+  // Get recent messages for this user/IP/device
+  const recent = await countRecentMessages(username, ip, fingerprint, 60000);
+  const recentCount = recent.length;
+
+  // Count duplicates in short window
+  const dupCount = await countDuplicateMessages(hash, 10000);
+
+  // Determine violations
+  const violations = [];
+
+  // Spam: too many messages in window
+  const msgThreshold = Number(config.auto_mute_threshold || 5);
+  if (recentCount >= msgThreshold) {
+    violations.push({ type: 'spam', severity: 'high', reason: `Sent ${recentCount} messages in 60s` });
+  }
+
+  // Duplicate messages
+  const dupThreshold = Number(config.spam_duplicate_window_ms || 5000);
+  if (dupCount >= 3) {
+    violations.push({ type: 'duplicate', severity: 'high', reason: `Sent ${dupCount} duplicate messages` });
+  }
+
+  // Too many mentions
+  const maxMentions = Number(config.max_mentions_per_message || 10);
+  if (mentionCount > maxMentions) {
+    violations.push({ type: 'mentions', severity: 'medium', reason: `${mentionCount} mentions in one message` });
+  }
+
+  // Too many links
+  const maxLinks = Number(config.max_links_per_message || 5);
+  if (linkCount > maxLinks) {
+    violations.push({ type: 'links', severity: 'medium', reason: `${linkCount} links in one message` });
+  }
+
+  // Very long message (possible paste spam)
+  const maxLen = Number(config.spam_message_max_length || 4000);
+  if (msgLen > maxLen) {
+    violations.push({ type: 'length', severity: 'medium', reason: `Message ${msgLen} chars (max ${maxLen})` });
+  }
+
+  if (violations.length === 0) return null;
+
+  // Determine auto-mod action based on severity and risk score
+  const risk = await getRiskScore('account', username);
+  const topSeverity = violations.reduce((max, v) => {
+    const order = { low: 0, medium: 1, high: 2 };
+    return order[v.severity] > order[max.severity] ? v : max;
+  }, violations[0]);
+
+  let action = null;
+  const canAct = await canAutoAct(username);
+
+  if (!canAct) return null; // Respect cooldown
+
+  // Auto-mute: spam/duplicate/mention/length violations
+  if (config.auto_mute_enabled !== false && (topSeverity.type === 'spam' || topSeverity.type === 'duplicate' || topSeverity.type === 'mentions' || topSeverity.type === 'links' || topSeverity.type === 'length')) {
+    const muteDur = Number(config.auto_mute_duration_ms || 600000);
+    action = { type: 'mute', duration: muteDur, reason: `Auto-muted: ${topSeverity.reason}`, violations };
+  }
+  // Auto-ban: high severity spam or critical risk
+  else if (config.auto_ban_enabled !== false && topSeverity.severity === 'high' && risk.score >= 70) {
+    const banDur = Number(config.auto_ban_duration_ms || 86400000);
+    action = { type: 'ban', duration: banDur, reason: `Auto-banned: ${topSeverity.reason}`, violations };
+  }
+  // Auto-kick: medium-high severity without critical risk
+  else if (config.auto_kick_enabled !== false && topSeverity.severity === 'high') {
+    action = { type: 'kick', duration: null, reason: `Auto-kicked: ${topSeverity.reason}`, violations };
+  }
+  // Auto-freeze: extreme risk
+  else if (config.auto_freeze_enabled === true && risk.score >= 90) {
+    action = { type: 'freeze', duration: null, reason: `Auto-frozen: critical risk score (${risk.score})`, violations };
+  }
+
+  if (!action) return { violations, action: null };
+
+  // Execute the auto-mod action
+  try {
+    if (action.type === 'mute') {
+      await neon.queryOne(
+        `INSERT INTO mutes (username, reason, expires_at, muted_by, is_active, created_at, updated_at)
+         VALUES ($1, $2, $3, 'system', true, $4, $4)
+         ON CONFLICT (username) DO UPDATE SET reason = EXCLUDED.reason, expires_at = EXCLUDED.expires_at,
+           muted_by = EXCLUDED.muted_by, is_active = true, created_at = EXCLUDED.created_at,
+           updated_at = EXTRACT(EPOCH FROM NOW())::BIGINT * 1000`,
+        [username, action.reason, action.duration ? now + action.duration : null, now]
+      );
+      await incrementRiskScore('account', username, 25, 'auto_mute', { reason: action.reason });
+      await logAutoModAction(username, ip, fingerprint, 'mute', action.reason, action.duration);
+    } else if (action.type === 'ban') {
+      await neon.queryOne(
+        `WITH cleared AS (UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true)
+         INSERT INTO bans (username, reason, is_permanent, expires_at, banned_by, is_active, created_at)
+         VALUES ($1, $2, $3, $4, 'system', true, $5)
+         RETURNING *`,
+        [username, action.reason, !action.duration, action.duration ? now + action.duration : null, now]
+      );
+      await incrementRiskScore('account', username, 50, 'auto_ban', { reason: action.reason });
+      await logAutoModAction(username, ip, fingerprint, 'ban', action.reason, action.duration);
+    } else if (action.type === 'freeze') {
+      await neon.queryOne(
+        `INSERT INTO frozen_users (username, reason, frozen_by, created_at)
+         VALUES ($1, $2, 'system', $3)
+         ON CONFLICT (username) DO UPDATE SET reason = EXCLUDED.reason, frozen_by = EXCLUDED.frozen_by, created_at = EXCLUDED.created_at`,
+        [username, action.reason, now]
+      );
+      await incrementRiskScore('account', username, 30, 'auto_freeze', { reason: action.reason });
+      await logAutoModAction(username, ip, fingerprint, 'freeze', action.reason, null);
+    }
+    // Kick is handled client-side via RT.on('kick'); we log it here
+    if (action.type === 'kick') {
+      await incrementRiskScore('account', username, 20, 'auto_kick', { reason: action.reason });
+      await logAutoModAction(username, ip, fingerprint, 'kick', action.reason, null);
+    }
+
+    await recordChange('auto_mod_actions', 'create', username, 'system', { action: action.type, reason: action.reason });
+
+    // Broadcast auto-mod action to clients
+    try {
+      const RT = (globalThis.__sbRT || {});
+      if (typeof RT.broadcast === 'function') {
+        RT.broadcast('auto-mod-action', { username, action: action.type, reason: action.reason });
+      }
+    } catch (_) {}
+
+    return { violations, action };
+  } catch (e) {
+    console.error('[auto-mod] execute action failed:', e.message);
+    return { violations, action: null, error: e.message };
+  }
+}
+
 async function enforceStrictIpBan(req) {
   const ip = req.clientIp;
   const fingerprint = req.clientFp;
@@ -2159,6 +2393,81 @@ app.get('/__sb__/ban-intel/vpn-list', requireModerator, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// Auto Moderation API
+// ---------------------------------------------------------------------------
+
+app.get('/__sb__/auto-mod/config', requireModerator, async (req, res) => {
+  try {
+    const config = await getAutoModConfig();
+    res.json({ ok: true, config });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load auto-mod config' });
+  }
+});
+
+app.patch('/__sb__/auto-mod/config', express.json(), requireModerator, async (req, res) => {
+  const updates = req.body || {};
+  const allowed = [
+    'enabled', 'auto_mute_enabled', 'auto_mute_threshold', 'auto_mute_window_ms', 'auto_mute_duration_ms',
+    'auto_ban_enabled', 'auto_ban_threshold', 'auto_ban_window_ms', 'auto_ban_duration_ms',
+    'auto_kick_enabled', 'auto_kick_threshold', 'auto_kick_window_ms',
+    'auto_freeze_enabled', 'auto_freeze_threshold', 'auto_freeze_window_ms',
+    'spam_message_max_length', 'spam_duplicate_window_ms', 'max_mentions_per_message', 'max_links_per_message',
+  ];
+  const sets = [];
+  const params = [];
+  for (const [key, value] of Object.entries(updates)) {
+    if (!allowed.includes(key)) continue;
+    params.push(value);
+    sets.push(`${key} = $${params.length}`);
+  }
+  if (!sets.length) return res.status(400).json({ error: 'No valid fields to update' });
+  params.push(Date.now());
+  sets.push(`updated_at = $${params.length}`);
+  try {
+    await neon.queryOne(
+      `UPDATE auto_mod_config SET ${sets.join(', ')} WHERE id = 1`,
+      params
+    );
+    await recordChange('auto_mod_config', 'update', '1', req.user.username, updates);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to update auto-mod config' });
+  }
+});
+
+app.get('/__sb__/auto-mod/actions', requireModerator, async (req, res) => {
+  const { limit } = req.query;
+  try {
+    const rows = await neon.query(
+      'SELECT * FROM auto_mod_actions ORDER BY created_at DESC LIMIT $1',
+      [Math.min(Number(limit || 100), 500)]
+    );
+    res.json({ ok: true, actions: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load auto-mod actions' });
+  }
+});
+
+app.get('/__sb__/auto-mod/messages', requireModerator, async (req, res) => {
+  const { username, limit } = req.query;
+  try {
+    let sql = 'SELECT * FROM auto_mod_messages';
+    const params = [];
+    if (username) {
+      sql += ' WHERE username = $1';
+      params.push(username);
+    }
+    sql += ' ORDER BY created_at DESC LIMIT $' + (params.length + 1);
+    params.push(Math.min(Number(limit || 100), 500));
+    const rows = await neon.query(sql, params);
+    res.json({ ok: true, messages: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load auto-mod messages' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Push Notifications
 // ---------------------------------------------------------------------------
 async function sendPushToSubscriptions(subscriptions, payload) {
@@ -2349,6 +2658,44 @@ app.post('/__sb__/chat/messages', express.json(), requireWritable, async (req, r
       const remaining = lastAt + Number(slow.seconds) * 1000 - Date.now();
       if (remaining > 0) {
         return res.status(429).json({ code: 'slowmode', error: 'Slow mode is active', retryAfter: Math.ceil(remaining / 1000) });
+      }
+    }
+
+    // Auto moderation checks
+    if (messageType === 'text' && cleanText) {
+      const modResult = await runAutoModChecks(username, req.clientIp, req.clientFp, cleanText);
+      if (modResult && modResult.action) {
+        const { action } = modResult;
+        if (action.type === 'mute') {
+          return res.status(403).json({
+            code: 'auto_muted',
+            error: 'You have been auto-muted for spam',
+            detail: action.reason,
+            duration: action.duration,
+          });
+        }
+        if (action.type === 'ban') {
+          return res.status(403).json({
+            code: 'auto_banned',
+            error: 'You have been auto-banned',
+            detail: action.reason,
+            duration: action.duration,
+          });
+        }
+        if (action.type === 'freeze') {
+          return res.status(403).json({
+            code: 'auto_frozen',
+            error: 'Your account has been auto-frozen',
+            detail: action.reason,
+          });
+        }
+        if (action.type === 'kick') {
+          return res.status(403).json({
+            code: 'auto_kicked',
+            error: 'You have been auto-kicked',
+            detail: action.reason,
+          });
+        }
       }
     }
 

@@ -417,6 +417,69 @@ async function migrate() {
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_network_clusters_key ON network_clusters(cluster_key)`;
 
+    // Auto moderation configuration
+    await sql`
+      CREATE TABLE IF NOT EXISTS auto_mod_config (
+        id INTEGER PRIMARY KEY DEFAULT 1,
+        enabled BOOLEAN DEFAULT true,
+        auto_mute_enabled BOOLEAN DEFAULT true,
+        auto_mute_threshold INTEGER DEFAULT 5,
+        auto_mute_window_ms BIGINT DEFAULT 10000,
+        auto_mute_duration_ms BIGINT DEFAULT 600000,
+        auto_ban_enabled BOOLEAN DEFAULT true,
+        auto_ban_threshold INTEGER DEFAULT 10,
+        auto_ban_window_ms BIGINT DEFAULT 60000,
+        auto_ban_duration_ms BIGINT DEFAULT 86400000,
+        auto_kick_enabled BOOLEAN DEFAULT true,
+        auto_kick_threshold INTEGER DEFAULT 7,
+        auto_kick_window_ms BIGINT DEFAULT 30000,
+        auto_freeze_enabled BOOLEAN DEFAULT false,
+        auto_freeze_threshold INTEGER DEFAULT 15,
+        auto_freeze_window_ms BIGINT DEFAULT 120000,
+        spam_message_max_length INTEGER DEFAULT 4000,
+        spam_duplicate_window_ms BIGINT DEFAULT 5000,
+        max_mentions_per_message INTEGER DEFAULT 10,
+        max_links_per_message INTEGER DEFAULT 5,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`INSERT INTO auto_mod_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING`;
+
+    // Auto mod message tracking (sliding window per user)
+    await sql`
+      CREATE TABLE IF NOT EXISTS auto_mod_messages (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT NOT NULL,
+        ip TEXT,
+        fingerprint TEXT,
+        message_hash TEXT,
+        message_length INTEGER,
+        mention_count INTEGER,
+        link_count INTEGER,
+        created_at BIGINT NOT NULL
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_auto_mod_messages_user ON auto_mod_messages(username, created_at)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_auto_mod_messages_ip ON auto_mod_messages(ip, created_at)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_auto_mod_messages_hash ON auto_mod_messages(message_hash, created_at)`;
+
+    // Auto mod actions log
+    await sql`
+      CREATE TABLE IF NOT EXISTS auto_mod_actions (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT NOT NULL,
+        ip TEXT,
+        fingerprint TEXT,
+        action_type TEXT NOT NULL,
+        reason TEXT,
+        triggered_by TEXT DEFAULT 'system',
+        duration_ms BIGINT,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_auto_mod_actions_user ON auto_mod_actions(username, created_at)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_auto_mod_actions_type ON auto_mod_actions(action_type, created_at)`;
+
     console.log('[migrate] Migration completed successfully');
   } catch (e) {
     console.error('[migrate] Migration failed:', e);

@@ -31,6 +31,28 @@
   const isMobile = () => window.innerWidth <= 640;
   const maxVisible = () => isMobile() ? MAX_VISIBLE_MOBILE : MAX_VISIBLE_DESKTOP;
 
+  /* Smart adaptive positioning: picks the best corner based on screen size
+     and available viewport space. Desktop gets top-right, mobile gets bottom-center
+     (thumb zone), very small screens get full-width bottom. */
+  function bestToastPosition() {
+    const w = window.innerWidth;
+    if (w <= 480) return 'full-bottom';
+    if (w <= 640) return 'bottom-center';
+    return 'top-right';
+  }
+
+  function positionContainer() {
+    const c = getContainer();
+    if (!container) return;
+    const pos = bestToastPosition();
+    c.className = 'toast-container ' + pos;
+    if (pos === 'full-bottom' || pos === 'bottom-center' || pos === 'bottom-left' || pos === 'bottom-right') {
+      document.documentElement.style.setProperty('--toast-dir', '1');
+    } else {
+      document.documentElement.style.setProperty('--toast-dir', '-1');
+    }
+  }
+
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function hashStr(s) {
@@ -60,7 +82,7 @@
     if (!container) {
       container = document.createElement('div');
       container.id = 'toastContainer';
-      container.className = 'toast-container';
+      container.className = 'toast-container ' + bestToastPosition();
       container.setAttribute('role', 'region');
       container.setAttribute('aria-label', 'Notifications');
       document.body.appendChild(container);
@@ -161,6 +183,10 @@
     el.className = 'toast ' + type;
     if (pending.onClick) el.classList.add('clickable');
     if (pending.action) el.classList.add('has-action');
+    const dir = bestToastPosition();
+    el.style.animation = (dir === 'full-bottom' || dir === 'bottom-center' || dir === 'bottom-left' || dir === 'bottom-right')
+      ? `toastInUp var(--duration-slow) var(--ease-spring) both`
+      : `toastIn var(--duration-slow) var(--ease-spring) both`;
     el.setAttribute('role', type === 'danger' || type === 'error' ? 'alert' : 'status');
     el.setAttribute('aria-live', type === 'danger' || type === 'error' ? 'assertive' : 'polite');
 
@@ -288,6 +314,10 @@
       if (newType && TYPE_ICON[newType]) {
         const nt = TYPE_ICON[newType];
         handle.type = nt;
+        const dir = bestToastPosition();
+        el.style.animation = (dir === 'full-bottom' || dir === 'bottom-center' || dir === 'bottom-left' || dir === 'bottom-right')
+          ? `toastInUp var(--duration-slow) var(--ease-spring) both`
+          : `toastIn var(--duration-slow) var(--ease-spring) both`;
         el.className = 'toast ' + nt + (pending.onClick ? ' clickable' : '') + (pending.action ? ' has-action' : '');
         el.setAttribute('role', nt === 'danger' || nt === 'error' ? 'alert' : 'status');
         el.setAttribute('aria-live', nt === 'danger' || nt === 'error' ? 'assertive' : 'polite');
@@ -602,4 +632,13 @@
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && activeToasts.length) activeToasts[activeToasts.length - 1].close();
   });
+
+  // Reposition container on resize so toasts always appear in the best spot
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { positionContainer(); drainQueue(); }, 150);
+  });
+  // Initialize position on mount
+  positionContainer();
 })();
