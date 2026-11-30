@@ -626,12 +626,14 @@
     document.body.appendChild(overlay);
     const prevBodyOv = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    if (window.innerWidth <= 720) document.body.classList.add('sb-panel-open');
     standTimer = setInterval(tickStanding, 1000);
 
     const close = () => {
       if (standTimer) { clearInterval(standTimer); standTimer = null; }
       overlay.remove();
       document.body.style.overflow = prevBodyOv;
+      if (window.innerWidth <= 720) document.body.classList.remove('sb-panel-open');
       document.removeEventListener('keydown', escH);
     };
     const escH = e => { if (e.key === 'Escape') close(); };

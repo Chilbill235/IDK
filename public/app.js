@@ -820,8 +820,8 @@ window.switchMobileView = function (view) {
     button.setAttribute('aria-pressed', String(active));
   });
 };
-window.openSheet = function (id) { const sheet = document.getElementById(id); if (sheet) sheet.classList.add('show'); };
-window.closeSheet = function (id) { const sheet = document.getElementById(id); if (sheet) sheet.classList.remove('show'); };
+window.openSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.add('show'); if (window.innerWidth <= 720) document.body.classList.add('sb-panel-open'); } };
+window.closeSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.remove('show'); if (window.innerWidth <= 720) document.body.classList.remove('sb-panel-open'); } };
 
 function updateInputBlockState() {
   const input = document.getElementById('imsgInput'); const sendBtn = document.getElementById('imsgSendBtn'); const plusBtn = document.getElementById('imsgPlusBtn');
@@ -1249,11 +1249,37 @@ async function init() {
   function positionTopMenu() {
     if (!menu || !btnMenu) return;
     const rect = btnMenu.getBoundingClientRect();
+    const isMobile = window.innerWidth <= 720;
+    if (isMobile) {
+      // Full-width drop-up sheet on mobile
+      menu.style.left = '8px';
+      menu.style.right = '8px';
+      menu.style.top = 'auto';
+      menu.style.bottom = 'calc(64px + var(--safe-bottom))';
+      menu.style.width = 'auto';
+      menu.style.maxWidth = 'none';
+      menu.classList.add('drop-up');
+      menu.classList.remove('hidden');
+      btnMenu.setAttribute('aria-expanded', 'true');
+      return;
+    }
     menu.style.right = Math.max(8, window.innerWidth - rect.right) + 'px';
-    menu.style.top = Math.max(8, rect.bottom + 8) + 'px';
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const needsDropUp = spaceBelow < 240 && spaceAbove > spaceBelow;
+    if (needsDropUp) {
+      menu.style.top = 'auto';
+      menu.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+      menu.classList.add('drop-up');
+    } else {
+      menu.style.top = Math.max(8, rect.bottom + 8) + 'px';
+      menu.style.bottom = 'auto';
+      menu.classList.remove('drop-up');
+    }
   }
   function closeTopMenu() {
     menu?.classList.add('hidden');
+    menu?.classList.remove('drop-up');
     btnMenu?.setAttribute('aria-expanded', 'false');
   }
   btnMenu?.addEventListener('click', e => {

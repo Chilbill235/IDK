@@ -1856,3 +1856,255 @@ html { -webkit-text-size-adjust: 100%; }
   .pv2-hero { flex-direction: column; align-items: flex-start; text-align: left; }
   .pv2-display, .pv2-status-row, .pv2-badges { justify-content: flex-start; }
 }
+
+/* ============================================================
+   Mobile profile & settings scroll fixes
+   ============================================================ */
+
+/* Ensure the profile panel (settings-shell) scrolls as a single column on mobile */
+@media (max-width: 720px) {
+  .profile-panel-v2,
+  .settings-panel {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .settings-shell {
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
+  }
+  .settings-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    flex: 1;
+    min-height: 0;
+  }
+  .settings-head {
+    flex-shrink: 0;
+  }
+  .mod-dialog-foot {
+    flex-shrink: 0;
+  }
+  .pv2-body {
+    overflow: visible;
+    min-height: auto;
+  }
+  .pv2-standing {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* Settings dialog mounted via mpMountDialog — fix nested scroll on mobile */
+@media (max-width: 720px) {
+  .modal-overlay .modal {
+    max-height: 94dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal-overlay .modal-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  .stg-wrap {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal-footer, .mod-dialog-foot {
+    position: sticky;
+    bottom: var(--safe-bottom);
+    z-index: 4;
+    background: var(--color-bg-elevated);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+    border-top: 1px solid var(--color-border);
+  }
+  .modal-footer > *, .mod-dialog-foot > * {
+    min-height: 44px;
+  }
+}
+
+/* ============================================================
+   Drop-up tools menu for mobile
+   ============================================================ */
+
+/* Desktop dropdown stays as-is; on mobile the dropdown opens upward
+   when there isn't enough room below, and uses full-width sheet-like layout. */
+.dropdown-menu.drop-up {
+  bottom: calc(var(--topbar-height) + var(--safe-top) + 6px);
+  top: auto;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-top: 1px solid var(--color-border-hover);
+  transform-origin: top;
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, .35);
+}
+
+@media (max-width: 720px) {
+  .dropdown-menu {
+    position: fixed;
+    top: auto;
+    bottom: calc(64px + var(--safe-bottom));
+    left: var(--space-2);
+    right: var(--space-2);
+    width: auto;
+    max-width: none;
+    max-height: 85dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    border-top: 1px solid var(--color-border-hover);
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    box-shadow: 0 -20px 40px rgba(0, 0, 0, .4);
+    animation: sheetUp var(--duration-normal) var(--ease-out) both;
+  }
+  .dropdown-item {
+    min-height: 52px;
+    padding: 12px 14px;
+    border-radius: var(--radius-lg);
+    font-size: var(--font-size-base);
+  }
+  .dropdown-item .dd-ico { font-size: 22px; }
+  .dropdown-item .dd-copy { min-width: 0; }
+  .dropdown-item .dd-title { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+  .dropdown-item .dd-desc { font-size: var(--font-size-xs); }
+  .dropdown-kbd { font-size: 10px; padding: 3px 7px; }
+  .dropdown-divider { height: 1px; margin: 8px var(--space-2); background: var(--color-border); }
+  .dropdown-section { padding: 12px 14px 6px; font-size: 10px; }
+  .dd-header { padding: 14px 14px 8px; }
+  .dd-header .avatar { width: 44px; height: 44px; font-size: 20px; }
+  .dd-header .dd-id strong { font-size: var(--font-size-base); }
+  .dd-header .dd-id span { font-size: var(--font-size-sm); }
+  #topMenu:not(.hidden) {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+  @keyframes sheetUp {
+    from { transform: translateY(100%); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+}
+
+/* Close dropdown when tapping outside on mobile */
+@media (max-width: 720px) {
+  .dropdown-menu.hidden { display: none !important; }
+}
+
+/* Bottom sheet (menuSheet) improvements for mobile */
+@media (max-width: 720px) {
+  .sheet {
+    max-height: 94dvh;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+    border-top: 1px solid var(--color-border-hover);
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  .sheet-body {
+    padding-bottom: calc(var(--space-8) + var(--safe-bottom));
+  }
+  .sheet-body .dropdown-item {
+    min-height: 52px;
+    padding: 12px 16px;
+    font-size: var(--font-size-base);
+    border-radius: var(--radius-lg);
+  }
+  .sheet-body .dropdown-icon { font-size: 22px; }
+  .sheet-header { padding: var(--space-4); border-bottom: 1px solid var(--color-border); }
+  .sheet-header h3 { font-size: var(--font-size-xl); }
+  .sheet-close { width: 40px; height: 40px; font-size: 24px; }
+  .sheet-handle { width: 44px; height: 5px; margin: 12px auto 4px; background: var(--color-border-strong); }
+}
+
+/* Mobile nav button touch targets */
+@media (max-width: 720px) {
+  .mobile-nav-btn {
+    min-height: 60px;
+    padding: 10px 4px;
+  }
+  .mobile-nav-icon { font-size: 24px; }
+}
+
+/* Profile panel mobile hero and tab fixes */
+@media (max-width: 720px) {
+  .pv2-hero { padding: 16px 16px 12px; }
+  .pv2-avatar { width: 72px; height: 72px; font-size: 30px; margin-bottom: 10px; }
+  .pv2-display { font-size: var(--font-size-2xl); }
+  .pv2-tabs { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .pv2-tabs::-webkit-scrollbar { display: none; }
+  .pv2-tab { min-height: 48px; padding: 10px 16px; white-space: nowrap; font-size: var(--font-size-base); }
+  .pv2-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .pv2-stat { padding: 10px 4px; }
+  .pv2-stat-val { font-size: var(--font-size-lg); }
+  .pv2-stat-label { font-size: var(--font-size-xs); }
+  .pv2-bio { font-size: var(--font-size-sm); line-height: 1.5; }
+  .pv2-status-row { gap: 8px; }
+  .mod-dialog-foot { gap: var(--space-3); }
+  .mod-dialog-foot .btn { min-height: 48px; padding: var(--space-3) var(--space-6); font-size: var(--font-size-base); }
+}
+
+/* Small phone: stack stat grid into 2 columns */
+@media (max-width: 420px) {
+  .pv2-stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .dropdown-menu { left: 8px; right: 8px; bottom: calc(64px + var(--safe-bottom)); }
+  .sheet { left: 0; right: 0; }
+}
+
+/* Prevent body scroll when modals/profile panels are open on iOS */
+body.sb-panel-open, body.modal-open {
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* Focus-visible enhancement for mobile keyboard navigation */
+@media (max-width: 720px) {
+  .btn:focus-visible, .icon-btn:focus-visible, .dropdown-item:focus-visible,
+  .tab:focus-visible, .pv2-tab:focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+/* Range slider touch-friendly on mobile */
+@media (max-width: 720px) {
+  .stg-range, .pv2-range, input[type="range"] {
+    min-height: 44px;
+    height: 44px;
+  }
+  .stg-swatch, .pv2-color {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .stg-row, .pv2-group {
+    min-height: 56px;
+    padding: 12px 0;
+  }
+}
+
+/* Ensure settings dialog sections don't get cut off */
+@media (max-width: 720px) {
+  .stg-section { margin-bottom: 18px; }
+  .stg-body > *:last-child { margin-bottom: calc(var(--space-6) + var(--safe-bottom)); }
+  .stg-intro { padding-bottom: var(--space-3); }
+}

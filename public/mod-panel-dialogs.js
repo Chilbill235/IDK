@@ -347,6 +347,7 @@
     const inertState = background.map(element => element.inert);
     background.forEach(element => { element.inert = true; });
     document.body.classList.add('modal-open');
+    if (window.innerWidth <= 720) document.body.classList.add('sb-panel-open');
     let closed = false;
     let busy = false;
 
@@ -356,7 +357,10 @@
       document.removeEventListener('keydown', onKey);
       try { mounted.close(); } catch (e) { overlay.remove(); }
       background.forEach((element, index) => { element.inert = inertState[index]; });
-      if (!document.querySelector('.modal-overlay:not(.hidden)')) document.body.classList.remove('modal-open');
+      if (!document.querySelector('.modal-overlay:not(.hidden)')) {
+        document.body.classList.remove('modal-open');
+        document.body.classList.remove('sb-panel-open');
+      }
       if (previousFocus?.isConnected) previousFocus.focus();
     }
     function onKey(event) {
