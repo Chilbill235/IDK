@@ -632,7 +632,8 @@ async function refreshPresence() {
   window.renderConversationList?.();
 }
 window.refreshPresence = refreshPresence;
-setInterval(refreshPresence, 20000);
+setInterval(refreshPresence, 8000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPresence(); });
 setInterval(() => {
   const now = Date.now();
   const before = state.zombies.length;

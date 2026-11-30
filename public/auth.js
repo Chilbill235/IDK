@@ -940,12 +940,39 @@ window.Auth = (function () {
   }
 
   /* ---------- Heartbeat ---------- */
+  function touchOnline(u) { try { API.touchPresence(u); } catch (_) {} }
+  function touchOffline(u) {
+    if (!u) return;
+    // Best-effort beacon so it still sends while the page is unloading.
+    try {
+      const body = JSON.stringify({ offline: true });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/__sb__/presence/touch', new Blob([body], { type: 'application/json' }));
+        return;
+      }
+    } catch (_) {}
+    try { API.touchPresence(u, { offline: true }); } catch (_) {}
+  }
+
   function startHeartbeat() {
     if (window.__sb_heartbeat_started) return;
     window.__sb_heartbeat_started = true;
-    setInterval(async () => {
-      const u = sessionUser()?.username;
+    const meName = () => sessionUser()?.username;
+    // Mark online immediately on load and whenever the tab becomes visible again.
+    touchOnline(meName());
+    document.addEventListener('visibilitychange', () => {
+      const u = meName();
       if (!u) return;
+      if (document.hidden) touchOffline(u);
+      else touchOnline(u);
+    });
+    window.addEventListener('pagehide', () => touchOffline(meName()));
+    window.addEventListener('beforeunload', () => touchOffline(meName()));
+    setInterval(async () => {
+      const u = meName();
+      if (!u) return;
+      // Don't re-mark online while hidden — we already sent an offline signal.
+      if (document.hidden) return;
       if (await isUserBanned(u)) {
         const banInfo = await getBanInfo(u);
         try { sessionStorage.setItem('sb26_banned_preview', u); sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: u, info: banInfo })); } catch (e) {}
@@ -964,7 +991,7 @@ window.Auth = (function () {
           await unmuteUser(u);
         }
       }
-      try { await API.touchPresence(u); } catch (_) {}
+      touchOnline(u);
     }, HEARTBEAT_MS);
   }
 

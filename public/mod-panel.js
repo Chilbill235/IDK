@@ -474,9 +474,10 @@
   function mp2RenderBans() {
     const bans = mp2State.data.bans;
     if (!bans.length) return mp2Empty('🕊', 'No active bans', 'Accounts you ban will be listed here.');
-    return `<div class="mp2-list">${bans.map(b => `
+    return `<div class="mp2-list">${bans.map((b, i) => `
       <div class="mp2-row">
         <div class="mp2-row-main">
+          <span class="mp2-chip" title="Ban number">#${i}</span>
           ${mp2Avatar(b.username, 'mp2-avatar-md')}
           <div class="mp2-row-id">
             <strong>@${esc(b.username)}</strong>

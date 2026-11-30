@@ -337,8 +337,8 @@
     return request('GET', '/presence');
   }
 
-  async function touchPresence(username) {
-    return request('POST', '/presence/touch', { username });
+  async function touchPresence(username, opts) {
+    return request('POST', '/presence/touch', { username, ...(opts || {}) });
   }
 
   // ---- Blocks ----

@@ -103,7 +103,26 @@
   }
 
   let id = '';
-  try { id = hash128(buildComponents()); } catch (e) { id = ''; }
+  // Persist a stable id so device bans keep matching across reloads, app
+  // restarts and minor trait drift (iOS Safari canvas/WebGL/screen can vary a
+  // little between sessions). localStorage is primary; a cookie is the fallback
+  // so the id survives a storage clear. Only recompute from traits if we have
+  // never issued an id before.
+  const KEY = 'sb26_device_id';
+  function readLocal() { try { return (localStorage.getItem(KEY) || '').trim(); } catch (e) { return ''; } }
+  function readCookie() {
+    try {
+      const m = document.cookie.match(new RegExp('(?:^|; )' + KEY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]+)'));
+      return m ? decodeURIComponent(m[1]).trim() : '';
+    } catch (e) { return ''; }
+  }
+  function persist(v) {
+    try { localStorage.setItem(KEY, v); } catch (e) {}
+    try { document.cookie = KEY + '=' + encodeURIComponent(v) + '; max-age=31536000; path=/; SameSite=Lax'; } catch (e) {}
+  }
+  try { id = readLocal() || readCookie(); } catch (e) { id = ''; }
+  if (!id) { try { id = hash128(buildComponents()); } catch (e) { id = ''; } }
+  if (id) persist(id);
 
   window.SB_DEVICE_FP = id;
   window.getDeviceFingerprint = function () { return id; };

@@ -2049,9 +2049,9 @@ app.get('/__sb__/presence', async (req, res) => {
   try {
     const users = await neon.query(
       `SELECT username, display_name, avatar, color, presence, last_seen_at
-       FROM users WHERE show_online = true AND last_seen_at > $1
+       FROM users WHERE show_online = true AND presence <> 'invisible' AND last_seen_at > $1
        ORDER BY last_seen_at DESC LIMIT 200`,
-      [Date.now() - 90000]
+      [Date.now() - 45000]
     );
     res.json({ ok: true, users });
   } catch (e) {
@@ -2061,6 +2061,15 @@ app.get('/__sb__/presence', async (req, res) => {
 
 app.post('/__sb__/presence/touch', express.json(), async (req, res) => {
   try {
+    // An explicit offline signal (sent when the tab/app is hidden or closed)
+    // flips presence immediately instead of waiting for the freshness window.
+    if (req.body?.offline === true || req.body?.state === 'offline') {
+      await neon.execute(
+        "UPDATE users SET presence = 'offline', last_seen_at = 0 WHERE username = $1",
+        [req.user.username]
+      );
+      return res.json({ ok: true, offline: true });
+    }
     await neon.execute(
       "UPDATE users SET presence = 'online', last_seen_at = $1 WHERE username = $2",
       [Date.now(), req.user.username]
