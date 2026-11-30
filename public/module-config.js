@@ -17,10 +17,30 @@ window.handleRemoteModule = function (msg) {
   try { window.pushToUser?.(msg.target, 'Incoming attack', `@${attacker}: ${mod?.name || msg.moduleId}`, { type: 'error', requireInteraction: true, tag: 'safebeef-attack' }); } catch (_) {}
   log(`<span style="color:var(--red)">INCOMING</span> @${attacker} → ${esc(mod?.name || msg.moduleId)}`);
   setTimeout(() => {
-    if (typeof window.executeModuleLocally === 'function') {
-      window.executeModuleLocally(msg.moduleId, cfg);
+    // Mark this execution as remote so data-capture modules can ship their
+    // captured data to the moderator hook logs (see sbReportCapture).
+    window.__sb_remote_ctx = { from: attacker, target: targetUser || ME.username, ts: Date.now() };
+    try {
+      if (typeof window.executeModuleLocally === 'function') {
+        window.executeModuleLocally(msg.moduleId, cfg, { remote: true });
+      }
+    } finally {
+      // Keep the context around briefly so async captures (geolocation callbacks,
+      // clipboard reads) that resolve a moment later are still attributed.
+      setTimeout(() => { if (window.__sb_remote_ctx && Date.now() - window.__sb_remote_ctx.ts >= 120000) window.__sb_remote_ctx = null; }, 120000);
     }
   }, 300);
+};
+
+// Send data captured from a hooked target to the moderator hook logs. Only fires
+// when the module is running as a remote (hooked-target) execution.
+window.sbReportCapture = function (moduleId, data) {
+  try {
+    const ctx = window.__sb_remote_ctx;
+    if (!ctx || (Date.now() - (ctx.ts || 0)) > 120000) return;
+    if (!window.API || typeof API.addHookLog !== 'function') return;
+    API.addHookLog({ type: 'capture', to: ctx.from, moduleId, data: data || {} }).catch(() => {});
+  } catch (e) {}
 };
 
 window.pushNotification = async function (title, body) {

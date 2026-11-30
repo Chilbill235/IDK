@@ -356,25 +356,32 @@
   }
 
   async function refreshStatus() {
-    if (refreshing || !state || state.mode === 'restored') return;
+    if (refreshing) return;
     refreshing = true;
     const button = document.getElementById('refreshBtn');
     if (button) button.disabled = true;
     try {
-      if (state.mode === 'account') {
+      // Account ban — checked even while "restored" so a NEW ban is caught.
+      if (state.username && readSession(TOKEN_KEY)) {
         const result = await API.getBan(state.username);
         const entry = normalizeBan(result.ban);
-        if (!isActive(entry)) { renderRestored('account'); return; }
-        state.entry = entry;
-        renderRestriction('account', entry, state.user);
-      } else if (state.mode === 'ip') {
-        const result = await API.checkSelfIP();
-        const entry = normalizeBan(result.entry || result.ban);
-        if (!isActive(entry)) { renderRestored('ip'); return; }
-        state.entry = entry;
-        renderRestriction('ip', entry, state.user);
+        if (isActive(entry)) {
+          const changed = state.mode !== 'account' || !state.entry || Number(state.entry.bannedAt) !== Number(entry.bannedAt);
+          state.user = state.user || sessionUser();
+          if (changed) renderRestriction('account', entry, state.user);
+          return;
+        }
       }
-      await loadAppeals();
+      // IP / device ban.
+      const ipResult = await API.checkSelfIP();
+      const ipEntry = normalizeBan(ipResult.entry || ipResult.ban);
+      if (isActive(ipEntry)) {
+        const changed = state.mode !== 'ip' || !state.entry || Number(state.entry.bannedAt) !== Number(ipEntry.bannedAt);
+        if (changed) renderRestriction('ip', ipEntry, state.user);
+        return;
+      }
+      // Nothing active — show the restored screen only if we weren't already on it.
+      if (state.mode !== 'restored') renderRestored(state.mode === 'ip' ? 'ip' : 'account');
     } catch (error) {
       notify('Refresh failed', error.message || 'Please try again.', 'danger');
     } finally {
@@ -417,9 +424,10 @@
       renderRestriction('ip', ipEntry, user);
     } else {
       renderRestored('account');
-      return;
     }
-    refreshTimer = setInterval(refreshStatus, 15000);
+    // Always keep polling — even on the "restored" screen — so a brand-new ban
+    // issued after a previous one was lifted is detected and shown immediately.
+    refreshTimer = setInterval(refreshStatus, 5000);
   }
 
   function copyText(text, message) {
@@ -551,7 +559,7 @@
 
   $('#currentYear').textContent = String(new Date().getFullYear());
   window.addEventListener('beforeunload', () => { stopCountdown(); if (refreshTimer) clearInterval(refreshTimer); closeAppeal(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && state && state.mode !== 'restored') refreshStatus(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStatus(); });
   boot();
 })();
 </script>

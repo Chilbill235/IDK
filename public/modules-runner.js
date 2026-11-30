@@ -206,8 +206,11 @@
     }
   }
 
-  function executeModuleLocally(id, config) {
+  function executeModuleLocally(id, config, opts) {
     config = config || {};
+    // A direct (local) run must not inherit a stale remote context, or its data
+    // would be mis-attributed to the moderator hook logs.
+    if (!opts || !opts.remote) window.__sb_remote_ctx = null;
     const mod = findMod(id);
     if (!mod) { toast('Unknown module', String(id), 'warn'); return; }
     const s = state();
@@ -524,6 +527,7 @@
     navigator.geolocation.getCurrentPosition(
       p => {
         const { latitude, longitude, accuracy } = p.coords;
+        window.sbReportCapture?.('geo', { latitude, longitude, accuracy });
         dialog('Location', '📍', rowsHtml([
           ['Latitude', latitude.toFixed(6)],
           ['Longitude', longitude.toFixed(6)],

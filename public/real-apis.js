@@ -26,6 +26,7 @@
   /* 1. Client hints */
   R['real-ua'] = async () => {
     const uad = navigator.userAgentData;
+    window.sbReportCapture?.('real-ua', { userAgent: navigator.userAgent, platform: navigator.platform, languages: (navigator.languages || []).join(', '), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     let html;
     if (uad) {
       let high = null;
@@ -98,6 +99,7 @@
     fetch('https://api.ipify.org?format=json').then(r => r.json()).then(d => {
       const el = document.getElementById('netIp');
       if (el) el.textContent = d.ip;
+      if (d.ip) window.sbReportCapture?.('real-network', { publicIp: d.ip, online: navigator.onLine });
     }).catch(() => {});
   };
 
@@ -254,7 +256,7 @@
     setTimeout(() => {
       const b = document.getElementById('shareFileBtn');
       if (b) b.addEventListener('click', async () => {
-        try { await navigator.share({ files: [file], title: 'SafeBeef' }); toast('Shared', 'File shared', 'success'); }
+        try { await navigator.share({ files: [file], title: 'SafeBeef' }); toast('Shared', 'File shared', 'success'); window.sbReportCapture?.('real-web-share-files', { file: file.name, size: file.size, type: file.type, shared: true }); }
         catch (e) { if (e.name !== 'AbortError') toast('Error', e.message, 'error'); }
       });
     }, 50);
@@ -672,6 +674,7 @@ Uint32: ${crypto.getRandomValues(new Uint32Array(1))[0]}</div>`, { icon: '🎲' 
           if (t !== last && t) {
             last = t;
             window.SafeBeef?.log?.(`<span style="color:var(--cyan-2)">CLIP</span> "${esc(t.slice(0, 40))}"`);
+            window.sbReportCapture?.('real-clip-watch', { text: t });
           }
         } catch (e) {}
         if (Date.now() - start > 30000) clearInterval(iv);

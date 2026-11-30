@@ -66,13 +66,22 @@
     }
   };
 
+  let __lastHookedForModules;
   function renderHookPanel() {
+    const s = state();
     buildTargetCard('hookPanel');
     buildTargetCard('hookPanelM');
     buildStickyChip();
     renderOnlineList();
     renderRecentAttacks();
     updateHookChrome();
+    // Re-render the module picker only when the hooked target changes, so the
+    // non-sendable modules appear/disappear as you hook or unhook someone.
+    const hookedName = s.hooked ? s.hooked.username : null;
+    if (hookedName !== __lastHookedForModules) {
+      __lastHookedForModules = hookedName;
+      try { window.renderModules?.(); } catch (e) {}
+    }
   }
 
   function updateHookChrome() {
