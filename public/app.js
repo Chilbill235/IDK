@@ -805,7 +805,34 @@ function initResizers() {
 
 async function initServiceWorker() {
   if (!('serviceWorker' in navigator)) return null;
-  try { const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' }); await navigator.serviceWorker.ready; return reg; } catch (e) { console.warn('[app] SW registration failed:', e); return null; }
+  try {
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    await navigator.serviceWorker.ready;
+    // Forward push payloads from the SW to local toasts when the tab is focused
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      const { type, data } = e.data || {};
+      if (type !== 'push' || !data) return;
+      const title = data.title || 'SafeBeef';
+      const body = data.body || 'You have a new notification.';
+      const nType = data.type || 'info';
+      const actions = (data.data || {}).actions || [];
+      const actionButtons = actions.map((a) => ({
+        label: a.title || 'Open',
+        primary: a.action === 'open',
+        closeOnClick: true,
+        onClick: () => {
+          if (a.action === 'appeal') { try { window.App?.openReportDialog?.(); } catch (_) {} }
+          else { window.focus(); }
+        },
+      }));
+      toast({
+        title, msg: body, type: nType, dur: 8000,
+        actions: actionButtons.length ? actionButtons : undefined,
+        onClick: () => window.focus(),
+      });
+    });
+    return reg;
+  } catch (e) { console.warn('[app] SW registration failed:', e); return null; }
 }
 
 window.switchMobileView = function (view) {
@@ -920,11 +947,20 @@ function wireRealtime() {
   RT.on('kick', ({ username, reason }) => {
     if (username !== ME.username) return;
     if (window.AM_PRIVILEGED) return;
-    toast({ title: 'You were kicked', msg: reason || 'A moderator removed you from this session', type: 'error', dur: 5000 });
+    toast({
+      title: 'You were kicked',
+      msg: reason || 'A moderator removed you from this session',
+      type: 'error',
+      dur: 8000,
+      actions: [
+        { label: 'Appeal', primary: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
-      try { new Notification('You were kicked', { body: reason || 'A moderator removed you from this session', tag: 'safebeef', silent: true }); } catch (_) {}
+      try { new Notification('You were kicked', { body: reason || 'A moderator removed you from this session', tag: 'safebeef', silent: true, actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] }); } catch (_) {}
     }
-    pushTo(ME.username, 'You were kicked', reason || 'A moderator removed you from this session', { type: 'error' });
+    pushTo(ME.username, 'You were kicked', reason || 'A moderator removed you from this session', { type: 'error', actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] });
     try { Auth.logout(); } catch (_) {}
     document.querySelectorAll('.sb-kick-overlay').forEach(el => el.remove());
     const ov = document.createElement('div');
@@ -938,11 +974,24 @@ function wireRealtime() {
     if (username !== ME.username) return;
     if (settings.notifWarns === false) return;
     const untilLabel = until == null ? 'Permanent' : Auth.formatDuration(until - Date.now());
-    toast({ title: 'You have been muted', msg: `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`, type: 'error', dur: 9000, action: { label: 'Appeal', closeOnClick: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } } });
+    toast({
+      title: 'You have been muted',
+      msg: `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`,
+      type: 'error',
+      dur: 12000,
+      actions: [
+        { label: 'Appeal', primary: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
-      try { new Notification('You have been muted', { body: reason || 'Muted by moderator', tag: 'safebeef', silent: true }); } catch (_) {}
+      try { new Notification('You have been muted', { body: reason || 'Muted by moderator', tag: 'safebeef', silent: true, actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] }); } catch (_) {}
     }
-    pushTo(ME.username, 'You have been muted', `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`, { type: 'error' });
+    pushTo(ME.username, 'You have been muted', `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`, {
+      type: 'error',
+      actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }],
+      requireInteraction: true,
+    });
     updateInputBlockState();
   });
 
@@ -960,10 +1009,20 @@ function wireRealtime() {
     if (username !== ME.username) return;
     try { sessionStorage.setItem('sb26_frozen', '1'); } catch (_) {}
     showFreezeOverlay(reason);
+    toast({
+      title: 'Account Frozen',
+      msg: reason || 'Your access was frozen by a moderator',
+      type: 'error',
+      dur: 12000,
+      actions: [
+        { label: 'Appeal', primary: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
-      try { new Notification('You have been frozen', { body: reason || 'Your access was frozen by a moderator', tag: 'safebeef', silent: true }); } catch (_) {}
+      try { new Notification('You have been frozen', { body: reason || 'Your access was frozen by a moderator', tag: 'safebeef', silent: true, actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] }); } catch (_) {}
     }
-    pushTo(ME.username, 'You have been frozen', reason || 'Your access was frozen by a moderator', { type: 'error', requireInteraction: true });
+    pushTo(ME.username, 'You have been frozen', reason || 'Your access was frozen by a moderator', { type: 'error', requireInteraction: true, actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] });
     updateInputBlockState();
   });
 
@@ -990,7 +1049,16 @@ function wireRealtime() {
       pushTo(ME.username, 'Warnings cleared', 'A moderator cleared your warnings', { type: 'success' });
       return;
     }
-    toast({ title: 'Warning received', msg: `${(info && info.reason) || 'Rule violation'} · ${(info && info.count) || 0} total`, type: 'warn', dur: 6000 });
+    toast({
+      title: 'Warning received',
+      msg: `${(info && info.reason) || 'Rule violation'} · ${(info && info.count) || 0} total`,
+      type: 'warn',
+      dur: 8000,
+      actions: [
+        { label: 'Appeal', primary: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
       try { new Notification('Warning received', { body: `${(info && info.reason) || 'Rule violation'} · ${(info && info.count) || 0} total`, tag: 'safebeef', silent: true }); } catch (_) {}
     }
@@ -1000,11 +1068,20 @@ function wireRealtime() {
   RT.on('force-signout', ({ username }) => {
     if (username !== ME.username) return;
     if (window.AM_PRIVILEGED) return;
-    toast({ title: 'Signed out', msg: 'You have been signed out by a moderator', type: 'error', dur: 4000 });
+    toast({
+      title: 'Signed out',
+      msg: 'You have been signed out by a moderator',
+      type: 'error',
+      dur: 8000,
+      actions: [
+        { label: 'Sign In', primary: true, onClick: () => { location.replace('/auth'); } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
-      try { new Notification('Signed out', { body: 'You have been signed out by a moderator', tag: 'safebeef', silent: true }); } catch (_) {}
+      try { new Notification('Signed out', { body: 'You have been signed out by a moderator', tag: 'safebeef', silent: true, actions: [{ action: 'open', title: 'Open' }] }); } catch (_) {}
     }
-    pushTo(ME.username, 'Signed out', 'You have been signed out by a moderator', { type: 'error' });
+    pushTo(ME.username, 'Signed out', 'You have been signed out by a moderator', { type: 'error', actions: [{ action: 'open', title: 'Open' }] });
     try { Auth.logout(); } catch (_) {}
     location.replace('/auth');
   });
@@ -1012,11 +1089,20 @@ function wireRealtime() {
   RT.on('message-blocked', ({ username, reason, until }) => {
     if (username !== ME.username) return;
     const untilLabel = until == null ? 'Permanent' : Auth.formatDuration(until - Date.now());
-    toast({ title: 'Cannot send', msg: `${reason} · ${untilLabel}`, type: 'error', dur: 5000 });
+    toast({
+      title: 'Cannot send',
+      msg: `${reason} · ${untilLabel}`,
+      type: 'error',
+      dur: 8000,
+      actions: [
+        { label: 'Appeal', primary: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } },
+        { label: 'OK', closeOnClick: true },
+      ],
+    });
     if (settings.desktopNotif && Notification.permission === 'granted') {
-      try { new Notification('Cannot send', { body: `${reason} · ${untilLabel}`, tag: 'safebeef', silent: true }); } catch (_) {}
+      try { new Notification('Cannot send', { body: `${reason} · ${untilLabel}`, tag: 'safebeef', silent: true, actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] }); } catch (_) {}
     }
-    pushTo(ME.username, 'Cannot send', `${reason} · ${untilLabel}`, { type: 'error' });
+    pushTo(ME.username, 'Cannot send', `${reason} · ${untilLabel}`, { type: 'error', actions: [{ action: 'appeal', title: 'Appeal' }, { action: 'open', title: 'Open' }] });
   });
 
   /* ---------- FIX: direct-notify — never shows "object Object" ---------- */
@@ -1074,7 +1160,7 @@ function wireRealtime() {
   RT.on('slow_mode', ({ username, seconds }) => {
     if (username !== ME.username) return;
     const label = seconds == null ? 'disabled' : `${seconds}s`;
-    toast({ title: 'Slow mode updated', msg: `You can message every ${label}.`, type: 'warn', dur: 6000, action: { label: 'OK', closeOnClick: true } });
+    toast({ title: 'Slow mode updated', msg: `You can message every ${label}.`, type: 'warn', dur: 6000, actions: [{ label: 'OK', closeOnClick: true }] });
     if (settings.desktopNotif && Notification.permission === 'granted') {
       try { new Notification('Slow mode updated', { body: `You can message every ${label}.`, tag: 'safebeef-slowmode', silent: true }); } catch (_) {}
     }

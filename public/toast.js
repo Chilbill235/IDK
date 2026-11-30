@@ -169,9 +169,11 @@
       <div class="toast-content">
         <div class="toast-title">${esc(pending.title || '')}</div>
         ${pending.msg ? `<div class="toast-message">${esc(pending.msg)}</div>` : ''}
-        ${pending.action
-          ? `<div class="toast-actions"><button class="toast-action" type="button">${esc(pending.action.label || 'Action')}</button></div>`
-          : (pending.onClick ? `<div class="toast-action-hint">${esc(pending.clickHint || 'Tap to open')}</div>` : '')}
+        ${pending.actions && pending.actions.length
+          ? `<div class="toast-actions">${pending.actions.map(a => `<button class="toast-action${a.primary ? ' primary' : ''}${a.danger ? ' danger' : ''}${a.success ? ' success' : ''}" type="button" data-act="${esc(a.label || '')}">${esc(a.label || 'Action')}</button>`).join('')}</div>`
+          : pending.action
+            ? `<div class="toast-actions"><button class="toast-action primary" type="button">${esc(pending.action.label || 'Action')}</button></div>`
+            : (pending.onClick ? `<div class="toast-action-hint">${esc(pending.clickHint || 'Tap to open')}</div>` : '')}
       </div>
       <span class="toast-badge" hidden>1</span>
       <button class="toast-close" aria-label="Dismiss notification" type="button">✕</button>
@@ -183,7 +185,7 @@
     const handle = {
       el, title: pending.title, msg: pending.msg, type: type,
       dur: pending.dur, onClick: pending.onClick, action: pending.action,
-      clickHint: pending.clickHint, autoTimer: null, closed: false,
+      actions: pending.actions, clickHint: pending.clickHint, autoTimer: null, closed: false,
       count: 1, _createdAt: Date.now(), close: null, update: null,
     };
 
@@ -191,7 +193,16 @@
     const closeBtn = el.querySelector('.toast-close');
     if (closeBtn) closeBtn.onclick = e => { e.stopPropagation(); handle.close(); };
 
-    if (pending.onClick) {
+    if (pending.actions && pending.actions.length) {
+      el.querySelectorAll('.toast-action').forEach((btn, i) => {
+        const act = pending.actions[i];
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          try { act.onClick?.(); } catch (err) {}
+          if (act.closeOnClick !== false) handle.close();
+        });
+      });
+    } else if (pending.onClick) {
       el.addEventListener('click', e => {
         if (e.target.closest('.toast-close') || e.target.closest('.toast-action')) return;
         if (handle._swiping) return;
@@ -358,6 +369,7 @@
         dur: titleOrOpts.dur != null ? titleOrOpts.dur : 3800,
         onClick: titleOrOpts.onClick, clickHint: titleOrOpts.clickHint,
         action: titleOrOpts.action,
+        actions: titleOrOpts.actions,
         dedupe: titleOrOpts.dedupe !== false,
         crossTabDedup: titleOrOpts.crossTabDedup !== false,
         _onMount: titleOrOpts._onMount,

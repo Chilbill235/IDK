@@ -53,6 +53,17 @@ self.addEventListener('push', (e) => {
   e.waitUntil(
     self.registration.showNotification(data.title || 'SafeBeef', notificationOptions)
   );
+
+  // Forward the push payload to any open window so it can show a local toast
+  // even while the tab is focused (browser won't show a system notification
+  // for a focused page).
+  try {
+    self.clients.matchAll({ type: 'window' }).then((clients) => {
+      clients.forEach((c) => {
+        c.postMessage({ type: 'push', data });
+      });
+    });
+  } catch (_) {}
 });
 
 self.addEventListener('notificationclick', (e) => {
