@@ -234,6 +234,7 @@
 
   window.runModule = runModule;
   window.executeModuleLocally = executeModuleLocally;
+  window.isModuleLocalOnly = isLocalOnly;
 
   /* ------------------------------------------------------------------ *
    *  Network utilities

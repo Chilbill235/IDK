@@ -101,6 +101,29 @@
 
   window.renderHookListV28 = function () { renderHookPanel(); };
 
+  function moduleMatrixHTML(h) {
+    const reg = window.MODULE_REGISTRY || [];
+    const can = [];
+    const cant = [];
+    for (const m of reg) {
+      if (window.isModuleLocalOnly && window.isModuleLocalOnly(m)) cant.push(m);
+      else can.push(m);
+    }
+    const chip = (m, sendable) => sendable
+      ? `<button type="button" class="hook-mod-chip" data-mod="${esc(m.id)}" title="Send ${esc(m.name)} to @${esc(h.username)}"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></button>`
+      : `<span class="hook-mod-chip is-local" title="${esc(m.name)} runs on your device only — it can't be sent"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></span>`;
+    const group = (cls, title, dot, list) => `
+      <div class="hook-mod-group ${cls}">
+        <div class="hook-mod-head"><span class="hook-mod-dot"></span><span class="hook-mod-title">${title}</span><span class="hook-mod-count">${list.length}</span></div>
+        ${list.length ? `<div class="hook-mod-grid">${list.map(m => chip(m, cls === 'can')).join('')}</div>` : `<div class="hook-mod-none">None</div>`}
+      </div>`;
+    return `
+      <div class="hook-mod">
+        ${group('can', 'Can send', '', can)}
+        ${group('cant', "Can't send · runs on your device", '', cant)}
+      </div>`;
+  }
+
   function buildTargetCard(id) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -125,7 +148,11 @@
         <div class="hook-mini-actions">
           <button class="hook-mini-btn danger" title="Unhook" aria-label="Unhook ${esc(h.username)}">✕</button>
         </div>
-      </div>`;
+      </div>
+      ${moduleMatrixHTML(h)}`;
+    el.querySelectorAll('.hook-mod-chip[data-mod]').forEach(btn => {
+      btn.onclick = () => window.runModule?.(btn.dataset.mod);
+    });
   }
 
   function buildStickyChip() {

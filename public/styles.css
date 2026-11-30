@@ -626,6 +626,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .hook-recent-name { flex: 1; min-width: 0; overflow: hidden; color: var(--color-text-primary); text-overflow: ellipsis; white-space: nowrap; }
 .hook-recent-time { color: var(--color-text-muted); font-family: var(--font-mono); }
 
+/* Hook module sendability matrix (can / can't send to target) */
+.hook-mod { display: flex; flex-direction: column; gap: 10px; margin: 8px var(--space-3) var(--space-3); }
+.hook-mod-group { padding: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.hook-mod-group.can { border-color: color-mix(in srgb, var(--color-green) 40%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-green) 12%, var(--color-surface)), var(--color-surface)); }
+.hook-mod-group.cant { border-color: color-mix(in srgb, var(--color-red) 30%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-red) 8%, var(--color-surface)), var(--color-surface)); }
+.hook-mod-head { display: flex; align-items: center; gap: 7px; margin-bottom: 9px; }
+.hook-mod-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; }
+.hook-mod-group.can .hook-mod-dot { background: var(--color-green); box-shadow: 0 0 6px color-mix(in srgb, var(--color-green) 70%, transparent); }
+.hook-mod-group.cant .hook-mod-dot { background: var(--color-red); box-shadow: 0 0 6px color-mix(in srgb, var(--color-red) 60%, transparent); }
+.hook-mod-title { flex: 1; min-width: 0; color: var(--color-text-primary); font-size: 11px; font-weight: var(--font-weight-bold); }
+.hook-mod-count { display: grid; place-items: center; min-width: 20px; height: 18px; padding: 0 6px; border-radius: var(--radius-full); font-family: var(--font-mono); font-size: 10px; font-weight: var(--font-weight-bold); }
+.hook-mod-group.can .hook-mod-count { background: color-mix(in srgb, var(--color-green) 20%, transparent); color: var(--color-green); }
+.hook-mod-group.cant .hook-mod-count { background: color-mix(in srgb, var(--color-red) 18%, transparent); color: var(--color-red); }
+.hook-mod-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 168px; overflow-y: auto; }
+.hook-mod-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px 5px 6px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: var(--color-bg-elevated); color: var(--color-text-primary); font-size: 11px; font-weight: var(--font-weight-semibold); cursor: pointer; transition: transform var(--duration-fast), background var(--duration-fast), border-color var(--duration-fast), box-shadow var(--duration-fast); }
+.hook-mod-chip:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--color-green) 55%, var(--color-border)); background: color-mix(in srgb, var(--color-green) 14%, var(--color-bg-elevated)); box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--color-green) 80%, transparent); }
+.hook-mod-chip:active { transform: translateY(0); }
+.hook-mod-ico { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-full); background: var(--color-surface); font-size: 11px; }
+.hook-mod-chip.is-local { cursor: not-allowed; opacity: .62; color: var(--color-text-secondary); }
+.hook-mod-chip.is-local:hover { transform: none; border-color: var(--color-border); background: var(--color-bg-elevated); box-shadow: none; }
+.hook-mod-chip.is-local .hook-mod-ico { filter: grayscale(.5); }
+.hook-mod-name { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hook-mod-none { padding: 2px; color: var(--color-text-muted); font-size: 10px; font-style: italic; }
+
 .modules-search { display: flex; align-items: center; gap: 9px; flex: 0 0 auto; padding: 12px var(--space-5); border-bottom: 1px solid var(--color-border); background: linear-gradient(180deg, color-mix(in srgb, var(--color-bg-elevated) 88%, transparent), color-mix(in srgb, var(--color-bg-elevated) 62%, transparent)); backdrop-filter: blur(14px); }
 .modules-search-icon { color: var(--color-text-muted); font-size: 13px; }
 .modules-search-input { flex: 1; min-width: 0; height: 38px; padding: 0 13px; border: 1px solid var(--color-border); border-radius: var(--radius-md); outline: none; background: color-mix(in srgb, var(--color-surface) 84%, transparent); color: var(--color-text-primary); font-size: var(--font-size-sm); transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out); }
