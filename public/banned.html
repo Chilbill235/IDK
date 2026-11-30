@@ -133,6 +133,7 @@
       reason: markerAt >= 0 ? reason.slice(0, markerAt) : reason,
       decisionReason: markerAt >= 0 ? reason.slice(markerAt + RESPONSE_MARKER.length) : '',
       status: row.status || 'pending',
+      banRef: row.ban_ref || '',
       createdAt: Number(row.created_at || Date.now()),
       handledAt: row.handled_at == null ? null : Number(row.handled_at),
       handledBy: row.handled_by || null,
@@ -314,7 +315,14 @@
     if (!state || state.mode === 'restored' || !readSession(TOKEN_KEY)) return;
     try {
       const result = await API.getAppeals();
-      state.appeals = (result.appeals || []).map(normalizeAppeal).filter((appeal) => appeal.target === targetForState());
+      // Only show appeals tied to THIS specific restriction (ban_ref === current
+      // ban id). A stale approved/denied appeal from an earlier ban must never
+      // appear on a new restriction the user didn't appeal.
+      const currentBan = state.banId;
+      state.appeals = (result.appeals || [])
+        .map(normalizeAppeal)
+        .filter((appeal) => appeal.target === targetForState() && appeal.banRef && appeal.banRef === currentBan)
+        .sort((a, b) => b.createdAt - a.createdAt);
       renderAppealStatus();
     } catch (_) {}
   }
@@ -523,7 +531,7 @@
       submit.textContent = 'Submitting…';
       errorBox.hidden = true;
       try {
-        await API.createAppeal({ target: targetForState(), reason });
+        await API.createAppeal({ target: targetForState(), reason, banRef: state.banId });
         closeAppeal();
         await loadAppeals();
         notify('Appeal submitted', 'A moderator will review your case.', 'success');

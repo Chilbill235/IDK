@@ -1626,6 +1626,7 @@ app.post('/__sb__/appeals', express.json(), async (req, res) => {
   const { target, reason } = req.body || {};
   const cleanTarget = String(target || '').trim().replace(/^@/, '');
   const cleanReason = String(reason || '').trim();
+  const banRef = String(req.body?.banRef || req.body?.ban_ref || '').trim().slice(0, 100) || null;
   if (!cleanTarget || cleanReason.length < 10 || cleanReason.length > 1000) {
     return res.status(400).json({ error: 'Appeal must be 10–1,000 characters' });
   }
@@ -1646,16 +1647,18 @@ app.post('/__sb__/appeals', express.json(), async (req, res) => {
       ban = await activeBan(cleanTarget);
     }
     if (!ban) return res.status(400).json({ error: 'No active ban to appeal' });
+    // One pending appeal per specific restriction (ban_ref), so a fresh ban gets
+    // a fresh appeal slot and approvals never carry over to a different ban.
     const pending = await neon.queryOne(
-      'SELECT id FROM reports WHERE reporter = $1 AND reported = $2 AND status = $3 AND reason LIKE $4 LIMIT 1',
-      [req.user.username, cleanTarget, 'pending', APPEAL_PREFIX + '%']
+      'SELECT id FROM reports WHERE reporter = $1 AND reported = $2 AND status = $3 AND reason LIKE $4 AND ban_ref IS NOT DISTINCT FROM $5 LIMIT 1',
+      [req.user.username, cleanTarget, 'pending', APPEAL_PREFIX + '%', banRef]
     );
     if (pending) return res.status(409).json({ error: 'You already have a pending appeal' });
     const appeal = await neon.queryOne(
-      `INSERT INTO reports (reporter, reported, reason, message_id, status, created_at)
-       VALUES ($1, $2, $3, 'appeal', 'pending', $4)
+      `INSERT INTO reports (reporter, reported, reason, message_id, status, created_at, ban_ref)
+       VALUES ($1, $2, $3, 'appeal', 'pending', $4, $5)
        RETURNING *`,
-      [req.user.username, cleanTarget, APPEAL_PREFIX + cleanReason, Date.now()]
+      [req.user.username, cleanTarget, APPEAL_PREFIX + cleanReason, Date.now(), banRef]
     );
     res.json({ ok: true, appeal });
   } catch (e) {
@@ -1724,6 +1727,7 @@ app.post('/__sb__/reports/:id/resolve', express.json(), requireModerator, async 
   try {
     const existing = await neon.queryOne('SELECT * FROM reports WHERE id = $1', [id]);
     if (!existing) return res.status(404).json({ error: 'Report not found' });
+    const alreadyResolved = existing.status !== 'pending';
     const finalReason = decisionReason
       ? `${existing.reason || ''}\n\nModerator response: ${decisionReason}`
       : existing.reason;
@@ -1731,7 +1735,10 @@ app.post('/__sb__/reports/:id/resolve', express.json(), requireModerator, async 
       'UPDATE reports SET status = $1, handled_by = $2, handled_at = $3, reason = $4 WHERE id = $5 RETURNING *',
       [status, req.user.username, Date.now(), finalReason, id]
     );
-    if (status === 'approved' && existing.message_id === APPEAL_MARKER) {
+    // One-time application: only lift a restriction the first time an appeal is
+    // approved. Re-resolving an already handled appeal never re-applies, so
+    // approvals can't "mix up" and affect a different/later restriction.
+    if (!alreadyResolved && status === 'approved' && existing.message_id === APPEAL_MARKER) {
       if (String(existing.reported).startsWith('ip:')) {
         await neon.execute('UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true', [normalizeIp(existing.reported.slice(3))]);
         ipBanCache.clear();
