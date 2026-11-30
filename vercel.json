@@ -3,7 +3,7 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
-    { "source": "/__sb__/(.*)", "destination": "/api/index.js" }
+    { "source": "/__sb__/(.*)", "destination": "/api" }
   ],
   "functions": {
     "api/index.js": {
