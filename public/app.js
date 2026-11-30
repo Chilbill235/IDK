@@ -61,6 +61,10 @@ window.addEventListener('error', e => {
 });
 
 const me = window.Auth ? Auth.current() : null;
+if (me) {
+  if (!me.username) { location.replace('/auth'); }
+  if (!me.display) me.display = me.display_name || me.username || '';
+}
 let sessionToken = null;
 try { sessionToken = localStorage.getItem('sb26_token') || sessionStorage.getItem('sb26_token'); } catch (e) {}
 if (!me || !sessionToken) { location.replace('/auth'); }
@@ -1256,7 +1260,7 @@ async function init() {
   refreshPresence();
   await initServiceWorker();
   log(`SafeBeef v83 — ${(window.MODULE_REGISTRY || []).length} modules ready.`);
-  toast({ title: `Welcome, ${me.display}`, msg: window.AM_PRIVILEGED ? 'Moderator tools are ready' : 'Ctrl+K for command palette', type: 'success', dur: 4000 });
+  toast({ title: `Welcome, ${me.display || me.username || 'back'}`, msg: window.AM_PRIVILEGED ? 'Moderator tools are ready' : 'Ctrl+K for command palette', type: 'success', dur: 4000 });
 
   // Periodic sync with server (every 30 seconds)
   setInterval(() => {

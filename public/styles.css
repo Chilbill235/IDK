@@ -1674,3 +1674,34 @@ html.is-booting { overflow: hidden; }
 @media (max-width: 1080px) {
   .topbar .sb-clock { display: none; }
 }
+
+/* ============================================================
+   UX polish — additive, low-risk improvements (mobile + a11y)
+   ============================================================ */
+html { -webkit-text-size-adjust: 100%; }
+
+/* Clear, consistent keyboard focus for accessibility */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent, #3ddbd0);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Small screens: no horizontal page scroll, comfortable tap targets,
+   scrollable dialogs, and 16px inputs to stop iOS auto-zoom. */
+@media (max-width: 640px) {
+  body { overflow-x: hidden; }
+  .btn { min-height: 40px; }
+  .modal, .modal-overlay .modal, .appeal-modal, .cmd-panel {
+    max-height: 88dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  input, textarea, select { font-size: 16px; }
+  .page, .page-inner { padding-left: 14px; padding-right: 14px; }
+}
+
+/* Touch devices: give icon-only controls a larger hit area. */
+@media (pointer: coarse) {
+  .ipban-copy, .tb-icon, .topbar-icon { min-width: 40px; min-height: 40px; }
+}

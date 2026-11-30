@@ -46,9 +46,16 @@ window.Auth = (function () {
       if (!raw) return null;
       try {
         const value = JSON.parse(raw);
-        return value && typeof value === 'object' ? value : { username: raw };
+        if (value && typeof value === 'object') {
+          // Always expose a display name so the UI never renders "undefined"
+          // after a ban is lifted or a partial session was persisted.
+          if (!value.display) value.display = value.display_name || value.username || '';
+          if (!value.username && value.display) value.username = value.display;
+          return value;
+        }
+        return { username: raw, display: raw };
       } catch (e) {
-        return { username: raw };
+        return { username: raw, display: raw };
       }
     } catch (e) { return null; }
   }
