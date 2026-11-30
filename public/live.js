@@ -21,6 +21,15 @@
     emitDebounced('stats', null, 120);
   }
 
+  // The Live topics above have no subscribers, so the poll also drives the
+  // actual UI refresh directly. The mod panel reloads by reopening (which
+  // re-fetches bans, IP bans, mutes, etc.).
+  function refreshModPanel() {
+    if (!window.AM_PRIVILEGED) return;
+    const panel = document.querySelector('.mod-panel');
+    if (panel) { panel.remove(); try { window.openModPanel?.(); } catch (e) {} }
+  }
+
   let pollInterval = null;
   let lastChangeId = 0;
 
@@ -31,11 +40,14 @@
       try {
         const res = await API.getChanges(lastChangeId, 50);
         if (res.changes && res.changes.length) {
+          let modDirty = false;
+          let selfBan = null;
           for (const change of res.changes) {
             lastChangeId = change.id;
             switch (change.table_name) {
               case 'users': emit('userList'); emit('modPanel'); emit('profile'); break;
               case 'bans': emit('bans'); emit('userList'); emit('modPanel'); emit('auditLog'); emitDebounced('stats', null, 100); break;
+              case 'ip_bans': emit('ipbans'); emit('bans'); emit('modPanel'); emit('userList'); break;
               case 'mutes': emit('mutes'); emit('userList'); emit('modPanel'); break;
               case 'warnings': emit('warnings'); emit('userList'); emit('modPanel'); emitDebounced('stats', null, 100); break;
               case 'frozen_users': emit('frozen'); emit('userList'); emit('modPanel'); break;
@@ -48,6 +60,21 @@
               case 'blocks': emit('blocks'); emit('chat'); emit('userList'); break;
               case 'user_settings': emit('settings'); emit('userList'); break;
             }
+            const t = change.table_name;
+            if (['bans', 'ip_bans', 'mutes', 'warnings', 'frozen_users', 'slow_mode', 'reports'].includes(t)) modDirty = true;
+            const uname = String(change.username || '').toLowerCase();
+            const meName = String((window.ME && window.ME.username) || '').toLowerCase();
+            if (t === 'bans' && change.op === 'create' && uname && uname === meName && !window.AM_PRIVILEGED) selfBan = change.username;
+          }
+          if (selfBan) {
+            try { window.RT?.emit?.('ban-changed', { username: selfBan }); } catch (e) {}
+          } else if (modDirty) {
+            refreshModPanel();
+          }
+          if (modDirty || selfBan) {
+            window.renderConversationList?.();
+            window.renderHookListV28?.();
+            window.updateOnlineCount?.();
           }
         }
       } catch (e) {

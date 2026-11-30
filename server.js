@@ -16,6 +16,19 @@ require('dotenv/config');
 // Neon client (Data API + Auth + S3)
 const neon = require('./lib/neon.js');
 
+/* Best-effort change log so clients can live-update (bans, mutes, IP bans,
+   etc.) by polling /__sb__/changes. Never blocks or fails the caller. */
+async function recordChange(table, op, recordId, username, meta) {
+  try {
+    await neon.execute(
+      'INSERT INTO db_changes (table_name, op, record_id, username, meta, created_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6)',
+      [table, op, recordId != null ? String(recordId) : null, username || null, meta ? JSON.stringify(meta) : null, Date.now()]
+    );
+  } catch (e) {
+    console.error('[changes] recordChange failed:', e.message);
+  }
+}
+
 const PUBLIC_ROOT = path.join(__dirname, 'public');
 const ON_VERCEL = Boolean(process.env.VERCEL);
 // Vercel's Express runtime proxies to port 3000 when the app listens itself.
@@ -843,6 +856,7 @@ app.post('/__sb__/auth/ban', express.json(), requireModerator, async (req, res) 
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
+    await recordChange('bans', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent });
     res.json({ ok: true, ban });
   } catch (e) {
     res.status(500).json({ error: 'Failed to ban user' });
@@ -855,6 +869,7 @@ app.post('/__sb__/auth/unban', express.json(), requireModerator, async (req, res
   if (!await validateModerationTarget(req, res, username)) return;
   try {
     await neon.execute('UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true', [username]);
+    await recordChange('bans', 'delete', username, req.user.username, { action: 'unban' });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to unban user' });
@@ -893,6 +908,7 @@ app.post('/__sb__/auth/mute', express.json(), requireModerator, async (req, res)
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
+    await recordChange('mutes', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent });
     res.json({ ok: true, mute });
   } catch (e) {
     if (e?.code === '42P01') return res.status(503).json({ error: 'Mute storage is not migrated yet. Run npm run db:migrate.' });
@@ -906,6 +922,7 @@ app.post('/__sb__/auth/unmute', express.json(), requireModerator, async (req, re
   if (!await validateModerationTarget(req, res, username)) return;
   try {
     await neon.execute('UPDATE mutes SET is_active = false, updated_at = EXTRACT(EPOCH FROM NOW())::BIGINT * 1000 WHERE username = $1', [username]);
+    await recordChange('mutes', 'delete', username, req.user.username, { action: 'unmute' });
     res.json({ ok: true });
   } catch (e) {
     if (e?.code === '42P01') return res.status(503).json({ error: 'Mute storage is not migrated yet. Run npm run db:migrate.' });
@@ -952,6 +969,7 @@ app.post('/__sb__/auth/warn', express.json(), requireModerator, async (req, res)
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), req.user.username, Date.now(), expiresAt ? Number(expiresAt) : null]
     );
+    await recordChange('warnings', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500) });
     res.json({ ok: true, warning });
   } catch (e) {
     res.status(500).json({ error: 'Failed to add warning' });
@@ -963,6 +981,7 @@ app.post('/__sb__/auth/warnings/:username/clear', requireModerator, async (req, 
   if (!await validateModerationTarget(req, res, username)) return;
   try {
     await neon.execute('DELETE FROM warnings WHERE username = $1', [username]);
+    await recordChange('warnings', 'delete', username, req.user.username, { action: 'clear_warnings' });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to clear warnings' });
@@ -1005,6 +1024,7 @@ app.post('/__sb__/auth/freeze', express.json(), requireModerator, async (req, re
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), req.user.username, Date.now()]
     );
+    await recordChange('frozen_users', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500) });
     res.json({ ok: true, frozen });
   } catch (e) {
     res.status(500).json({ error: 'Failed to freeze user' });
@@ -1017,6 +1037,7 @@ app.post('/__sb__/auth/unfreeze', express.json(), requireModerator, async (req, 
   if (!await validateModerationTarget(req, res, username)) return;
   try {
     await neon.execute('DELETE FROM frozen_users WHERE username = $1', [username]);
+    await recordChange('frozen_users', 'delete', username, req.user.username, { action: 'unfreeze' });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to unfreeze user' });
@@ -1052,6 +1073,7 @@ app.post('/__sb__/auth/slowmode', express.json(), requireModerator, async (req, 
        RETURNING *`,
       [username, Math.floor(interval), req.user.username, Date.now()]
     );
+    await recordChange('slow_mode', 'create', username, req.user.username, { seconds: Math.floor(interval) });
     res.json({ ok: true, slowmode: slow });
   } catch (e) {
     res.status(500).json({ error: 'Failed to set slow mode' });
@@ -1064,6 +1086,7 @@ app.post('/__sb__/auth/slowmode/clear', express.json(), requireModerator, async 
   if (!await validateModerationTarget(req, res, username)) return;
   try {
     await neon.execute('DELETE FROM slow_mode WHERE username = $1', [username]);
+    await recordChange('slow_mode', 'delete', username, req.user.username, { action: 'clear_slowmode' });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to clear slow mode' });
@@ -1161,6 +1184,7 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
     ipBanTableMissing = false;
     if (cleanIp) ipBanCache.delete(cleanIp);
     if (cleanFp) fpBanCache.delete(cleanFp);
+    await recordChange('ip_bans', 'create', cleanIp || cleanFp, req.user.username, { ip: cleanIp || null, fingerprint: cleanFp || null, reason: reason.slice(0, 500) });
     res.json({ ok: true, ban });
   } catch (e) {
     console.error('[ip-ban] ban failed:', e.message);
@@ -1185,6 +1209,7 @@ app.post('/__sb__/ip-ban/unban', express.json(), requireModerator, async (req, r
     }
     ipBanCache.clear();
     fpBanCache.clear();
+    await recordChange('ip_bans', 'delete', id != null && id !== '' ? id : (cleanIp || cleanFp), req.user.username, { action: 'unban', ip: cleanIp || null, fingerprint: cleanFp || null });
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to unban' });
@@ -1975,8 +2000,19 @@ app.get('/__sb__/storage/list', async (req, res) => {
 // Live Updates
 // ---------------------------------------------------------------------------
 app.get('/__sb__/changes', async (req, res) => {
-  // For now, return empty - can be extended with change tracking
-  res.json({ ok: true, changes: [] });
+  res.set('Cache-Control', 'no-store');
+  try {
+    const since = Number(req.query.since) || 0;
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const changes = await neon.query(
+      'SELECT id, table_name, op, record_id, username, meta, created_at FROM db_changes WHERE id > $1 ORDER BY id ASC LIMIT $2',
+      [since, limit]
+    );
+    res.json({ ok: true, changes: changes || [] });
+  } catch (e) {
+    // Never break the live poll if change tracking is unavailable.
+    res.json({ ok: true, changes: [] });
+  }
 });
 
 app.get('/__sb__/presence', async (req, res) => {
