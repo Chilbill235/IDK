@@ -680,11 +680,12 @@ window.renderRecentModules = renderRecentModules;
 function renderModules(filter = '') {
   const q = filter.trim().toLowerCase();
   const grouped = {};
-  // When a target is hooked, hide the modules that can't be sent to them
-  // (local-only: fetchable / Network / Live Data) so the picker only shows
-  // modules that will actually run on the hooked user.
+  // Network / Live Data modules can't be sent to a target and just clutter the
+  // picker, so they're always hidden (~19 modules). When a target is hooked we
+  // also hide the remaining local-only modules (fetchable) that can't run there.
   const hooked = !!(window.SafeBeef && window.SafeBeef.state && window.SafeBeef.state.hooked);
   (window.MODULE_REGISTRY || []).forEach(m => {
+    if (m.cat === 'Network' || m.cat === 'Live Data') return;
     if (hooked && typeof window.isModuleLocalOnly === 'function' && window.isModuleLocalOnly(m)) return;
     if (q && !(m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.id.toLowerCase().includes(q))) return;
     (grouped[m.cat] = grouped[m.cat] || []).push(m);
