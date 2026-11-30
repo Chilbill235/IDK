@@ -92,7 +92,7 @@
 <a href="#main-workspace" class="skip-link">Skip to main content</a>
 
 <header class="topbar" role="banner">
-  <div class="topbar-brand" onclick="switchMobileView('modules')">
+  <div class="topbar-brand" onclick="if(window.innerWidth <= 820) switchMobileView('modules')">
     <div class="topbar-logo">SB</div>
     <div class="topbar-title"><strong>SafeBeef</strong><span>v84</span></div>
   </div>
@@ -1342,6 +1342,15 @@
 
   window.App = window.App || {};
   window.App.openProfile = () => window.openProfile();
+  window.App.openSettings = () => window.openSettings?.();
+  window.App.openStats = () => window.openStats?.();
+  window.App.openModPanel = () => window.openModPanel?.();
+  window.App.openChat = () => window.openChat?.();
+  window.App.openCommandPalette = () => window.openCommandPalette?.();
+  window.App.openReportDialog = () => window.openReportDialog?.();
+  window.App.testPush = () => window.testPush?.();
+  window.App.logout = () => window.Auth?.logout?.();
+  window.App.refreshModules = () => window.renderModules?.();
 })();
 </script>
 </body>

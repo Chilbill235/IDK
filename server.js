@@ -827,7 +827,7 @@ async function activeVpnBlock(ip) {
   if (cached && Date.now() - cached.at < VPn_BLOCK_CACHE_TTL) return cached.ban;
   try {
     const ban = await neon.queryOne(
-      'SELECT * FROM vpn_blocks WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      'SELECT * FROM vpn_blocks WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY blocked_at DESC LIMIT 1',
       [ip, Date.now()]
     );
     if (vpnBlockCache.size > 1000) vpnBlockCache.clear();

@@ -347,7 +347,7 @@
     const inertState = background.map(element => element.inert);
     background.forEach(element => { element.inert = true; });
     document.body.classList.add('modal-open');
-    if (window.innerWidth <= 720) document.body.classList.add('sb-panel-open');
+    if (window.innerWidth <= 820) document.body.classList.add('sb-panel-open');
     let closed = false;
     let busy = false;
 

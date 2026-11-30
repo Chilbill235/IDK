@@ -847,8 +847,8 @@ window.switchMobileView = function (view) {
     button.setAttribute('aria-pressed', String(active));
   });
 };
-window.openSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.add('show'); if (window.innerWidth <= 720) document.body.classList.add('sb-panel-open'); } };
-window.closeSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.remove('show'); if (window.innerWidth <= 720) document.body.classList.remove('sb-panel-open'); } };
+window.openSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.add('show'); if (window.innerWidth <= 820) document.body.classList.add('sb-panel-open'); } };
+window.closeSheet = function (id) { const sheet = document.getElementById(id); if (sheet) { sheet.classList.remove('show'); if (window.innerWidth <= 820) document.body.classList.remove('sb-panel-open'); } };
 
 function updateInputBlockState() {
   const input = document.getElementById('imsgInput'); const sendBtn = document.getElementById('imsgSendBtn'); const plusBtn = document.getElementById('imsgPlusBtn');
@@ -1356,7 +1356,7 @@ async function init() {
   function positionTopMenu() {
     if (!menu || !btnMenu) return;
     const rect = btnMenu.getBoundingClientRect();
-    const isMobile = window.innerWidth <= 720;
+    const isMobile = window.innerWidth <= 820;
     if (isMobile) {
       // Full-width drop-up sheet on mobile
       menu.style.left = '8px';
@@ -1418,7 +1418,7 @@ async function init() {
   window.addEventListener('keydown', () => { state.keys++; ['statKeys', 'statKeysM'].forEach(id => { const el = $(id); if (el) el.textContent = state.keys; }); });
   window.addEventListener('click', () => { state.clicks++; ['statClicks', 'statClicksM'].forEach(id => { const el = $(id); if (el) el.textContent = state.clicks; }); });
   initResizers(); initChannel(); wireRealtime(); renderModules(); renderRecentModules();
-  window.renderHookPanelV28?.(); window.renderConversationList?.(); window.computeUnread?.(); wireConsole();
+  window.renderHookListV28?.(); window.renderConversationList?.(); window.computeUnread?.(); wireConsole();
   window.updateChatBadge?.(); window.wireChatUI?.(); updateInputBlockState(); updateOnlineCount(); autoDeleteOldMessages();
   refreshPresence();
   await initServiceWorker();
@@ -1611,6 +1611,24 @@ setInterval(() => {
     fail();
   }
   window.__sbBootMs = Math.round(performance.now() - startedAt);
+
+  // Ensure window.App has all methods referenced from HTML onclick handlers
+  window.App = window.App || {};
+  const appAliases = {
+    openProfile: window.openProfile,
+    openSettings: window.openSettings,
+    openStats: window.openStats,
+    openModPanel: window.openModPanel,
+    openChat: window.openChat,
+    openCommandPalette: window.openCommandPalette,
+    openReportDialog: window.openReportDialog,
+    testPush: window.testPush,
+    logout: () => window.Auth?.logout?.(),
+    refreshModules: window.renderModules,
+  };
+  for (const [key, fn] of Object.entries(appAliases)) {
+    if (typeof fn === 'function') window.App[key] = fn;
+  }
 })();
 
 try { window.SB_Maintenance && SB_Maintenance.startWatcher(); } catch (e) {}

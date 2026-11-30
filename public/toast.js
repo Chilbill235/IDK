@@ -28,7 +28,7 @@
 
   const prefersReducedMotion = () =>
     window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isMobile = () => window.innerWidth <= 640;
+  const isMobile = () => window.innerWidth <= 820;
   const maxVisible = () => isMobile() ? MAX_VISIBLE_MOBILE : MAX_VISIBLE_DESKTOP;
 
   /* Smart adaptive positioning: picks the best corner based on screen size
@@ -37,7 +37,7 @@
   function bestToastPosition() {
     const w = window.innerWidth;
     if (w <= 480) return 'full-bottom';
-    if (w <= 640) return 'bottom-center';
+    if (w <= 820) return 'bottom-center';
     return 'top-right';
   }
 
