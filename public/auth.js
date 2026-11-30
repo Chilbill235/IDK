@@ -976,7 +976,9 @@ window.Auth = (function () {
       if (await isUserBanned(u)) {
         const banInfo = await getBanInfo(u);
         try { sessionStorage.setItem('sb26_banned_preview', u); sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: u, info: banInfo })); } catch (e) {}
-        forgetSession();
+        // Keep the session: /banned needs it to identify the user and show the
+        // actual restriction. Clearing it here made the page lose the username
+        // and falsely render "Restriction lifted" (and log the user out).
         location.replace('/banned');
         return;
       }

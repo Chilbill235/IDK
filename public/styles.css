@@ -701,12 +701,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .stat-label { color: var(--color-text-muted); font-size: 8.5px; font-weight: var(--font-weight-semibold); letter-spacing: .04em; text-transform: uppercase; }
 
 .mobile-views, .mobile-nav { display: none; }
-.sheet { position: fixed; right: 0; bottom: 0; left: 0; z-index: calc(var(--z-modal) + 10); display: flex; flex-direction: column; max-height: 85dvh; padding-bottom: var(--safe-bottom); border: 1px solid var(--color-border-hover); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--color-surface-elevated); box-shadow: var(--shadow-xl); transform: translateY(105%); visibility: hidden; transition: transform var(--duration-normal) var(--ease-out), visibility var(--duration-normal); }
+.sheet { position: fixed; right: 0; bottom: 0; left: 0; z-index: calc(var(--z-modal) + 10); display: flex; flex-direction: column; max-height: 85dvh; overflow: hidden; padding-bottom: var(--safe-bottom); border: 1px solid var(--color-border-hover); border-bottom: 0; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--color-surface-elevated); box-shadow: var(--shadow-xl); transform: translateY(105%); visibility: hidden; transition: transform var(--duration-normal) var(--ease-out), visibility var(--duration-normal); }
 .sheet.show { transform: translateY(0); visibility: visible; }
 .sheet-handle { width: 38px; height: 4px; margin: 9px auto 2px; border-radius: var(--radius-full); background: var(--color-border-strong); cursor: pointer; }
 .sheet-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
 .sheet-header h3, .sheet-title { margin: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
-.sheet-body { flex: 1; overflow-y: auto; padding: var(--space-3) var(--space-4) var(--space-5); }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: var(--space-3) var(--space-4) var(--space-5); }
 .sheet-body .dropdown-item { min-height: 42px; }
 .sheet-title-group { display: flex; flex-direction: column; }
 .sheet-subtitle { color: var(--color-text-muted); font-size: var(--font-size-xs); }
