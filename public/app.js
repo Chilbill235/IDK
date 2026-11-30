@@ -1169,12 +1169,12 @@ function initChannel() {
 let _lastActivity = Date.now();
 ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(evt => { window.addEventListener(evt, () => { _lastActivity = Date.now(); }, { passive: true }); });
 setInterval(async () => {
-  const mins = parseInt(settings.autoLogoutMin, 10); if (!mins || mins < 1) return;
-  if (Date.now() - _lastActivity > mins * 60000) {
+  const mins = parseInt(settings.autoLogoutMin, 10); if (mins && mins >= 1 && Date.now() - _lastActivity > mins * 60000) {
     try { await Auth.logout(); } catch (_) {}
     try { sessionStorage.setItem('sb26_autologout', '1'); } catch (_) {}
     location.replace('/auth');
   }
+  try { autoDeleteOldMessages(); } catch (_) {}
 }, 30000);
 
 function autoDeleteOldMessages() {
