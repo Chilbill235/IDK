@@ -296,10 +296,15 @@ Object.assign(window.SafeBeef, {
   state,
   refresh: () => {
     try { 
-      // Check sessionStorage for ban preview (set by realtime events) - sync check
+      // A ban preview may be cached from a realtime event. Verify it against the
+      // server before redirecting — a stale flag (e.g. after an unban) must not
+      // keep bouncing the user to /banned when they save settings/profile.
       const bannedPreview = sessionStorage.getItem('sb26_banned_preview');
       if (bannedPreview && bannedPreview === me.username && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
-        location.replace('/banned'); return;
+        API.getBan(me.username).then((r) => {
+          if (r && r.ban && r.ban.is_active) { location.replace('/banned'); return; }
+          try { sessionStorage.removeItem('sb26_banned_preview'); sessionStorage.removeItem('sb26_banned_info'); } catch (e) {}
+        }).catch(() => {});
       }
     } catch (_) {}
     window.refreshPrivilegeFlags?.();

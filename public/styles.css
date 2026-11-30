@@ -1804,3 +1804,19 @@ html { -webkit-text-size-adjust: 100%; }
 @media (pointer: coarse) {
   .dropdown-item, .cmd-item, .sheet-body .dropdown-item { min-height: 44px; }
 }
+
+/* Profile / settings readability + reachability on small screens */
+@media (max-width: 720px) {
+  .pv2-tab { min-height: 46px; }
+  .pv2-seg button, .pv2-color, .pv2-emoji { min-height: 40px; min-width: 40px; }
+  .pv2-body { padding: 14px 14px calc(var(--space-6) + var(--safe-bottom)); }
+  .pv2-input, .pv2-select, .pv2-textarea { font-size: 16px; }
+  .pv2-row, .pv2-field { margin-bottom: 14px; }
+  .settings-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 16px calc(var(--space-6) + var(--safe-bottom)); }
+  .settings-section { margin-bottom: 20px; }
+  .modal-card, .modal-body { max-height: 92dvh; }
+}
+@media (max-width: 420px) {
+  .pv2-stats { grid-template-columns: repeat(2, 1fr); }
+  .pv2-hero { flex-direction: column; align-items: flex-start; }
+}
