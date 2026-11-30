@@ -908,7 +908,7 @@ app.post('/__sb__/auth/mute', express.json(), requireModerator, async (req, res)
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
-    await recordChange('mutes', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent });
+    await recordChange('mutes', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent, until: permanent ? null : Date.now() + duration });
     res.json({ ok: true, mute });
   } catch (e) {
     if (e?.code === '42P01') return res.status(503).json({ error: 'Mute storage is not migrated yet. Run npm run db:migrate.' });

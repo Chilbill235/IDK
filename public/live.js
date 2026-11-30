@@ -32,14 +32,21 @@
 
   let pollInterval = null;
   let lastChangeId = 0;
+  let primed = false;
 
   function startLivePolling() {
     if (pollInterval) return;
     pollInterval = setInterval(async () => {
       if (!window.Auth?.current()) return;
       try {
-        const res = await API.getChanges(lastChangeId, 50);
-        if (res.changes && res.changes.length) {
+        const res = await API.getChanges(lastChangeId, primed ? 50 : 200);
+        if (!primed) {
+          // First poll establishes a baseline so historical moderation events
+          // never replay as spurious toasts on load.
+          const maxId = (res.changes || []).reduce((m, c) => Math.max(m, Number(c.id) || 0), lastChangeId);
+          lastChangeId = Math.max(lastChangeId, maxId);
+          primed = true;
+        } else if (res.changes && res.changes.length) {
           let modDirty = false;
           let selfBan = null;
           for (const change of res.changes) {
@@ -62,9 +69,26 @@
             }
             const t = change.table_name;
             if (['bans', 'ip_bans', 'mutes', 'warnings', 'frozen_users', 'slow_mode', 'reports'].includes(t)) modDirty = true;
-            const uname = String(change.username || '').toLowerCase();
+            // The affected user is the record target (record_id); change.username
+            // is the moderator who acted. Fire real-time toasts for the target.
+            const target = String(change.record_id || '').toLowerCase();
             const meName = String((window.ME && window.ME.username) || '').toLowerCase();
-            if (t === 'bans' && change.op === 'create' && uname && uname === meName && !window.AM_PRIVILEGED) selfBan = change.username;
+            const isMe = target && target === meName;
+            const meta = change.meta && typeof change.meta === 'object' ? change.meta : {};
+            if (isMe) {
+              if (t === 'bans' && change.op === 'create' && !window.AM_PRIVILEGED) selfBan = change.username || change.record_id;
+              else if (t === 'bans' && change.op === 'delete') { try { window.RT?.emit?.('ban-cleared', {}); } catch (e) {} }
+              else if (t === 'mutes' && change.op === 'create') { try { window.RT?.emit?.('mute', { username: change.record_id, until: meta.until ?? null, reason: meta.reason || 'Muted by moderator' }); } catch (e) {} }
+              else if (t === 'mutes' && change.op === 'delete') { try { window.RT?.emit?.('unmute', { username: change.record_id }); } catch (e) {} }
+              else if (t === 'warnings' && change.op === 'create') {
+                try {
+                  window.RT?.emit?.('warn-changed', { username: change.record_id, reason: meta.reason || '' });
+                  window.toast?.({ title: 'You received a warning', msg: meta.reason || 'A moderator issued you a warning.', type: 'error', dur: 6000 });
+                } catch (e) {}
+              } else if (t === 'frozen_users' && change.op === 'create') {
+                try { window.toast?.({ title: 'Account frozen', msg: meta.reason || 'A moderator froze your account.', type: 'error', dur: 6000 }); } catch (e) {}
+              }
+            }
           }
           if (selfBan) {
             try { window.RT?.emit?.('ban-changed', { username: selfBan }); } catch (e) {}
