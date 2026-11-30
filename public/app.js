@@ -938,7 +938,7 @@ function wireRealtime() {
     if (username !== ME.username) return;
     if (settings.notifWarns === false) return;
     const untilLabel = until == null ? 'Permanent' : Auth.formatDuration(until - Date.now());
-    toast({ title: 'You have been muted', msg: `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`, type: 'error', dur: 6000 });
+    toast({ title: 'You have been muted', msg: `${reason || 'Muted by moderator'}${until == null ? '' : ' · ' + untilLabel + ' remaining'}`, type: 'error', dur: 9000, action: { label: 'Appeal', closeOnClick: true, onClick: () => { try { window.App?.openReportDialog?.(); } catch (e) {} } } });
     if (settings.desktopNotif && Notification.permission === 'granted') {
       try { new Notification('You have been muted', { body: reason || 'Muted by moderator', tag: 'safebeef', silent: true }); } catch (_) {}
     }
@@ -1069,6 +1069,17 @@ function wireRealtime() {
     if (username !== ME.username && username !== '__ALL__') return;
     if (window.AM_PRIVILEGED && username === '__ALL__') return;
     location.reload();
+  });
+
+  RT.on('slow_mode', ({ username, seconds }) => {
+    if (username !== ME.username) return;
+    const label = seconds == null ? 'disabled' : `${seconds}s`;
+    toast({ title: 'Slow mode updated', msg: `You can message every ${label}.`, type: 'warn', dur: 6000, action: { label: 'OK', closeOnClick: true } });
+    if (settings.desktopNotif && Notification.permission === 'granted') {
+      try { new Notification('Slow mode updated', { body: `You can message every ${label}.`, tag: 'safebeef-slowmode', silent: true }); } catch (_) {}
+    }
+    pushTo(ME.username, 'Slow mode updated', `You can message every ${label}.`, { type: 'warn' });
+    try { window.renderConversationList?.(); } catch (e) {}
   });
 }
 

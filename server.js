@@ -46,8 +46,8 @@ async function sendPushToUser(username, payload) {
     const notification = JSON.stringify({
       title: payload.title || 'SafeBeef',
       body: payload.body || 'You have a new notification.',
-      icon: payload.icon || '/manifest.json',
-      badge: payload.badge || '/manifest.json',
+      icon: payload.icon || '/favicon.ico',
+      badge: payload.badge || '/favicon.ico',
       vibrate: payload.vibrate || [200, 100, 200],
       tag: payload.tag || 'safebeef',
       renotify: payload.renotify !== false,
@@ -1055,7 +1055,8 @@ app.post('/__sb__/auth/warn', express.json(), requireModerator, async (req, res)
        RETURNING *`,
       [username, String(reason).trim().slice(0, 500), req.user.username, Date.now(), expiresAt ? Number(expiresAt) : null]
     );
-    await recordChange('warnings', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500) });
+    const _wc = await neon.queryOne('SELECT COUNT(*)::int AS c FROM warnings WHERE username = $1 AND (expires_at IS NULL OR expires_at > $2)', [username, Date.now()]);
+    await recordChange('warnings', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), count: Number(_wc?.c || 0) });
     try {
       await sendPushToUser(username, {
         title: 'Warning Received',
@@ -1197,6 +1198,15 @@ app.post('/__sb__/auth/slowmode', express.json(), requireModerator, async (req, 
       [username, Math.floor(interval), req.user.username, Date.now()]
     );
     await recordChange('slow_mode', 'create', username, req.user.username, { seconds: Math.floor(interval) });
+    try {
+      await sendPushToUser(username, {
+        title: 'Slow mode enabled',
+        body: `You can only send a message every ${Math.floor(interval)} seconds.`,
+        tag: `safebeef-slowmode-${username}`,
+        url: './',
+        data: { type: 'slowmode', username, seconds: Math.floor(interval) },
+      });
+    } catch (e) {}
     res.json({ ok: true, slowmode: slow });
   } catch (e) {
     res.status(500).json({ error: 'Failed to set slow mode' });
@@ -1210,6 +1220,15 @@ app.post('/__sb__/auth/slowmode/clear', express.json(), requireModerator, async 
   try {
     await neon.execute('DELETE FROM slow_mode WHERE username = $1', [username]);
     await recordChange('slow_mode', 'delete', username, req.user.username, { action: 'clear_slowmode' });
+    try {
+      await sendPushToUser(username, {
+        title: 'Slow mode removed',
+        body: 'You can send messages normally again.',
+        tag: `safebeef-slowmode-clear-${username}`,
+        url: './',
+        data: { type: 'slowmode-clear', username },
+      });
+    } catch (e) {}
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to clear slow mode' });
@@ -2479,7 +2498,9 @@ app.patch('/__sb__/auth/maintenance', express.json(), requireModerator, async (r
 function affectedRows(result) {
   if (Array.isArray(result)) return result.length;
   if (result && Array.isArray(result.rows)) return result.rows.length;
-  return Number(result && result.rowCount) || 0;
+  if (result && typeof result.rowCount === 'number') return result.rowCount;
+  if (result && typeof result.length === 'number') return result.length;
+  return 0;
 }
 
 app.get('/__sb__/admin/info', requireModerator, async (req, res) => {

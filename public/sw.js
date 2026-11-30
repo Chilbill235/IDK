@@ -4,7 +4,7 @@
    ========================================================================== */
 
 const CACHE_NAME = 'safebeef-v84';
-const ICON_SVG = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5CxPC90ZXh0Pjwvc3ZnPg==';
+const ICON_SVG = '/favicon.ico';
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

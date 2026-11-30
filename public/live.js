@@ -61,6 +61,7 @@
               case 'chat_messages': emitDebounced('chat', null, 80); emitDebounced('stats', null, 150); break;
               case 'hook_logs': emit('hookPanel'); emitDebounced('stats', null, 150); break;
               case 'reports': emit('modPanel'); emitDebounced('stats', null, 100); break;
+              case 'appeals': emit('appeals'); emit('modPanel'); emitDebounced('stats', null, 100); break;
               case 'maintenance_state':
                 emit('maintenance');
                 // Real-time: if maintenance was just enabled, non-moderators are
@@ -74,7 +75,7 @@
               case 'user_settings': emit('settings'); emit('userList'); break;
             }
             const t = change.table_name;
-            if (['bans', 'ip_bans', 'mutes', 'warnings', 'frozen_users', 'slow_mode', 'reports'].includes(t)) modDirty = true;
+            if (['bans', 'ip_bans', 'mutes', 'warnings', 'frozen_users', 'slow_mode', 'reports', 'appeals'].includes(t)) modDirty = true;
             // The affected user is the record target (record_id); change.username
             // is the moderator who acted. Fire real-time toasts for the target.
             const target = String(change.record_id || '').toLowerCase();
@@ -88,8 +89,9 @@
               else if (t === 'mutes' && change.op === 'delete') { try { window.RT?.emit?.('unmute', { username: change.record_id }); } catch (e) {} }
               else if (t === 'warnings' && change.op === 'create') {
                 try {
-                  window.RT?.emit?.('warn-changed', { username: change.record_id, reason: meta.reason || '' });
-                  window.toast?.({ title: 'You received a warning', msg: meta.reason || 'A moderator issued you a warning.', type: 'error', dur: 6000 });
+                  const info = { reason: meta.reason || '', count: Number(meta.count || 0) };
+                  window.RT?.emit?.('warn-changed', { username: change.record_id, info });
+                  window.toast?.({ title: 'You received a warning', msg: `${meta.reason || 'A moderator issued you a warning.'} · ${info.count} total`, type: 'warn', dur: 6000 });
                 } catch (e) {}
               } else if (t === 'frozen_users' && change.op === 'create') {
                 try { sessionStorage.setItem('sb26_frozen', '1'); } catch (e) {}
@@ -145,6 +147,12 @@
     RT.on('message-blocked', () => { emit('userList'); emit('modPanel'); });
     RT.on('broadcast', () => { emit('broadcast'); });
     RT.on('settings-changed', () => { emit('settings'); emit('userList'); });
+    RT.on('appeals', () => {
+      emit('appeals'); emit('modPanel'); emit('stats');
+      if (window.AM_PRIVILEGED) {
+        try { toast({ title: 'New appeal', msg: 'A ban appeal awaits moderator review', type: 'warning', dur: 8000, onClick: () => { try { window.Live?.emit?.('modPanel'); } catch (e) {} }, clickHint: 'View appeals' }); } catch (e) {}
+      }
+    });
     RT.on('push-subscription', () => { emit('push'); });
   }
 

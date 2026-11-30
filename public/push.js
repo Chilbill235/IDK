@@ -39,6 +39,8 @@
       type: payload.type || 'info',
       tag: payload.tag || 'safebeef',
       url: payload.url || './',
+      icon: payload.icon || '/favicon.ico',
+      badge: payload.badge || '/favicon.ico',
       data: payload.data || {},
       requireInteraction: payload.requireInteraction === true,
       silent: payload.silent === true,

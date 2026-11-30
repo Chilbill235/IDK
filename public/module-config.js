@@ -55,10 +55,10 @@ window.pushNotification = async function (title, body) {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg && reg.active) {
-        await reg.showNotification(title, { body, vibrate: [200, 100, 200] });
+        await reg.showNotification(title, { body, icon: '/favicon.ico', badge: '/favicon.ico', vibrate: [200, 100, 200] });
         return toast('Sent', '', 'success');
       }
     }
-    new Notification(title, { body });
+    new Notification(title, { body, icon: '/favicon.ico', badge: '/favicon.ico' });
   } catch (e) { toast('Failed', e.message, 'error'); }
 };

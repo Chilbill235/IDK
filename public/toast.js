@@ -1,23 +1,25 @@
 /* ==========================================================================
    toast.js — SafeBeef v84 Enhanced
-   - Responsive positioning: below topbar on desktop/tablet, full-width on mobile
+   - Responsive positioning: top-right on desktop, full-width bottom on mobile
    - Modern polished toast UI with progress, badges, actions, swipe-to-dismiss
    - Cross-tab dedup via localStorage
    - Sound support with user preference
    - Full-screen announcement modal for mod broadcasts
    - Queue management with priority
+   - Uses favicon.ico as toast icon for all types
    ========================================================================== */
 (function () {
   'use strict';
 
-  const ICONS = { info: 'ℹ', success: '✓', warning: '⚠', danger: '✕', purple: '★', message: '💬', loading: '○' };
-  const MAX_VISIBLE_DESKTOP = 3;
+  const FAVICON_URL = '/favicon.ico';
+  const TYPE_ICON = { info: 'info', success: 'success', warning: 'warning', warn: 'warning', danger: 'danger', error: 'danger', purple: 'purple', message: 'message', loading: 'loading' };
+  const MAX_VISIBLE_DESKTOP = 4;
   const MAX_VISIBLE_MOBILE = 2;
   const MAX_QUEUE = 30;
   const DEDUP_WINDOW_MS = 1500;
   const CROSSTAB_TTL_MS = 2500;
   const CROSSTAB_LOG_KEY = 'sb26_toast_log';
-  const PRIORITY = { danger: 3, warning: 2, message: 2, success: 1, purple: 1, loading: 1, info: 0 };
+  const PRIORITY = { danger: 3, error: 3, warning: 2, warn: 2, message: 2, success: 1, purple: 1, loading: 1, info: 0 };
 
   let container = null;
   const queue = [];
@@ -88,7 +90,8 @@
   }
 
   function buildDedupKey(pending) {
-    return `${pending.type || 'info'}|${pending.title || ''}|${pending.msg || ''}`;
+    const type = TYPE_ICON[pending.type] || 'info';
+    return `${type}|${pending.title || ''}|${pending.msg || ''}`;
   }
 
   function tryDedup(pending) {
@@ -112,7 +115,7 @@
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const vol = window.settings?.volume ?? 0.5;
-      if (type === 'danger') {
+      if (type === 'danger' || type === 'error') {
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(440, ctx.currentTime);
         osc.frequency.setValueAtTime(330, ctx.currentTime + 0.1);
@@ -154,14 +157,15 @@
   function mountToast(pending) {
     const c = getContainer();
     const el = document.createElement('div');
-    el.className = 'toast ' + (pending.type || 'info');
+    const type = TYPE_ICON[pending.type] || 'info';
+    el.className = 'toast ' + type;
     if (pending.onClick) el.classList.add('clickable');
     if (pending.action) el.classList.add('has-action');
-    el.setAttribute('role', pending.type === 'danger' ? 'alert' : 'status');
-    el.setAttribute('aria-live', pending.type === 'danger' ? 'assertive' : 'polite');
+    el.setAttribute('role', type === 'danger' || type === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', type === 'danger' || type === 'error' ? 'assertive' : 'polite');
 
     el.innerHTML = `
-      <div class="toast-icon" aria-hidden="true">${ICONS[pending.type] || ICONS.info}</div>
+      <div class="toast-icon" aria-hidden="true"><img src="${FAVICON_URL}" alt="" decoding="async"></div>
       <div class="toast-content">
         <div class="toast-title">${esc(pending.title || '')}</div>
         ${pending.msg ? `<div class="toast-message">${esc(pending.msg)}</div>` : ''}
@@ -169,22 +173,23 @@
           ? `<div class="toast-actions"><button class="toast-action" type="button">${esc(pending.action.label || 'Action')}</button></div>`
           : (pending.onClick ? `<div class="toast-action-hint">${esc(pending.clickHint || 'Tap to open')}</div>` : '')}
       </div>
-      <span class="toast-badge" hidden>×1</span>
-      <button class="toast-close" aria-label="Dismiss notification" type="button">×</button>
+      <span class="toast-badge" hidden>1</span>
+      <button class="toast-close" aria-label="Dismiss notification" type="button">✕</button>
       ${pending.dur > 0 ? `<div class="toast-progress" style="animation-duration:${pending.dur}ms"></div>` : ''}
     `;
 
     c.appendChild(el);
 
     const handle = {
-      el, title: pending.title, msg: pending.msg, type: pending.type,
+      el, title: pending.title, msg: pending.msg, type: type,
       dur: pending.dur, onClick: pending.onClick, action: pending.action,
       clickHint: pending.clickHint, autoTimer: null, closed: false,
       count: 1, _createdAt: Date.now(), close: null, update: null,
     };
 
     handle.close = () => removeToast(handle);
-    el.querySelector('.toast-close').onclick = e => { e.stopPropagation(); handle.close(); };
+    const closeBtn = el.querySelector('.toast-close');
+    if (closeBtn) closeBtn.onclick = e => { e.stopPropagation(); handle.close(); };
 
     if (pending.onClick) {
       el.addEventListener('click', e => {
@@ -269,11 +274,12 @@
           el.querySelector('.toast-content').appendChild(div);
         }
       }
-      if (newType && ICONS[newType]) {
-        handle.type = newType;
-        el.className = 'toast ' + newType + (pending.onClick ? ' clickable' : '') + (pending.action ? ' has-action' : '');
-        const ic = el.querySelector('.toast-icon');
-        if (ic) ic.textContent = ICONS[newType] || ICONS.info;
+      if (newType && TYPE_ICON[newType]) {
+        const nt = TYPE_ICON[newType];
+        handle.type = nt;
+        el.className = 'toast ' + nt + (pending.onClick ? ' clickable' : '') + (pending.action ? ' has-action' : '');
+        el.setAttribute('role', nt === 'danger' || nt === 'error' ? 'alert' : 'status');
+        el.setAttribute('aria-live', nt === 'danger' || nt === 'error' ? 'assertive' : 'polite');
       }
       if (handle.autoTimer) { clearTimeout(handle.autoTimer); handle.autoTimer = null; }
       const bar = el.querySelector('.toast-progress');
@@ -286,7 +292,7 @@
     };
 
     // Play sound
-    playToastSound(pending.type);
+    playToastSound(handle.type);
 
     dedupRegistry.set(buildDedupKey(pending), handle);
     activeToasts.push(handle);
@@ -298,7 +304,7 @@
     const badge = handle.el.querySelector('.toast-badge');
     if (!badge) return;
     handle.count = (handle.count || 1) + 1;
-    badge.textContent = '×' + handle.count;
+    badge.textContent = String(handle.count);
     badge.hidden = false;
     const bar = handle.el.querySelector('.toast-progress');
     if (bar && handle.dur > 0) {
@@ -316,7 +322,7 @@
     if (handle.autoTimer) { clearTimeout(handle.autoTimer); handle.autoTimer = null; }
     const idx = activeToasts.indexOf(handle);
     if (idx !== -1) activeToasts.splice(idx, 1);
-    const key = buildDedupKey(handle);
+    const key = buildDedupKey({ type: handle.type, title: handle.title, msg: handle.msg });
     if (dedupRegistry.get(key) === handle) dedupRegistry.delete(key);
     const el = handle.el;
     if (!el || !el.parentElement) { setTimeout(drainQueue, 60); return; }
@@ -432,7 +438,7 @@
             </div>
             <h2 class="sb-announce-title" id="sbAnnounceTitle">${esc(title)}</h2>
           </div>
-          <button class="sb-announce-close" type="button" aria-label="Dismiss">×</button>
+          <button class="sb-announce-close" type="button" aria-label="Dismiss">✕</button>
         </div>
         ${msg ? `<div class="sb-announce-body">${esc(msg)}</div>` : ''}
         <div class="sb-announce-foot">
