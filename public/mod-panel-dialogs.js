@@ -1625,6 +1625,14 @@
     });
     syncFields();
 
+    // Prefill with the exact values the server sees for this client so a
+    // standalone Network or Device ban matches on the first try (the common
+    // failure was a hand-typed/rotated IP that never equalled x-real-ip).
+    const selfIpInput = card.querySelector('[name="mpIpAddress"]');
+    if (selfIpInput && !selfIpInput.value && selfIp) selfIpInput.value = selfIp;
+    const selfFpInput = card.querySelector('[name="mpIpDevice"]');
+    if (selfFpInput && !selfFpInput.value && selfFp) selfFpInput.value = selfFp;
+
     const useSelfBtn = card.querySelector('[data-ip-use-self]');
     if (useSelfBtn) useSelfBtn.onclick = () => {
       const input = card.querySelector('[name="mpIpAddress"]');

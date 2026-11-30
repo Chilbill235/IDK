@@ -1585,6 +1585,20 @@ function normalizeIp(value) {
   if (v4WithPort) ip = v4WithPort[1];
   const zone = ip.indexOf('%');
   if (zone !== -1) ip = ip.slice(0, zone);
+  // Canonicalise IPv6 to a single comparable form (8 groups, no leading zeros)
+  // so a ban entered as "2607:fb91:...:7ab5" matches however the client/server
+  // writes the same address (expanded, compressed, or with leading zeros).
+  if (ip.includes(':')) {
+    try {
+      ip = ip.toLowerCase();
+      const halves = ip.split('::');
+      const head = halves[0] ? halves[0].split(':').filter(Boolean) : [];
+      const tail = halves.length > 1 && halves[1] ? halves[1].split(':').filter(Boolean) : [];
+      const fill = Math.max(0, 8 - head.length - tail.length);
+      const groups = halves.length > 1 ? head.concat(new Array(fill).fill('0'), tail) : head;
+      ip = groups.map(g => (g.replace(/^0+/, '') || '0')).join(':');
+    } catch (e) { /* leave as-is */ }
+  }
   return ip;
 }
 
@@ -1601,7 +1615,8 @@ function clientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
   if (forwarded) {
     const chain = String(forwarded).split(',').map(part => part.trim()).filter(Boolean);
-    const ip = normalizeIp(chain[chain.length - 1]);
+    // The left-most entry is the originating client; later entries are proxies.
+    const ip = normalizeIp(chain[0]);
     if (ip && validIp(ip)) return ip;
   }
   const fallback = normalizeIp(req.ip || req.socket?.remoteAddress);
