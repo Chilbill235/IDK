@@ -1779,3 +1779,28 @@ html { -webkit-text-size-adjust: 100%; }
 @media (max-width: 720px) and (orientation: landscape) {
   .settings-shell { max-height: 96dvh; }
 }
+
+/* ---------------------------------------------------------------------------
+   Pop-up Tools / dropdown scrolling + mobile responsiveness
+   --------------------------------------------------------------------------- */
+.dropdown-menu {
+  max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sheet-body, .cmd-results, .modal-body { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+@media (max-width: 720px) {
+  .dropdown-menu {
+    right: var(--space-2);
+    left: var(--space-2);
+    width: auto;
+    max-height: calc(100dvh - var(--topbar-height) - var(--safe-top) - var(--space-2));
+  }
+  .dropdown-item { min-height: 44px; }
+  .sheet { max-height: 92dvh; }
+  .cmd-item { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .dropdown-item, .cmd-item, .sheet-body .dropdown-item { min-height: 44px; }
+}

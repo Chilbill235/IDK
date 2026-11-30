@@ -534,6 +534,37 @@
       }
       if (!user) return null;
 
+      // If the target is already banned, don't stack another ban — offer to undo
+      // it or change its duration instead (the previous quick-action behaviour).
+      if (!isSelf) {
+        let existingBan = null;
+        try { const getBan = apiMethod('getBan'); if (getBan) existingBan = (await getBan(target))?.ban || null; } catch (e) {}
+        if (existingBan) {
+          const choice = await new Promise((resolve) => {
+            try {
+              window.showDialog({
+                title: 'Already banned', icon: '⛔', subtitle: '@' + target,
+                bodyHtml: `<div class="api-result">@${esc(target)} is already banned${existingBan.reason ? ': ' + esc(existingBan.reason) : ''}. What do you want to do?</div>`,
+                buttons: [
+                  { label: 'Unban', class: 'success', action: () => resolve('unban') },
+                  { label: 'Change duration', class: 'primary', action: () => resolve('modify') },
+                  { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
+                ],
+              });
+            } catch (e) { resolve('cancel'); }
+          });
+          if (choice === 'cancel') return null;
+          if (choice === 'unban') {
+            const unban = apiMethod('unbanUser');
+            if (!unban) return null;
+            const result = await unban(target);
+            notify({ title: 'User unbanned', msg: '@' + target, type: 'success' });
+            return complete(onDone, result);
+          }
+          // 'modify' → fall through and re-ban with a new duration (replaces the old one).
+        }
+      }
+
       if (isSelf) {
         const understood = await confirmAction({
           icon: '⚠️',
@@ -643,6 +674,40 @@
       if (!target) return null;
       const user = await validateActionTarget(target, 'mute');
       if (!user) return null;
+      // Already muted? Offer to undo or change the duration instead of stacking.
+      let existingMute = null;
+      try {
+        const allMutes = apiMethod('getAllMutes');
+        if (allMutes) {
+          const r = await allMutes();
+          const list = Array.isArray(r?.mutes) ? r.mutes : [];
+          const low = target.toLowerCase();
+          existingMute = list.find(m => String(m.username || '').toLowerCase() === low && m.is_active !== false && (!m.expires_at || Number(m.expires_at) > Date.now())) || null;
+        }
+      } catch (e) {}
+      if (existingMute) {
+        const choice = await new Promise((resolve) => {
+          try {
+            window.showDialog({
+              title: 'Already muted', icon: '🔇', subtitle: '@' + target,
+              bodyHtml: `<div class="api-result">@${esc(target)} is already muted${existingMute.reason ? ': ' + esc(existingMute.reason) : ''}. What do you want to do?</div>`,
+              buttons: [
+                { label: 'Unmute', class: 'success', action: () => resolve('unmute') },
+                { label: 'Change duration', class: 'primary', action: () => resolve('modify') },
+                { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
+              ],
+            });
+          } catch (e) { resolve('cancel'); }
+        });
+        if (choice === 'cancel') return null;
+        if (choice === 'unmute') {
+          const unmute = apiMethod('unmuteUser');
+          if (!unmute) return null;
+          const result = await unmute(target);
+          notify({ title: 'User unmuted', msg: '@' + target, type: 'success' });
+          return complete(onDone, result);
+        }
+      }
       const duration = await pickDuration('mute', 900000);
       if (!duration) return null;
       const reason = await promptText({
@@ -739,6 +804,39 @@
       if (!target) return null;
       const user = await validateActionTarget(target, 'freeze');
       if (!user) return null;
+      // Already frozen? Offer to unfreeze instead of re-freezing.
+      let alreadyFrozen = false;
+      try {
+        const allFrozen = apiMethod('getAllFrozen');
+        if (allFrozen) {
+          const r = await allFrozen();
+          const list = Array.isArray(r?.frozen) ? r.frozen : Object.values(r?.frozen || {});
+          const low = target.toLowerCase();
+          alreadyFrozen = list.some(f => String(f.username || f.user || '').toLowerCase() === low);
+        }
+      } catch (e) {}
+      if (alreadyFrozen) {
+        const choice = await new Promise((resolve) => {
+          try {
+            window.showDialog({
+              title: 'Already frozen', icon: '🧊', subtitle: '@' + target,
+              bodyHtml: `<div class="api-result">@${esc(target)} is already frozen. Unfreeze this account?</div>`,
+              buttons: [
+                { label: 'Unfreeze', class: 'success', action: () => resolve('unfreeze') },
+                { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
+              ],
+            });
+          } catch (e) { resolve('cancel'); }
+        });
+        if (choice === 'cancel') return null;
+        if (choice === 'unfreeze') {
+          const unfreeze = apiMethod('unfreezeUser');
+          if (!unfreeze) return null;
+          const result = await unfreeze(target);
+          notify({ title: 'User unfrozen', msg: '@' + target, type: 'success' });
+          return complete(onDone, result);
+        }
+      }
       const reason = await promptText({
         icon: '🧊', title: 'Freeze user', subtitle: `@${target}`,
         label: 'Reason (shown to the user)', value: 'Under investigation',
