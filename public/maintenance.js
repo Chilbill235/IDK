@@ -18,13 +18,8 @@
   async function read() {
     try {
       const res = await API.getMaintenanceState();
-      const m = res.state || { enabled: false };
-      if (m.enabled && m.until && m.until < Date.now()) {
-        const cleared = { ...m, enabled: false };
-        await API.setMaintenanceState(cleared);
-        return cleared;
-      }
-      return m;
+      // The server expires timed maintenance on read, so the state is authoritative.
+      return (res && res.state) || { enabled: false };
     } catch (e) { console.warn('[maintenance] read failed:', e); return { enabled: false }; }
   }
 
@@ -133,32 +128,46 @@
   try { const bc = new BroadcastChannel(CHANNEL); bc.onmessage = async (e) => { if (e.data && e.data.type === 'update') fire(e.data.m || (await read())); }; } catch (e) {}
   window.addEventListener('sb-maintenance-changed', (e) => fire(e.detail));
 
+  async function isPrivilegedNow() {
+    let me = null;
+    try { me = (window.ME && window.ME.username) ? window.ME : (window.Auth && Auth.current ? Auth.current() : null); } catch (e) {}
+    const username = me && me.username;
+    if (!username) return false;
+    try { if (window.Auth && typeof Auth.isPrivileged === 'function' && Auth.isPrivileged(username)) return true; } catch (e) {}
+    const localRole = String(me.role || '').toLowerCase();
+    if (localRole === 'owner' || localRole === 'mod' || localRole === 'admin') return true;
+    if (window.AM_OWNER || window.AM_MOD) return true;
+    try {
+      const res = await API.getMe();
+      const role = String(res && res.user && res.user.role || '').toLowerCase();
+      if (role === 'owner' || role === 'mod' || role === 'admin') {
+        try { me.role = role; } catch (e) {}
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   window.SB_Maintenance = {
     get, read, write, enabled: isEnabled, enable, disable, subscribe, broadcast,
     recordError, recordDbFailure, checkAutoTrigger,
     setAutoTriggers(config) { Object.assign(AUTO_TRIGGERS, config); },
     getAutoTriggers() { return { ...AUTO_TRIGGERS }; },
+    isPrivilegedNow,
     guard() {
-      return isEnabled().then(en => {
+      return isEnabled().then(async en => {
         if (!en) return false;
-        let isPriv = false;
-        try {
-          if (window.Auth && ME && Auth.isPrivileged) isPriv = Auth.isPrivileged(ME.username);
-          else if (window.AM_OWNER || window.AM_MOD) isPriv = true;
-        } catch (e) {}
-        if (!isPriv) { location.replace('/maintenance'); return true; }
-        return false;
+        if (await isPrivilegedNow()) return false;
+        location.replace('/maintenance');
+        return true;
       });
     },
     startWatcher() {
       subscribe(() => {
-        isEnabled().then(en => {
+        isEnabled().then(async en => {
           if (!en) return;
-          let isPriv = false;
-          try {
-            if (window.Auth && ME && Auth.isPrivileged) isPriv = Auth.isPrivileged(ME.username);
-          } catch (e) {}
-          if (!isPriv) location.replace('/maintenance');
+          if (await isPrivilegedNow()) return;
+          location.replace('/maintenance');
         });
       });
     },

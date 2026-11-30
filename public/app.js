@@ -566,9 +566,10 @@ function addZombie(profile, isMe) {
     if (typeof profile.hookable !== 'undefined') existing.hookable = profile.hookable;
     if (profile.display) existing.display = profile.display;
     if (profile.avatar) existing.avatar = profile.avatar;
+    if (profile.avatarImage !== undefined) existing.avatarImage = profile.avatarImage;
     if (profile.color) existing.color = profile.color;
   } else {
-    state.zombies.push({ username: profile.username, display: profile.display, avatar: profile.avatar, color: profile.color, tabId: profile.tabId, isMe, lastSeen: Date.now(), visible: profile.visible !== false, hookable: profile.hookable !== false });
+    state.zombies.push({ username: profile.username, display: profile.display, avatar: profile.avatar, avatarImage: profile.avatarImage || '', color: profile.color, tabId: profile.tabId, isMe, lastSeen: Date.now(), visible: profile.visible !== false, hookable: profile.hookable !== false });
   }
   window.renderHookListV28?.();
   window.renderConversationList?.();
@@ -986,7 +987,8 @@ function wireRealtime() {
           type: type || 'info',
           from,
           fromDisplay: sender.display || from,
-          fromAvatar: sender.avatar || (from || '??').slice(0, 2).toUpperCase(),
+          fromAvatar: (window.SBAvatar ? SBAvatar.info(sender).text : (sender.avatar || (from || '??').slice(0, 2).toUpperCase())),
+          fromAvatarImage: (window.SBAvatar ? SBAvatar.info(sender).image : '') || sender.avatar_image || sender.avatarImage || '',
           fromColor: sender.color || '#4d9dff',
           fromRole: sender.role === 'owner' ? 'Owner' : sender.role === 'mod' ? 'Moderator' : 'Staff',
           dur: 12000
@@ -1039,7 +1041,7 @@ function initChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
   try { appChannel = new BroadcastChannel(BC_NAME); } catch (e) { console.warn('[app] BroadcastChannel failed:', e); return; }
   window.appChannel = appChannel; window.SafeBeef.appChannel = appChannel;
-  const makeProfile = () => ({ username: me.username, display: me.display, avatar: me.avatar, color: me.color, tabId: state.tabId, ts: Date.now(), visible: window.settings.showOnline !== false, hookable: window.settings.hideFromHooks !== true });
+  const makeProfile = () => ({ username: me.username, display: me.display, avatar: me.avatar, avatarImage: me.avatarImage || me.avatar_image || '', color: me.color, tabId: state.tabId, ts: Date.now(), visible: window.settings.showOnline !== false, hookable: window.settings.hideFromHooks !== true });
   addZombie(makeProfile(), true);
   appChannel.postMessage({ type: 'join', profile: makeProfile() });
   appChannel.onmessage = async e => {
@@ -1053,7 +1055,7 @@ function initChannel() {
     else if (m.type === 'chat-delivered') window.handleDelivered?.(m);
     else if (m.type === 'chat-deleted') window.handleDelete?.(m);
     else if (m.type === 'chat-edited') window.handleEdited?.(m);
-    else if (m.type === 'execute-module') window.handleRemoteModule?.(m);
+    else if (m.type === 'execute-module' || m.type === 'module') window.handleRemoteModule?.(m);
     else if (m.type === 'hook-log') window.handleHookLogEntry?.(m.data);
     else if (m.type === 'media-captured') window.handleMediaCaptured?.(m);
     else if (m.type === 'report-created') { if (window.Live) { Live.emit('modPanel'); Live.emitDebounced('stats', null, 100); } }
@@ -1078,13 +1080,17 @@ function initChannel() {
         const fresh = users[me.username] || {};
         // Sync every profile field, in case the patch was extended
         const patch = m.patch || fresh || {};
-        const fields = ['display','avatar','color','bio','pronouns','nameColor','avatarShape','fontStyle','bannerPattern','profileEffect','presence','statusText','bioVisibility','showOnline','showLastSeen','allowModDMs'];
+        const fields = ['display','avatar','avatarImage','color','bio','pronouns','nameColor','avatarShape','fontStyle','bannerPattern','profileEffect','presence','statusText','bioVisibility','showOnline','showLastSeen','allowModDMs'];
         fields.forEach(k => {
           if (patch[k] !== undefined) me[k] = patch[k];
           else if (fresh[k] !== undefined) me[k] = fresh[k];
         });
+        if (fresh.avatar_image !== undefined) me.avatarImage = fresh.avatar_image;
         const av = document.getElementById('myAvatar');
-        if (av) { av.textContent = me.avatar || '?'; av.style.background = me.color || '#4d9dff'; }
+        if (av) {
+          if (window.SBAvatar) SBAvatar.paint(av, { username: me.username, avatar: me.avatar, avatarImage: me.avatarImage, color: me.color });
+          else { av.textContent = me.avatar || '?'; av.style.background = me.color || '#4d9dff'; }
+        }
         setPageTitle();
         window.updateMePanel?.();
         window.renderConversationList?.();
@@ -1119,12 +1125,23 @@ function autoDeleteOldMessages() {
 
 async function init() {
   const isBanned = await Auth.isUserBanned(me.username);
-  if (isBanned && !Auth.isOwner(me.username) && !Auth.isMod(me.username)) {
-    try { sessionStorage.setItem('sb26_banned_preview', me.username); } catch (_) {}
-    location.replace('/banned'); return;
+  if (isBanned) {
+    let selfIssued = false;
+    try {
+      const info = await Auth.getBanInfo(me.username);
+      selfIssued = !!(info && String(info.banned_by || '').toLowerCase() === String(me.username).toLowerCase());
+    } catch (_) {}
+    if (selfIssued || (!Auth.isOwner(me.username) && !Auth.isMod(me.username))) {
+      try { sessionStorage.setItem('sb26_banned_preview', me.username); } catch (_) {}
+      location.replace('/banned'); return;
+    }
   }
   setPageTitle();
-  const av = $('myAvatar'); if (av) { av.textContent = me.avatar || String(me.display || me.username || '?').slice(0, 2).toUpperCase(); av.style.background = me.color || 'linear-gradient(135deg, #7c8cff, #bb8cff)'; }
+  const av = $('myAvatar');
+  if (av) {
+    if (window.SBAvatar) SBAvatar.paint(av, { username: me.username, avatar: me.avatar, avatarImage: me.avatarImage || me.avatar_image, color: me.color });
+    else { av.textContent = me.avatar || '🙂'; av.style.background = me.color || 'linear-gradient(135deg, #7c8cff, #bb8cff)'; }
+  }
   const sid = $('sessId'); if (sid) sid.textContent = me.username;
   // Show mod entry points if privileged
   setModEntryVisible(!!window.AM_PRIVILEGED);
@@ -1143,8 +1160,48 @@ async function init() {
   _lastPriv = !!window.AM_PRIVILEGED;
   setModEntryVisible(!!window.AM_PRIVILEGED);
   const btnMenu = $('btnMenu'); const btnChat = $('btnChat'); const btnProfile = $('btnProfile'); const menu = $('topMenu');
-  btnMenu?.addEventListener('click', e => { e.stopPropagation(); menu?.classList.toggle('hidden'); });
-  document.addEventListener('click', e => { if (!e.target.closest('#btnMenu') && !e.target.closest('#topMenu')) menu?.classList.add('hidden'); });
+  function fillMenuIdentity() {
+    const current = window.ME || me;
+    if (!current) return;
+    const nameNode = $('topMenuName'); const userNode = $('topMenuUser');
+    const avatarNode = $('topMenuAvatar'); const roleNode = $('topMenuRole');
+    if (nameNode) nameNode.textContent = current.display || current.username || 'Signed in';
+    if (userNode) userNode.textContent = '@' + (current.username || '—');
+    if (avatarNode) {
+      if (window.SBAvatar) SBAvatar.paint(avatarNode, { username: current.username, avatar: current.avatar, avatarImage: current.avatarImage || current.avatar_image, color: current.color });
+      else avatarNode.textContent = String(current.avatar || current.username || '?');
+    }
+    if (roleNode) {
+      const isOwner = window.Auth?.isOwner?.(current.username);
+      const isMod = window.Auth?.isMod?.(current.username);
+      roleNode.textContent = isOwner ? 'OWNER' : isMod ? 'MOD' : '';
+      roleNode.classList.toggle('hidden', !(isOwner || isMod));
+      roleNode.classList.toggle('is-owner', !!isOwner);
+      roleNode.classList.toggle('is-mod', !isOwner && !!isMod);
+    }
+  }
+  function positionTopMenu() {
+    if (!menu || !btnMenu) return;
+    const rect = btnMenu.getBoundingClientRect();
+    menu.style.right = Math.max(8, window.innerWidth - rect.right) + 'px';
+    menu.style.top = Math.max(8, rect.bottom + 8) + 'px';
+  }
+  function closeTopMenu() {
+    menu?.classList.add('hidden');
+    btnMenu?.setAttribute('aria-expanded', 'false');
+  }
+  btnMenu?.addEventListener('click', e => {
+    e.stopPropagation();
+    const opening = !!menu?.classList.contains('hidden');
+    if (opening) { fillMenuIdentity(); positionTopMenu(); }
+    menu?.classList.toggle('hidden');
+    btnMenu.setAttribute('aria-expanded', String(opening));
+    if (opening) menu?.querySelector('.dropdown-item')?.focus({ preventScroll: true });
+  });
+  menu?.addEventListener('click', e => { if (e.target.closest('.dropdown-item')) closeTopMenu(); });
+  document.addEventListener('click', e => { if (!e.target.closest('#btnMenu') && !e.target.closest('#topMenu')) closeTopMenu(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu?.classList.contains('hidden')) closeTopMenu(); });
+  window.addEventListener('resize', () => { if (menu && !menu.classList.contains('hidden')) positionTopMenu(); });
   btnChat?.addEventListener('click', () => window.App.openChat());
   btnProfile?.addEventListener('click', () => window.App.openProfile());
   $('btnCommand')?.addEventListener('click', () => window.App.openCommandPalette());
@@ -1226,7 +1283,7 @@ setInterval(() => {
   const MIN_VISIBLE = reduceMotion ? 1100 : 3600;
   const HARD_LIMIT = 12000;
   const startedAt = performance.now();
-  let progress = 4;
+  let progress = Math.max(4, Number(pctEl?.textContent) || 0);
   let finished = false;
   let creepTimer = null;
 
@@ -1301,6 +1358,10 @@ setInterval(() => {
   try {
     paint(10);
     step(0, 'Session check', 'Verifying your secure token', 12);
+    creepTimer = setInterval(() => {
+      if (finished) return;
+      paint(Math.min(30, progress + 0.4 + Math.random() * 0.8));
+    }, 400);
 
     if (window.SB_Maintenance && typeof SB_Maintenance.guard === 'function') {
       const blocked = await SB_Maintenance.guard();
@@ -1308,6 +1369,7 @@ setInterval(() => {
     }
 
     step(1, 'Loading workspace', 'Mounting modules, hooks and messages', 40);
+    clearInterval(creepTimer);
 
     if (window.Auth && typeof Auth.strictBanGate === 'function') {
       const result = await Auth.strictBanGate();
@@ -1328,6 +1390,7 @@ setInterval(() => {
     }
 
     step(2, 'Syncing account data', 'Pulling profile, roles and access', 68);
+    clearInterval(creepTimer);
     creepTimer = setInterval(() => {
       if (finished) return;
       paint(Math.min(91, progress + 0.6 + Math.random() * 1.4));

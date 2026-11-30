@@ -957,10 +957,10 @@
   /* ================= Public API ================= */
   window.PrankEngine = {
     has(id) { return typeof P[id] === 'function'; },
-    run(id) {
+    run(id, config) {
       const fn = P[id];
       if (!fn) { toast('Unknown prank', id, 'warn'); return false; }
-      try { fn(); return true; }
+      try { fn(config || {}); return true; }
       catch (e) { console.error('[prank]', id, e); toast('Prank error', e.message, 'error'); return false; }
     },
     list() { return Object.keys(P); }

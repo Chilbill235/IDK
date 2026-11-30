@@ -29,6 +29,19 @@
   function mpGetReports() { return mpList(() => API.getReports(), 'reports'); }
   function mpGetSlowMode() { return mpList(() => API.getAllSlowMode(), 'slowmode'); }
   function mpGetFrozen() { return mpList(() => API.getAllFrozen(), 'frozen'); }
+  function mpGetAllWarnings() { return mpList(() => API.getAllWarnings(), 'warnings'); }
+  async function mpGetMaintenance() {
+    try {
+      const res = await API.getMaintenanceState();
+      return (res && res.state) || { enabled: false };
+    } catch (e) { return { enabled: false }; }
+  }
+  async function mpGetAdminInfo() {
+    try {
+      if (typeof API.getAdminInfo !== 'function') return null;
+      return (await API.getAdminInfo()) || null;
+    } catch (e) { return null; }
+  }
 
   function mpFmtDur(ms) {
     if (window.IPBan && window.IPBan.fmtDur) return window.IPBan.fmtDur(ms);
@@ -77,6 +90,8 @@
   window.mpGetReports = mpGetReports;
   window.mpGetSlowMode = mpGetSlowMode;
   window.mpGetFrozen = mpGetFrozen;
+  window.mpGetAllWarnings = mpGetAllWarnings;
+  window.mpGetMaintenance = mpGetMaintenance;
   window.mpFmtDur = mpFmtDur;
   window.mpToast = mpToast;
   window.mpLogAction = mpLogAction;
@@ -100,14 +115,19 @@
      ============================================================ */
   const MP2_TABS = [
     ['overview', 'Overview', '◈'],
+    ['info', 'Info', 'ℹ'],
     ['users', 'Users', '👥'],
     ['reports', 'Reports', '🚩'],
     ['appeals', 'Appeals', '✉'],
+    ['history', 'History', '🕓'],
     ['bans', 'Bans', '⛔'],
     ['mutes', 'Mutes', '🔇'],
     ['frozen', 'Frozen', '❄'],
     ['slowmode', 'Slow mode', '🐢'],
+    ['warnings', 'Warnings', '⚠'],
     ['ipbans', 'IP bans', '🌐'],
+    ['cleanup', 'Cleanup', '🧹'],
+    ['maintenance', 'Maintenance', '🛠'],
   ];
 
   const mp2State = {
@@ -115,7 +135,8 @@
     search: '',
     loading: true,
     openedAt: Date.now(),
-    data: { users: [], bans: [], mutes: [], frozen: [], slow: [], reports: [], appeals: [], ips: [] },
+    maintMessage: null,
+    data: { users: [], bans: [], mutes: [], frozen: [], slow: [], reports: [], appeals: [], ips: [], warnings: [], maintenance: { enabled: false }, info: null },
     index: { bans: new Map(), mutes: new Map(), frozen: new Map(), slow: new Map() },
   };
   let mp2EscHandler = null;
@@ -158,7 +179,11 @@
     return (words.length > 1 ? words[0][0] + words[1][0] : label.slice(0, 2)).toUpperCase();
   }
   function mp2Avatar(row, extraClass) {
-    return `<span class="mp2-avatar ${extraClass || ''}" style="background:${esc(mp2ColorFor(row))}">${esc(mp2Initials(row))}</span>`;
+    const username = mp2Name(row);
+    const cached = (window.Auth?.getUsers?.() || {})[username];
+    const user = cached ? { ...cached, username: cached.username || username } : { username };
+    const face = window.SBAvatar ? SBAvatar.html(user) : esc(mp2Initials(row));
+    return `<span class="mp2-avatar ${extraClass || ''}" style="background:${esc(mp2ColorFor(row))}">${face}</span>`;
   }
   function mp2Ms(value) {
     const n = Number(value);
@@ -211,11 +236,13 @@
 
   async function mp2Load() {
     mp2State.loading = true;
-    const [users, bans, mutes, frozen, slow, reports, appeals, ips] = await Promise.all([
+    const [users, bans, mutes, frozen, slow, reports, appeals, ips, warnings, maintenance, info] = await Promise.all([
       mpGetUsers(), mpGetBans(), mpGetMutes(), mpGetFrozen(),
       mpGetSlowMode(), mpGetReports(), mpGetAppeals(), mpGetIPBans(),
+      mpGetAllWarnings(), mpGetMaintenance(), mpGetAdminInfo(),
     ]);
-    mp2State.data = { users, bans, mutes, frozen, slow, reports, appeals, ips };
+    mp2State.data = { users, bans, mutes, frozen, slow, reports, appeals, ips, warnings, maintenance, info };
+    mp2State.maintMessage = null;
     mp2State.index = {
       bans: mp2IndexBy(bans, r => r.username),
       mutes: mp2IndexBy(mutes, r => r.username),
@@ -239,7 +266,9 @@
       case 'mutes': return d.mutes.length;
       case 'frozen': return d.frozen.length;
       case 'slowmode': return d.slow.length;
+      case 'warnings': return d.warnings.length;
       case 'ipbans': return d.ips.length;
+      case 'maintenance': return d.maintenance && d.maintenance.enabled ? 1 : 0;
       default: return 0;
     }
   }
@@ -256,6 +285,9 @@
       ['bans', d.bans.length, 'Active bans'],
       ['mutes', d.mutes.length, 'Active mutes'],
       ['frozen', d.frozen.length, 'Frozen'],
+      ['warnings', d.warnings.length, 'Warnings'],
+      ['ipbans', d.ips.length, 'IP bans'],
+      ['maintenance', d.maintenance && d.maintenance.enabled ? 1 : 0, 'Maintenance'],
     ];
     const recent = pending.slice(0, 5).map(r => {
       const target = String(r.reported || r.target || 'unknown');
@@ -417,13 +449,15 @@
     }
     const rows = pending.map(r => {
       const target = String(r.reported || r.target || 'unknown');
+      const isIp = target.startsWith('ip:');
+      const shown = isIp ? target.slice(3) : target;
       const reason = String(r.reason || '').replace(/^\[Ban appeal\]\s*/i, '');
       return `<div class="mp2-row">
         <div class="mp2-row-main">
-          ${mp2Avatar(target, 'mp2-avatar-md')}
+          ${mp2Avatar(isIp ? 'IP' : target, 'mp2-avatar-md')}
           <div class="mp2-row-id">
-            <strong>@${esc(target)}</strong>
-            <span>Ban appeal · ${esc(mp2When(r.created_at))}</span>
+            <strong>${isIp ? esc(shown) : '@' + esc(shown)}</strong>
+            <span>${isIp ? 'IP address' : 'Account'} appeal · ${esc(mp2When(r.created_at))}</span>
           </div>
           <span class="mp2-chip mp2-chip-info">Appeal</span>
         </div>
@@ -536,6 +570,227 @@
       </div>`).join('')}</div>`;
   }
 
+  function mp2RenderWarnings() {
+    const warnings = mp2State.data.warnings.slice()
+      .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+    if (!warnings.length) {
+      return mp2Empty('⚠', 'No active warnings', 'Warnings issued from the Users tab or quick actions will appear here.');
+    }
+    return `<div class="mp2-list">${warnings.map(w => `
+      <div class="mp2-row">
+        <div class="mp2-row-main">
+          ${mp2Avatar(w.username, 'mp2-avatar-md')}
+          <div class="mp2-row-id">
+            <strong>@${esc(w.username)}</strong>
+            <span>By @${esc(w.warned_by || 'unknown')} · ${esc(mp2When(w.created_at))}</span>
+          </div>
+          <span class="mp2-chip mp2-chip-warn">${w.expires_at ? esc(mp2Remain(w.expires_at, false)) : 'No expiry'}</span>
+        </div>
+        <p class="mp2-row-reason">${esc(w.reason || 'No reason recorded')}</p>
+        <div class="mp2-row-actions">
+          <button class="mp2-btn" type="button" data-mp-act="clear-warnings" data-user="${esc(w.username)}">Clear @${esc(w.username)}</button>
+        </div>
+      </div>`).join('')}</div>`;
+  }
+
+  function mp2Countdown(until) {
+    const diff = Number(until) - Date.now();
+    if (!Number.isFinite(diff) || diff <= 0) return 'Ending now';
+    return `${mpFmtDur(diff)} left`;
+  }
+
+  function mp2InfoCount(key) {
+    const info = mp2State.data.info;
+    const raw = info && info.counts ? info.counts[key] : undefined;
+    return raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw);
+  }
+
+  function mp2StatTile(value, label, tab) {
+    const tag = tab ? 'button' : 'div';
+    return `<${tag} class="mp2-stat"${tab ? ` type="button" data-mp-tab="${tab}"` : ''}>
+      <span class="mp2-stat-value">${value == null ? '—' : esc(value)}</span>
+      <span class="mp2-stat-label">${esc(label)}</span>
+    </${tag}>`;
+  }
+
+  function mp2RenderInfo() {
+    const info = mp2State.data.info;
+    if (!info) {
+      return mp2Empty('ℹ', 'Info unavailable', 'The moderation info endpoint could not be reached. Try refreshing the panel.',
+        '<button class="mp2-btn" type="button" data-mp-act="reload">Retry</button>');
+    }
+    const m = info.maintenance || mp2State.data.maintenance || { enabled: false };
+    const facts = [
+      ['Version', info.version || '—'],
+      ['Environment', info.environment || '—'],
+      ['Node.js', info.node || '—'],
+      ['Server time', mp2When(info.serverTime)],
+      ['Your IP', info.yourIp || 'unknown'],
+      ['Maintenance', m.enabled ? 'Active' : 'Off'],
+    ];
+    return `
+      <div class="mp2-stats">
+        ${mp2StatTile(mp2InfoCount('users'), 'Accounts', 'users')}
+        ${mp2StatTile(mp2InfoCount('moderators'), 'Moderators', 'users')}
+        ${mp2StatTile(mp2InfoCount('sessions'), 'Active sessions')}
+        ${mp2StatTile(mp2InfoCount('messages'), 'Messages')}
+        ${mp2StatTile(mp2InfoCount('reportsHandled'), 'Reports handled', 'history')}
+        ${mp2StatTile(mp2InfoCount('hookLogs'), 'Activity log')}
+      </div>
+      <div class="mp2-columns">
+        <section class="mp2-card">
+          <header class="mp2-card-head"><h3>Runtime</h3><span>Server &amp; request details</span></header>
+          <div class="mp2-facts">
+            ${facts.map(([label, value]) => `<div class="mp2-fact"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
+          </div>
+        </section>
+        <section class="mp2-card">
+          <header class="mp2-card-head"><h3>Live totals</h3><span>Currently in effect</span></header>
+          <div class="mp2-facts">
+            ${[
+              ['Account bans', mp2InfoCount('bans'), 'bans'],
+              ['IP bans', mp2InfoCount('ipBans'), 'ipbans'],
+              ['Mutes', mp2InfoCount('mutes'), 'mutes'],
+              ['Warnings', mp2InfoCount('warnings'), 'warnings'],
+              ['Frozen accounts', mp2InfoCount('frozen'), 'frozen'],
+              ['Open reports', mp2InfoCount('reportsPending'), 'reports'],
+              ['Open appeals', mp2InfoCount('appealsPending'), 'appeals'],
+            ].map(([label, value, tab]) => `<button class="mp2-fact mp2-fact-link" type="button" data-mp-tab="${tab}">
+              <span>${esc(label)}</span><strong>${value == null ? '—' : esc(value)}</strong>
+            </button>`).join('')}
+          </div>
+        </section>
+      </div>`;
+  }
+
+  function mp2RenderHistory() {
+    const handled = mp2State.data.reports
+      .filter(r => String(r.status || 'pending') !== 'pending')
+      .sort((a, b) => Number(b.handled_at || b.created_at || 0) - Number(a.handled_at || a.created_at || 0));
+    if (!handled.length) {
+      return mp2Empty('🕓', 'No moderation history', 'Handled reports and appeals will be archived here after you resolve them.');
+    }
+    const tone = { approved: 'success', denied: 'danger', dismissed: 'muted', resolved: 'info' };
+    const rows = handled.slice(0, 150).map(r => {
+      const isAppeal = r.message_id === 'appeal';
+      const target = String(r.reported || r.target || 'unknown');
+      const isIp = target.startsWith('ip:');
+      const shown = isIp ? target.slice(3) : target;
+      const status = String(r.status || 'handled').toLowerCase();
+      const reason = String(r.reason || '').replace(/^\[Ban appeal\]\s*/i, '');
+      return `<div class="mp2-row">
+        <div class="mp2-row-main">
+          ${mp2Avatar(isIp ? 'IP' : target, 'mp2-avatar-md')}
+          <div class="mp2-row-id">
+            <strong>${isIp ? esc(shown) : '@' + esc(shown)}</strong>
+            <span>${isAppeal ? 'Appeal' : 'Report'} · handled by @${esc(r.handled_by || 'unknown')} · ${esc(mp2When(r.handled_at || r.created_at))}</span>
+          </div>
+          <span class="mp2-chip mp2-chip-${tone[status] || 'muted'}">${esc(status)}</span>
+        </div>
+        <p class="mp2-row-reason">${esc(reason || 'No reason recorded')}</p>
+      </div>`;
+    }).join('');
+    return `<div class="mp2-toolbar">
+        <span class="mp2-toolbar-note">${handled.length} handled ${handled.length === 1 ? 'item' : 'items'} · newest first${handled.length > 150 ? ' · showing latest 150' : ''}</span>
+      </div>
+      <div class="mp2-list">${rows}</div>`;
+  }
+
+  function mp2RenderCleanup() {
+    const cards = [
+      {
+        what: 'restrictions', title: 'Expired restrictions',
+        desc: 'Deactivate lapsed account bans, IP bans and mutes, and delete expired warnings.',
+        count: ['bans', 'ipBans', 'mutes', 'warnings'].reduce((sum, key) => sum + (mp2InfoCount(key) || 0), 0),
+        countLabel: 'active restrictions',
+      },
+      {
+        what: 'reports', title: 'Archived reports',
+        desc: 'Delete resolved, denied and dismissed reports older than 30 days.',
+        count: mp2InfoCount('reportsHandled'), countLabel: 'handled reports',
+      },
+      {
+        what: 'sessions', title: 'Expired sessions',
+        desc: 'Remove login sessions whose 30-day lifetime has already ended.',
+        count: mp2InfoCount('sessions'), countLabel: 'active sessions',
+      },
+      {
+        what: 'logs', title: 'Activity logs',
+        desc: 'Trim hook logs older than 30 days and the change feed older than 7 days.',
+        count: (mp2InfoCount('hookLogs') || 0) + (mp2InfoCount('changes') || 0),
+        countLabel: 'log entries',
+      },
+    ];
+    return `
+      <div class="mp2-toolbar"><span class="mp2-toolbar-note">Cleanup only removes expired or archived rows — active moderation records are never touched.</span></div>
+      <div class="mp2-columns">
+        ${cards.map(card => `<section class="mp2-card">
+          <header class="mp2-card-head"><h3>${esc(card.title)}</h3><span>${card.count == null ? '—' : esc(card.count)} ${esc(card.countLabel)}</span></header>
+          <p class="mp2-card-desc">${esc(card.desc)}</p>
+          <div class="mp2-row-actions" style="margin-top:auto">
+            <button class="mp2-btn mp2-btn-danger" type="button" data-mp-act="purge" data-what="${card.what}">Purge ${esc(card.title.toLowerCase())}</button>
+          </div>
+        </section>`).join('')}
+      </div>`;
+  }
+
+  function mp2RenderMaintenance() {
+    const d = mp2State.data;
+    const m = d.maintenance || { enabled: false };
+    const on = !!m.enabled;
+    const until = Number(m.until) || 0;
+    const message = mp2State.maintMessage != null ? mp2State.maintMessage : (m.message || "SafeBeef is under maintenance. We'll be back soon.");
+    const presets = [
+      ['900000', '15 min'], ['1800000', '30 min'], ['3600000', '1 hour'],
+      ['21600000', '6 hours'], ['86400000', '24 hours'], ['manual', 'Manual'],
+    ];
+    return `<div class="mp2-columns">
+      <section class="mp2-card">
+        <header class="mp2-card-head">
+          <h3>Maintenance mode</h3>
+          <span>${on ? 'Active — users see the maintenance page' : 'Site is live'}</span>
+        </header>
+        <div class="mp2-row-main" style="justify-content:space-between">
+          <div class="mp2-row-id">
+            <strong>Status</strong>
+            <span>${on ? `Enabled by @${esc(m.enabled_by || 'system')} · ${esc(mp2When(m.enabled_at))}` : 'Disabled'}</span>
+          </div>
+          <span class="mp2-chip ${on ? 'mp2-chip-danger' : 'mp2-chip-info'}">${on ? 'ON' : 'OFF'}</span>
+        </div>
+        ${on ? `<div class="mp2-facts">
+          <div class="mp2-fact"><span>Auto return</span><strong>${until ? `<span data-mp-remain="${until}">${esc(mp2Countdown(until))}</span> · ${esc(mp2When(until))}` : 'Manual — stays until disabled'}</strong></div>
+        </div>` : ''}
+        <label class="mp2-field">
+          <span class="mp2-field-label">Message shown to users</span>
+          <textarea id="mp2MaintMessage" class="mp2-textarea" rows="3" maxlength="1000" placeholder="SafeBeef is under maintenance. We'll be back soon.">${esc(message)}</textarea>
+        </label>
+        <div>
+          <span class="mp2-field-label">Activate for</span>
+          <div class="mp2-durations">
+            ${presets.map(([dur, label]) => `<button class="mp2-duration" type="button" data-mp-act="maint-enable" data-dur="${dur}">${esc(label)}</button>`).join('')}
+          </div>
+        </div>
+        <div class="mp2-row-actions" style="margin-top:auto">
+          ${on ? '<button class="mp2-btn mp2-btn-success" type="button" data-mp-act="maint-disable">Disable maintenance</button>' : ''}
+          <button class="mp2-btn" type="button" data-mp-act="maint-dialog">Advanced…</button>
+        </div>
+      </section>
+      <section class="mp2-card">
+        <header class="mp2-card-head"><h3>Live restrictions</h3><span>Current totals</span></header>
+        <div class="mp2-facts">
+          ${[
+            ['IP bans', d.ips.length], ['Account bans', d.bans.length], ['Mutes', d.mutes.length],
+            ['Warnings', d.warnings.length], ['Frozen accounts', d.frozen.length],
+          ].map(([label, count]) => `<div class="mp2-fact"><span>${esc(label)}</span><strong>${esc(count)}</strong></div>`).join('')}
+        </div>
+        <div class="mp2-row-actions" style="margin-top:auto">
+          <button class="mp2-btn" type="button" data-mp-act="quick-ipban">Ban an IP address</button>
+          <button class="mp2-btn" type="button" data-mp-act="maint-dialog">Open maintenance dialog</button>
+        </div>
+      </section>
+    </div>`;
+  }
+
   function mp2RenderPane() {
     if (mp2State.loading) {
       return `<div class="mp2-skeleton">
@@ -543,14 +798,19 @@
       </div>`;
     }
     switch (mp2State.tab) {
+      case 'info': return mp2RenderInfo();
       case 'users': return mp2RenderUsers();
       case 'reports': return mp2RenderReports();
       case 'appeals': return mp2RenderAppeals();
+      case 'history': return mp2RenderHistory();
       case 'bans': return mp2RenderBans();
       case 'mutes': return mp2RenderMutes();
       case 'frozen': return mp2RenderFrozen();
       case 'slowmode': return mp2RenderSlow();
+      case 'warnings': return mp2RenderWarnings();
       case 'ipbans': return mp2RenderIpBans();
+      case 'cleanup': return mp2RenderCleanup();
+      case 'maintenance': return mp2RenderMaintenance();
       default: return mp2RenderOverview();
     }
   }
@@ -586,7 +846,10 @@
   }
 
   function mp2Close(overlay) {
-    if (overlay) overlay.remove();
+    if (overlay) {
+      if (overlay._mp2Ticker) clearInterval(overlay._mp2Ticker);
+      overlay.remove();
+    }
     document.body.classList.remove('mp2-lock');
     if (mp2EscHandler) {
       document.removeEventListener('keydown', mp2EscHandler);
@@ -611,7 +874,8 @@
     return mp2Name(found);
   }
 
-  async function mp2Action(overlay, act, user, id) {
+  async function mp2Action(overlay, act, user, id, data) {
+    data = data || {};
     const call = async (fn, ...args) => {
       if (typeof fn !== 'function') {
         mpToast({ title: 'Unavailable', msg: 'This action needs the moderation dialogs to be loaded.', type: 'error' });
@@ -721,6 +985,102 @@
           await mp2Reload(overlay);
           return;
         }
+
+        case 'clear-warnings': {
+          const ok = typeof window.sbConfirm === 'function'
+            ? await window.sbConfirm({ icon: '⚠', title: 'Clear warnings', message: `Remove every active warning from @${user}?`, confirmText: 'Clear warnings', confirmClass: 'primary' })
+            : window.confirm(`Clear all warnings for @${user}?`);
+          if (!ok) return;
+          await API.clearWarnings(user);
+          mpToast({ title: 'Warnings cleared', msg: `@${user}`, type: 'success' });
+          await mp2Reload(overlay);
+          return;
+        }
+
+        case 'reload':
+          await mp2Reload(overlay, true);
+          return;
+
+        case 'maint-dialog':
+        case 'maintenance': {
+          if (typeof window.openMaintenanceDialog === 'function') {
+            await window.openMaintenanceDialog();
+          } else {
+            const current = mp2State.data.maintenance || { enabled: false };
+            await API.setMaintenanceState({
+              enabled: !current.enabled,
+              message: current.message || null,
+              until: current.enabled ? null : Date.now() + 3600000,
+            });
+          }
+          await mp2Reload(overlay);
+          return;
+        }
+
+        case 'maint-enable': {
+          const manual = data.dur === 'manual';
+          const duration = manual ? 0 : Number(data.dur);
+          if (!manual && (!Number.isFinite(duration) || duration <= 0)) return;
+          const ok = typeof window.sbConfirm === 'function'
+            ? await window.sbConfirm({
+                icon: '🛠',
+                title: 'Enable maintenance mode',
+                message: manual
+                  ? 'Non-moderators will be sent to the maintenance page until you disable it.'
+                  : `Non-moderators will be sent to the maintenance page for ${mpFmtDur(duration)}.`,
+                confirmText: 'Enable',
+                confirmClass: 'danger',
+              })
+            : window.confirm(`Enable maintenance mode${manual ? '' : ` for ${mpFmtDur(duration)}`}?`);
+          if (!ok) return;
+          const input = overlay.querySelector('#mp2MaintMessage');
+          const message = String(input && input.value || '').trim().slice(0, 1000)
+            || (mp2State.data.maintenance && mp2State.data.maintenance.message)
+            || "SafeBeef is under maintenance. We'll be back soon.";
+          await API.setMaintenanceState({ enabled: true, message, until: manual ? null : Date.now() + duration });
+          mpToast({ title: 'Maintenance enabled', msg: manual ? 'Stays on until you disable it.' : `Auto-return in ${mpFmtDur(duration)}.`, type: 'warn' });
+          await mp2Reload(overlay);
+          return;
+        }
+
+        case 'maint-disable': {
+          const ok = typeof window.sbConfirm === 'function'
+            ? await window.sbConfirm({ icon: '✓', title: 'Disable maintenance', message: 'Take the site out of maintenance mode?', confirmText: 'Disable', confirmClass: 'success' })
+            : window.confirm('Disable maintenance mode?');
+          if (!ok) return;
+          await API.setMaintenanceState({ enabled: false, message: null, until: null });
+          mpToast({ title: 'Maintenance disabled', msg: 'Site is live again.', type: 'success' });
+          await mp2Reload(overlay);
+          return;
+        }
+
+        case 'purge': {
+          const what = String(data.what || '');
+          const labels = {
+            restrictions: 'Deactivate every expired ban, IP ban and mute, and delete expired warnings?',
+            reports: 'Delete resolved, denied and dismissed reports older than 30 days?',
+            sessions: 'Delete every expired login session?',
+            logs: 'Delete hook logs older than 30 days and change-feed rows older than 7 days?',
+          };
+          if (!labels[what]) return;
+          const ok = typeof window.sbConfirm === 'function'
+            ? await window.sbConfirm({ icon: '🧹', title: 'Run cleanup', message: labels[what], confirmText: 'Purge', confirmClass: 'danger' })
+            : window.confirm(labels[what]);
+          if (!ok) return;
+          const result = await API.purgeModeration(what);
+          const cleared = result && result.cleared || {};
+          const parts = Object.entries(cleared)
+            .filter(([, count]) => Number(count) > 0)
+            .map(([key, count]) => `${count} ${key}`);
+          mpToast({
+            title: parts.length ? 'Cleanup complete' : 'Nothing to clean up',
+            msg: parts.length ? parts.join(' · ') : 'No expired or archived rows were found.',
+            type: 'success',
+          });
+          await mp2Reload(overlay);
+          return;
+        }
+
         default:
           return;
       }
@@ -791,10 +1151,14 @@
       }
       const actionBtn = e.target.closest('[data-mp-act]');
       if (!actionBtn) return;
-      await mp2Action(overlay, actionBtn.dataset.mpAct, actionBtn.dataset.user || '', actionBtn.dataset.id || '');
+      await mp2Action(overlay, actionBtn.dataset.mpAct, actionBtn.dataset.user || '', actionBtn.dataset.id || '', actionBtn.dataset);
     });
 
     overlay.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'mp2MaintMessage') {
+        mp2State.maintMessage = e.target.value;
+        return;
+      }
       if (e.target && e.target.id === 'mp2UserSearch') {
         mp2State.search = e.target.value;
         const list = overlay.querySelector('#mp2UserList');
@@ -815,6 +1179,20 @@
       if (overlay.isConnected) mp2Close(overlay);
     };
     document.addEventListener('keydown', mp2EscHandler);
+
+    overlay._mp2Ticker = setInterval(() => {
+      if (!overlay.isConnected) { clearInterval(overlay._mp2Ticker); return; }
+      const remainEl = overlay.querySelector('[data-mp-remain]');
+      if (!remainEl) return;
+      const until = Number(remainEl.dataset.mpRemain);
+      if (!Number.isFinite(until)) return;
+      remainEl.textContent = mp2Countdown(until);
+      // The server disables timed maintenance on read; refresh once it lapses.
+      if (until <= Date.now() && !overlay._mp2Expired) {
+        overlay._mp2Expired = true;
+        mp2Reload(overlay);
+      }
+    }, 1000);
 
     return overlay;
   }

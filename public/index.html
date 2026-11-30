@@ -59,6 +59,21 @@
   <div class="app-boot-corner" aria-hidden="true"><span>SB / SECURE WORKSPACE</span><span>session encrypted</span></div>
 </div>
 <script>
+  // Animate the meter while scripts download, then hand off to app.js.
+  (function () {
+    var pctEl = document.getElementById('bootAppPct');
+    var fill = document.getElementById('bootAppProgress');
+    var track = document.getElementById('bootAppTrack');
+    var pct = 3;
+    var timer = setInterval(function () {
+      if (window.__sbBootStarted) { clearInterval(timer); return; }
+      pct = Math.min(46, pct + Math.random() * 2.4);
+      var shown = Math.round(pct);
+      if (pctEl) pctEl.textContent = String(shown);
+      if (fill) fill.style.width = shown + '%';
+      if (track) track.setAttribute('aria-valuenow', String(shown));
+    }, 240);
+  })();
   // If app.js never reaches its boot gate (failed/blocked script), never leave
   // the overlay covering the workspace forever.
   setTimeout(function () {
@@ -84,27 +99,49 @@
     </div>
   </div>
   <div class="topbar-right">
-    <button class="icon-btn" id="btnCommand" title="Command palette (Ctrl+K)" aria-label="Search">🔍</button>
-    <button class="icon-btn" id="btnChat" title="Messages" aria-label="Messages">💬<span class="badge hidden" id="chatBadge">0</span></button>
-    <button class="icon-btn" id="btnMod" title="Moderation" aria-label="Moderation" style="display:none">🛡<span class="badge hidden" id="modBadge">0</span></button>
-    <button class="icon-btn" id="btnProfile" title="My profile" aria-label="Profile"><span class="avatar avatar-sm" id="myAvatar">?</span></button>
-    <button class="icon-btn" id="btnMenu" title="Menu" aria-label="Menu">⚙</button>
-    <button class="mobile-menu-btn" onclick="openSheet('menuSheet')" aria-label="Menu">☰</button>
+    <div class="topbar-actions" role="group" aria-label="Quick actions">
+      <button class="icon-btn tb-btn tb-search" id="btnCommand" title="Command palette (Ctrl+K)" aria-label="Command palette">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m16.4 16.4 4.1 4.1"></path></svg>
+        <kbd class="tb-kbd">Ctrl K</kbd>
+      </button>
+      <button class="icon-btn tb-btn" id="btnChat" title="Messages" aria-label="Messages">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.2 9.2 0 0 1-3.2-.6L3 21l1.7-5.1a8.3 8.3 0 0 1-.7-3.4 8.4 8.4 0 0 1 8.5-8.4 8.4 8.4 0 0 1 8.5 7.4Z"></path></svg>
+        <span class="tb-badge hidden" id="chatBadge">0</span>
+      </button>
+      <button class="icon-btn tb-btn" id="btnMod" title="Moderation" aria-label="Moderation" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5.5c0 4.2 2.9 7.9 7 9.5 4.1-1.6 7-5.3 7-9.5V6l-7-3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
+        <span class="tb-badge hidden" id="modBadge">0</span>
+      </button>
+    </div>
+    <button class="icon-btn tb-btn tb-profile" id="btnProfile" title="My profile" aria-label="Profile">
+      <span class="avatar avatar-sm" id="myAvatar">?</span>
+      <span class="tb-dot" aria-hidden="true"></span>
+    </button>
+    <button class="icon-btn tb-btn tb-menu" id="btnMenu" title="Menu" aria-label="Menu" aria-expanded="false" aria-controls="topMenu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3"></path><circle cx="15" cy="6" r="1.8"></circle><circle cx="9" cy="12" r="1.8"></circle><circle cx="15" cy="18" r="1.8"></circle></svg>
+    </button>
+    <button class="mobile-menu-btn" onclick="openSheet('menuSheet')" aria-label="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+    </button>
   </div>
 
-  <div class="dropdown-menu hidden" id="topMenu" role="menu">
-    <div class="dropdown-section">Account</div>
-    <button class="dropdown-item" role="menuitem" onclick="App.openProfile()"><span class="dropdown-icon">👤</span> My Profile</button>
-    <button class="dropdown-item" role="menuitem" onclick="App.openSettings()"><span class="dropdown-icon">⚙</span> Settings</button>
-    <button class="dropdown-item" role="menuitem" onclick="App.openStats()"><span class="dropdown-icon">📊</span> Stats</button>
-    <div class="dropdown-section">Tools</div>
-    <button class="dropdown-item" id="menuModItem" role="menuitem" style="display:none" onclick="App.openModPanel()"><span class="dropdown-icon">🛡</span> Moderation</button>
-    <button class="dropdown-item" role="menuitem" onclick="App.openReportDialog()"><span class="dropdown-icon">🚩</span> Report User</button>
-    <button class="dropdown-item" role="menuitem" onclick="App.testPush()"><span class="dropdown-icon">🔔</span> Test Push</button>
-    <div class="dropdown-section">Commands</div>
-    <button class="dropdown-item" role="menuitem" onclick="App.openCommandPalette()"><span class="dropdown-icon">⌘</span> Command Palette <span class="dropdown-kbd">Ctrl K</span></button>
-    <div class="dropdown-divider"></div>
-    <button class="dropdown-item danger" role="menuitem" onclick="App.logout()"><span class="dropdown-icon">🚪</span> Sign Out</button>
+  <div class="dropdown-menu hidden" id="topMenu" role="menu" aria-labelledby="btnMenu">
+    <div class="dd-header">
+      <span class="avatar" id="topMenuAvatar">?</span>
+      <div class="dd-id"><strong id="topMenuName">Signed in</strong><span id="topMenuUser">—</span></div>
+      <span class="dd-role hidden" id="topMenuRole">MOD</span>
+    </div>
+    <div class="dd-label">Account</div>
+    <button class="dropdown-item" role="menuitem" onclick="App.openProfile()"><span class="dd-ico">👤</span><span class="dd-copy"><span class="dd-title">My profile</span><span class="dd-desc">Avatar, bio &amp; privacy</span></span></button>
+    <button class="dropdown-item" role="menuitem" onclick="App.openSettings()"><span class="dd-ico">⚙️</span><span class="dd-copy"><span class="dd-title">Preferences</span><span class="dd-desc">Appearance, alerts &amp; behavior</span></span></button>
+    <button class="dropdown-item" role="menuitem" onclick="App.openStats()"><span class="dd-ico">📊</span><span class="dd-copy"><span class="dd-title">Your stats</span><span class="dd-desc">Activity &amp; account insights</span></span></button>
+    <div class="dd-label">Tools</div>
+    <button class="dropdown-item" id="menuModItem" role="menuitem" style="display:none" onclick="App.openModPanel()"><span class="dd-ico">🛡</span><span class="dd-copy"><span class="dd-title">Moderation</span><span class="dd-desc">Users, reports &amp; restrictions</span></span></button>
+    <button class="dropdown-item" role="menuitem" onclick="App.openReportDialog()"><span class="dd-ico">🚩</span><span class="dd-copy"><span class="dd-title">Report user</span><span class="dd-desc">Flag abusive behavior</span></span></button>
+    <button class="dropdown-item" role="menuitem" onclick="App.testPush()"><span class="dd-ico">🔔</span><span class="dd-copy"><span class="dd-title">Test notification</span><span class="dd-desc">Check push delivery</span></span></button>
+    <button class="dropdown-item" role="menuitem" onclick="App.openCommandPalette()"><span class="dd-ico">⌘</span><span class="dd-copy"><span class="dd-title">Command palette</span><span class="dd-desc">Jump anywhere instantly</span></span><span class="dropdown-kbd">Ctrl K</span></button>
+    <div class="dd-divider"></div>
+    <button class="dropdown-item danger" role="menuitem" onclick="App.logout()"><span class="dd-ico">🚪</span><span class="dd-copy"><span class="dd-title">Sign out</span></span></button>
   </div>
 </header>
 
@@ -113,9 +150,14 @@
 <main class="workspace" id="main-workspace" role="main" tabindex="-1">
   <aside class="pane pane-left" id="paneLeft">
     <div class="pane-header">
-      <h2><span class="pane-title-icon">🎣</span> Hook</h2>
-      <span class="pill" id="hookCount">0</span>
-      <button class="pane-style-btn" data-style="minimal" title="Minimal" aria-label="Minimal style">□</button>
+      <div class="pane-head-id">
+        <span class="pane-title-icon">🎣</span>
+        <div class="pane-head-text"><h2>Hook</h2><span class="pane-sub">Target control</span></div>
+      </div>
+      <div class="pane-head-tools">
+        <span class="pane-badge is-amber" title="Hookable users online"><span class="pane-badge-dot"></span><b id="hookCount">0</b><em>online</em></span>
+        <button class="pane-style-btn" data-style="minimal" title="Minimal" aria-label="Minimal style">□</button>
+      </div>
     </div>
     <div class="hook-panel" id="hookPanel">
       <div class="hook-empty" id="hookEmpty">
@@ -144,8 +186,14 @@
   <aside class="pane pane-right" id="paneRight">
     <div class="pane-resizer" data-resize="right"></div>
     <div class="pane-header">
-      <h2><span class="pane-title-icon">⌨</span> Console</h2>
-      <button class="pane-style-btn" data-style="minimal" title="Minimal" aria-label="Minimal style">□</button>
+      <div class="pane-head-id">
+        <span class="pane-title-icon">⌨</span>
+        <div class="pane-head-text"><h2>Console</h2><span class="pane-sub">Command line</span></div>
+      </div>
+      <div class="pane-head-tools">
+        <span class="pane-badge is-green" title="Console ready"><span class="pane-badge-dot"></span><b>ready</b></span>
+        <button class="pane-style-btn" data-style="minimal" title="Minimal" aria-label="Minimal style">□</button>
+      </div>
     </div>
     <div class="console-output" id="consoleOut"></div>
     <div class="console-input-row">
@@ -171,7 +219,7 @@
 
 <div class="mobile-views">
   <div class="mobile-view active" id="view-hook">
-    <div class="pane-header"><h2><span class="pane-title-icon">🎣</span> Hook</h2><span class="pill" id="hookCountM">0</span></div>
+    <div class="pane-header"><div class="pane-head-id"><span class="pane-title-icon">🎣</span><div class="pane-head-text"><h2>Hook</h2><span class="pane-sub">Target control</span></div></div><span class="pane-badge is-amber"><span class="pane-badge-dot"></span><b id="hookCountM">0</b><em>online</em></span></div>
     <div class="hook-panel" id="hookPanelM"></div>
     <div class="hook-online-list" id="hookOnlineListM"></div>
   </div>
@@ -181,7 +229,7 @@
     <div class="modules-grid" id="modulesWrapMobile"></div>
   </div>
   <div class="mobile-view" id="view-console">
-    <div class="pane-header"><h2><span class="pane-title-icon">⌨</span> Console</h2></div>
+    <div class="pane-header"><div class="pane-head-id"><span class="pane-title-icon">⌨</span><div class="pane-head-text"><h2>Console</h2><span class="pane-sub">Command line</span></div></div><span class="pane-badge is-green"><span class="pane-badge-dot"></span><b>ready</b></span></div>
     <div class="console-output" id="consoleOutM"></div>
     <div class="console-input-row"><span class="console-prompt">❯</span><input type="text" id="consoleInM" class="console-input" placeholder='type "help"'><button id="consoleRunM" class="btn btn-sm btn-primary">Run</button></div>
     <div class="console-quick" aria-label="Quick commands">
@@ -339,6 +387,7 @@
 <script src="ip-ban.js"></script>
 <script src="realtime.js"></script>
 <script src="auth.js"></script>
+<script src="avatar.js"></script>
 <script src="module-config.js"></script>
 <script src="hook-engine.js"></script>
 <script src="config-dialog.js"></script>
@@ -348,6 +397,7 @@
 <script src="toast.js"></script>
 <script src="prompt.js"></script>
 <script src="blocks.js"></script>
+<script src="device-fp.js"></script>
 <script src="api-client.js"></script>
 <script src="app.js"></script>
 <script src="chat.js"></script>
@@ -355,6 +405,8 @@
 <script src="mod-panel.js"></script>
 <script src="mod-panel-dialogs.js"></script>
 <script src="settings.js"></script>
+<script src="stats.js"></script>
+<script src="command-palette.js"></script>
 <script src="push.js"></script>
 <script src="live.js"></script>
 
@@ -428,6 +480,17 @@
     if (effect === 'float') return { boxShadow: `0 0 0 3px ${color}`, animation: 'sbProfileFloat 3s ease-in-out infinite' };
     return { boxShadow: `0 0 0 3px ${color}, 0 8px 32px ${hexToRgba(color, 0.4)}`, animation: 'none' };
   }
+  // Neon returns BIGINT timestamps as strings, which `new Date()` rejects.
+  function asDate(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const text = String(value).trim();
+    const date = new Date(/^\d+$/.test(text) ? Number(text) : value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function dateLabel(value, options) {
+    const date = asDate(value);
+    return date ? date.toLocaleDateString(undefined, options || { month: 'short', year: 'numeric' }) : '—';
+  }
 
   window.openProfile = function () {
     const me = window.ME;
@@ -437,31 +500,37 @@
     const users = (window.Auth && Auth.getUsers) ? Auth.getUsers() : {};
     const fresh = users[me.username] || me;
 
-    let frozen = {}, bans = { users: {} }, warnings = {};
     let msgCount = 0;
+    let myWarnings = [];
+    let myBan = null;
+    let isFrozen = false;
 
     async function loadProfileData() {
       try {
         const [frozenRes, bansRes, warningsRes] = await Promise.all([
-          API.getAllFrozen(),
-          API.getBans(),
-          Promise.all([API.getWarnings(me.username)]).then(([w]) => w.warnings || [])
+          API.getAllFrozen().catch(() => ({})),
+          API.getBans().catch(() => ({ bans: [] })),
+          API.getWarnings(me.username).catch(() => ({ warnings: [] }))
         ]);
-        frozen = frozenRes.frozen || {};
-        bans = bansRes || { users: {} };
-        warnings = warningsRes || [];
-
-        const myWarnings = (warnings[me.username] || []).filter(w => w.at >= Date.now() - 86400000);
-        const myBan = bans.users && bans.users[me.username];
-        const isFrozen = !!frozen[me.username];
-
-        // Update UI with loaded data
-        window.refreshProfileUI?.({ frozen, bans, warnings, myWarnings, myBan, isFrozen });
+        const meLower = String(me.username || '').toLowerCase();
+        const frozenList = Array.isArray(frozenRes?.frozen) ? frozenRes.frozen : Object.values(frozenRes?.frozen || {});
+        const banList = Array.isArray(bansRes?.bans) ? bansRes.bans : Object.values(bansRes?.users || {});
+        const warnList = Array.isArray(warningsRes?.warnings) ? warningsRes.warnings : [];
+        isFrozen = frozenList.some(f => String(f.username || f.user || '').toLowerCase() === meLower);
+        myBan = banList.find(b => {
+          if (String(b.username || b.user || '').toLowerCase() !== meLower) return false;
+          if (b.is_active === false) return false;
+          return !b.expires_at || Number(b.expires_at) > Date.now();
+        }) || null;
+        myWarnings = warnList.filter(w => {
+          const expires = Number(w.expires_at || 0);
+          return !expires || expires > Date.now();
+        });
+        renderStatusBadges();
       } catch (e) {
         console.warn('[profile] failed to load data:', e);
       }
     }
-    loadProfileData();
     const joinedAt = fresh.createdAt || fresh.joinedAt || fresh.created_at || (users[me.username] && users[me.username].created_at) || me.createdAt || me.joinedAt || me.created_at || Date.now();
     const isOwner = window.Auth && Auth.isOwner && Auth.isOwner(me.username);
     const isMod = window.Auth && Auth.isMod && Auth.isMod(me.username);
@@ -477,7 +546,8 @@
 
     const state = {
       display: fresh.display || me.username,
-      avatar: fresh.avatar || (me.username || '?').slice(0, 2).toUpperCase(),
+      avatar: (window.SBAvatar ? SBAvatar.info(fresh).text : (fresh.avatar || '')),
+      avatarImage: (window.SBAvatar ? SBAvatar.info(fresh).image : (fresh.avatar_image || '')),
       bio: fresh.bio || '',
       pronouns: fresh.pronouns || '',
       color: safeColor(fresh.color, '#4d9dff'),
@@ -517,18 +587,18 @@
             <div class="pv2-pronouns" id="pv2Pronouns">${state.pronouns ? esc(state.pronouns) : ''}</div>
             <div class="pv2-status-row" id="pv2StatusRow"></div>
             <div class="pv2-bio" id="pv2Bio"></div>
-            <div class="pv2-badges">
+            <div class="pv2-badges" id="pv2Badges">
               ${isFrozen ? '<span class="badge badge-purple">🧊 FROZEN</span>' : ''}
-              ${myBan ? `<span class="badge badge-danger">🚫 BANNED${myBan.expiresAt ? ' · ' + new Date(myBan.expiresAt).toLocaleDateString() : ''}</span>` : ''}
+              ${myBan ? `<span class="badge badge-danger">🚫 BANNED${(myBan.expires_at || myBan.expiresAt) ? ' · ' + dateLabel(myBan.expires_at || myBan.expiresAt, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</span>` : ''}
               ${myWarnings.length ? `<span class="badge badge-warning">⚠ ${myWarnings.length} warning${myWarnings.length === 1 ? '' : 's'}</span>` : ''}
               <span class="badge badge-success">✓ Signed in</span>
             </div>
           </div>
           <div class="pv2-stats-grid">
             <div class="pv2-stat"><div class="pv2-stat-val">${msgCount}</div><div class="pv2-stat-label">Messages</div></div>
-            <div class="pv2-stat"><div class="pv2-stat-val" style="font-size:var(--font-size-sm)">${new Date(joinedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</div><div class="pv2-stat-label">Joined</div></div>
-            <div class="pv2-stat"><div class="pv2-stat-val" style="color:${myWarnings.length ? 'var(--color-warning)' : 'var(--color-text-primary)'}">${myWarnings.length}</div><div class="pv2-stat-label">Warns</div></div>
-            <div class="pv2-stat"><div class="pv2-stat-val" style="color:${isFrozen ? 'var(--color-purple)' : myBan ? 'var(--color-danger)' : 'var(--color-success)'}">${isFrozen ? '❄' : myBan ? '🚫' : '✓'}</div><div class="pv2-stat-label">Status</div></div>
+            <div class="pv2-stat"><div class="pv2-stat-val" style="font-size:var(--font-size-sm)">${dateLabel(joinedAt)}</div><div class="pv2-stat-label">Joined</div></div>
+            <div class="pv2-stat"><div class="pv2-stat-val" id="pv2StatWarns" style="color:${myWarnings.length ? 'var(--color-warning)' : 'var(--color-text-primary)'}">${myWarnings.length}</div><div class="pv2-stat-label">Warns</div></div>
+            <div class="pv2-stat"><div class="pv2-stat-val" id="pv2StatStatus" style="color:${isFrozen ? 'var(--color-purple)' : myBan ? 'var(--color-danger)' : 'var(--color-success)'}">${isFrozen ? '❄' : myBan ? '🚫' : '✓'}</div><div class="pv2-stat-label">Status</div></div>
           </div>
           <div class="pv2-tabs" id="pv2Tabs"></div>
           <div class="pv2-body" id="pv2TabBody"></div>
@@ -564,20 +634,46 @@
     const tabsEl = overlay.querySelector('#pv2Tabs');
     const bodyEl = overlay.querySelector('#pv2TabBody');
     const saveBtn = overlay.querySelector('#pv2Save');
+    const badgesEl = overlay.querySelector('#pv2Badges');
+    const statWarnEl = overlay.querySelector('#pv2StatWarns');
+    const statStatusEl = overlay.querySelector('#pv2StatStatus');
+
+    function renderStatusBadges() {
+      if (!badgesEl) return;
+      badgesEl.innerHTML = `
+        ${isFrozen ? '<span class="badge badge-purple">🧊 FROZEN</span>' : ''}
+        ${myBan ? `<span class="badge badge-danger">🚫 BANNED${(myBan.expires_at || myBan.expiresAt) ? ' · ' + dateLabel(myBan.expires_at || myBan.expiresAt, { month: 'short', day: 'numeric', year: 'numeric' }) : ''}</span>` : ''}
+        ${myWarnings.length ? `<span class="badge badge-warning">⚠ ${myWarnings.length} warning${myWarnings.length === 1 ? '' : 's'}</span>` : ''}
+        <span class="badge badge-success">✓ Signed in</span>`;
+      if (statWarnEl) {
+        statWarnEl.textContent = String(myWarnings.length);
+        statWarnEl.style.color = myWarnings.length ? 'var(--color-warning)' : 'var(--color-text-primary)';
+      }
+      if (statStatusEl) {
+        statStatusEl.textContent = isFrozen ? '❄' : myBan ? '🚫' : '✓';
+        statStatusEl.style.color = isFrozen ? 'var(--color-purple)' : myBan ? 'var(--color-danger)' : 'var(--color-success)';
+      }
+    }
 
     function renderHero() {
       heroPatternEl.style.background = patternStyle(state.bannerPattern, state.color);
 
-      avatarEl.textContent = state.avatar || '?';
-      avatarEl.style.background = state.color;
+      const avatarUser = { username: me.username, avatar: state.avatar, avatarImage: state.avatarImage, color: state.color };
+      if (window.SBAvatar) {
+        SBAvatar.paint(avatarEl, avatarUser);
+        SBAvatar.paint(headIconEl, avatarUser);
+      } else {
+        avatarEl.textContent = state.avatar || '?';
+        avatarEl.style.background = state.color;
+        headIconEl.textContent = state.avatar || '?';
+        headIconEl.style.background = state.color;
+      }
       const radius = state.avatarShape === 'square' ? 'var(--radius-md)' : state.avatarShape === 'rounded' ? 'var(--radius-xl)' : 'var(--radius-full)';
       avatarEl.style.borderRadius = radius;
       const eff = effectCSS(state.profileEffect, state.color);
       avatarEl.style.boxShadow = eff.boxShadow;
       avatarEl.style.animation = eff.animation || 'none';
       avatarEl.style.opacity = state.presence === 'invisible' ? '0.55' : '1';
-      headIconEl.textContent = state.avatar || '?';
-      headIconEl.style.background = state.color;
       headIconEl.style.borderRadius = 'var(--radius-lg)';
 
       displayEl.innerHTML = `${esc(state.display || me.username)} ${roleBadge}`;
@@ -648,9 +744,23 @@
             <div class="pv2-hint"><span>Shown across the app</span><span class="pv2-hint-count" id="pv2DisplayCount">${state.display.length}/24</span></div>
           </div>
           <div class="pv2-group">
-            <label class="pv2-label" for="pv2InputAvatar">Avatar (1–2 chars)</label>
-            <input id="pv2InputAvatar" class="pv2-input" type="text" maxlength="2" value="${esc(state.avatar)}" style="text-transform:uppercase;max-width:130px;text-align:center;font-size:var(--font-size-base);font-weight:var(--font-weight-extrabold);letter-spacing:0.5px">
-            <div class="pv2-hint"><span>Letters or emoji shown next to your name</span></div>
+            <label class="pv2-label">Profile picture</label>
+            <div class="pv2-avatar-editor">
+              <div class="pv2-avatar-preview" id="pv2AvatarPreview" aria-hidden="true"></div>
+              <div class="pv2-avatar-actions">
+                <button class="pv2-action" id="pv2AvatarUpload" type="button">Upload from device</button>
+                <button class="pv2-action danger" id="pv2AvatarRemove" type="button"${state.avatarImage ? '' : ' disabled'}>Remove picture</button>
+                <input type="file" id="pv2AvatarFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+              </div>
+            </div>
+            <div class="pv2-hint"><span>JPG, PNG, WebP or GIF · resized to 256px</span></div>
+          </div>
+          <div class="pv2-group">
+            <label class="pv2-label">Avatar emoji</label>
+            <div class="pv2-emoji-grid" id="pv2EmojiGrid">
+              ${(window.SBAvatar ? SBAvatar.EMOJIS : ['🦊']).map(e => `<button class="pv2-emoji${e === state.avatar ? ' on' : ''}" data-emoji="${esc(e)}" type="button" aria-label="Emoji ${esc(e)}">${esc(e)}</button>`).join('')}
+            </div>
+            <div class="pv2-hint"><span>Used when no picture is set. Defaults to a random emoji.</span></div>
           </div>
           <div class="pv2-group">
             <label class="pv2-label" for="pv2InputPronouns">Pronouns (optional)</label>
@@ -736,18 +846,38 @@
               <button class="pv2-action" id="pv2ExportLook" type="button">Copy appearance JSON</button>
               <button class="pv2-action" id="pv2ImportLook" type="button">Paste appearance JSON</button>
             </div>
-          </div>`;
+          </div>
+          ${(window.Auth && Auth.isPrivileged && Auth.isPrivileged(me.username)) ? `
+          <div class="pv2-group">
+            <label class="pv2-label" style="color:var(--color-danger)">Danger zone</label>
+            <div class="pv2-row"><div class="pv2-row-body"><div class="pv2-row-title" style="color:var(--color-danger)">Ban this account</div><div class="pv2-row-desc">Immediately locks you out. Only removable by editing the Neon database.</div></div><button class="pv2-action danger" id="pv2SelfBan" type="button">Ban myself</button></div>
+            <div class="pv2-row"><div class="pv2-row-body"><div class="pv2-row-title" style="color:var(--color-danger)">Ban this device &amp; network</div><div class="pv2-row-desc">Blocks your current IP and hardware signature until cleared in Neon.</div></div><button class="pv2-action danger" id="pv2SelfIpBan" type="button">IP ban myself</button></div>
+          </div>` : ''}`;
         wireAccount();
       }
     }
 
     function wireIdentity() {
       const display = bodyEl.querySelector('#pv2InputDisplay');
-      const avatar = bodyEl.querySelector('#pv2InputAvatar');
       const pronouns = bodyEl.querySelector('#pv2InputPronouns');
       const bio = bodyEl.querySelector('#pv2InputBio');
       const dispCount = bodyEl.querySelector('#pv2DisplayCount');
       const bioCount = bodyEl.querySelector('#pv2BioCount');
+      const preview = bodyEl.querySelector('#pv2AvatarPreview');
+      const fileInput = bodyEl.querySelector('#pv2AvatarFile');
+      const uploadBtn = bodyEl.querySelector('#pv2AvatarUpload');
+      const removeBtn = bodyEl.querySelector('#pv2AvatarRemove');
+      const emojiGrid = bodyEl.querySelector('#pv2EmojiGrid');
+
+      const paintPreview = () => {
+        if (!preview) return;
+        if (window.SBAvatar) SBAvatar.paint(preview, { username: me.username, avatar: state.avatar, avatarImage: state.avatarImage, color: state.color });
+        else preview.textContent = state.avatar || '?';
+        if (removeBtn) removeBtn.disabled = !state.avatarImage;
+        if (emojiGrid) emojiGrid.querySelectorAll('[data-emoji]').forEach(btn => btn.classList.toggle('on', btn.dataset.emoji === state.avatar && !state.avatarImage));
+      };
+      paintPreview();
+
       if (display) display.oninput = () => {
         const v = display.value;
         dispCount.textContent = `${v.length}/24`;
@@ -755,10 +885,40 @@
         state.display = v;
         renderHero();
       };
-      if (avatar) avatar.oninput = () => {
-        const v = (avatar.value || '').toUpperCase().slice(0, 2);
-        avatar.value = v;
-        state.avatar = v || '?';
+      if (emojiGrid) emojiGrid.querySelectorAll('[data-emoji]').forEach(btn => {
+        btn.onclick = () => {
+          state.avatar = btn.dataset.emoji;
+          state.avatarImage = '';
+          paintPreview();
+          renderHero();
+        };
+      });
+      if (uploadBtn && fileInput) {
+        uploadBtn.onclick = () => fileInput.click();
+        fileInput.onchange = async () => {
+          const file = fileInput.files && fileInput.files[0];
+          fileInput.value = '';
+          if (!file) return;
+          if (!window.SBAvatar) return;
+          uploadBtn.disabled = true;
+          const original = uploadBtn.textContent;
+          uploadBtn.textContent = 'Processing…';
+          try {
+            state.avatarImage = await SBAvatar.fileToDataUrl(file, 256);
+            paintPreview();
+            renderHero();
+            window.toast?.({ title: 'Picture ready', msg: 'Save changes to publish it', type: 'success', dur: 2400 });
+          } catch (e) {
+            window.toast?.({ title: 'Upload failed', msg: e.message || 'Could not read that image', type: 'error' });
+          } finally {
+            uploadBtn.disabled = false;
+            uploadBtn.textContent = original;
+          }
+        };
+      }
+      if (removeBtn) removeBtn.onclick = () => {
+        state.avatarImage = '';
+        paintPreview();
         renderHero();
       };
       if (pronouns) pronouns.oninput = () => { state.pronouns = pronouns.value; renderHero(); };
@@ -857,7 +1017,8 @@
       if (resetBtn) resetBtn.onclick = () => {
         if (!confirm('Reset your profile to defaults? This clears bio, colors, and all appearance settings.')) return;
         state.display = me.username;
-        state.avatar = (me.username || '?').slice(0, 2).toUpperCase();
+        state.avatar = window.SBAvatar ? SBAvatar.emojiFor(me.username) : '🙂';
+        state.avatarImage = '';
         state.bio = '';
         state.pronouns = '';
         state.color = '#4d9dff';
@@ -890,6 +1051,15 @@
         }
       };
 
+      const selfBanBtn = bodyEl.querySelector('#pv2SelfBan');
+      if (selfBanBtn && typeof window.openBanDialog === 'function') {
+        selfBanBtn.onclick = () => { close(); setTimeout(() => window.openBanDialog(me.username), 80); };
+      }
+      const selfIpBanBtn = bodyEl.querySelector('#pv2SelfIpBan');
+      if (selfIpBanBtn && typeof window.openIpBanDialog === 'function') {
+        selfIpBanBtn.onclick = () => { close(); setTimeout(() => window.openIpBanDialog(), 80); };
+      }
+
       const importLook = bodyEl.querySelector('#pv2ImportLook');
       if (importLook) importLook.onclick = async () => {
         let text = '';
@@ -916,13 +1086,14 @@
       activeTab = 'identity';
       renderTabs();
       renderBody();
-      setTimeout(() => bodyEl.querySelector('#pv2InputAvatar')?.focus(), 60);
+      setTimeout(() => bodyEl.querySelector('#pv2AvatarUpload')?.focus(), 60);
     };
 
     saveBtn.onclick = () => {
       if (saveBtn.disabled) return;
       const newDisplay = (state.display || '').trim().slice(0, 24) || me.username;
-      const newAvatar = (state.avatar || '').trim().toUpperCase().slice(0, 2) || (me.username || '?').slice(0, 2).toUpperCase();
+      const newAvatar = String(state.avatar || '').trim().slice(0, 16) || (window.SBAvatar ? SBAvatar.emojiFor(me.username) : '🙂');
+      const newAvatarImage = state.avatarImage || '';
       const newBio = (state.bio || '').trim().slice(0, 160);
       const newPronouns = (state.pronouns || '').trim().slice(0, 20);
       const newColor = safeColor(state.color, '#4d9dff');
@@ -938,6 +1109,7 @@
       const patch = {
         display: newDisplay,
         avatar: newAvatar,
+        avatarImage: newAvatarImage,
         bio: newBio,
         pronouns: newPronouns,
         color: newColor,
@@ -970,7 +1142,10 @@
       Object.assign(me, patch);
 
       const navAv = document.getElementById('myAvatar');
-      if (navAv) { navAv.textContent = newAvatar; navAv.style.background = newColor; }
+      if (navAv) {
+        if (window.SBAvatar) SBAvatar.paint(navAv, { username: me.username, avatar: newAvatar, avatarImage: newAvatarImage, color: newColor });
+        else { navAv.textContent = newAvatar; navAv.style.background = newColor; }
+      }
 
       if (window.setPageTitle) window.setPageTitle();
 
@@ -987,6 +1162,7 @@
       const serverPatch = {
         display_name: patch.display,
         avatar: patch.avatar,
+        avatar_image: newAvatarImage || null,
         color: patch.color,
         name_color: patch.nameColor,
         avatar_shape: patch.avatarShape,
@@ -1016,6 +1192,7 @@
     renderTabs();
     renderBody();
     renderHero();
+    loadProfileData();
   };
 
   try {
@@ -1027,7 +1204,10 @@
       if (!me || m.username !== me.username) return;
       Object.assign(me, m.patch || {});
       const navAv = document.getElementById('myAvatar');
-      if (navAv) { navAv.textContent = me.avatar || '?'; navAv.style.background = me.color || '#4d9dff'; }
+      if (navAv) {
+        if (window.SBAvatar) SBAvatar.paint(navAv, { username: me.username, avatar: me.avatar, avatarImage: me.avatarImage || me.avatar_image, color: me.color });
+        else navAv.textContent = me.avatar || '?';
+      }
       if (window.setPageTitle) window.setPageTitle();
       if (window.updateMePanel) window.updateMePanel();
       if (window.renderConversationList) window.renderConversationList();

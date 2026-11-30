@@ -451,6 +451,25 @@
         }
       } catch (e) { console.warn('[auth] ip gate:', e); }
 
+      try {
+        const maint = await API.getMaintenanceState().catch(() => null);
+        if (maint && maint.state && maint.state.enabled) {
+          let privileged = false;
+          const sessionUser = window.Auth && typeof Auth.current === 'function' ? Auth.current() : null;
+          if (sessionUser && sessionUser.username) {
+            try { privileged = !!(Auth.isPrivileged && Auth.isPrivileged(sessionUser.username)); } catch (e) {}
+            if (!privileged) {
+              try {
+                const meRes = await API.getMe();
+                const role = String(meRes && meRes.user && meRes.user.role || '').toLowerCase();
+                privileged = role === 'owner' || role === 'mod' || role === 'admin';
+              } catch (e) {}
+            }
+          }
+          if (!privileged) { location.replace('/maintenance'); return; }
+        }
+      } catch (e) { console.warn('[auth] maintenance gate:', e); }
+
       if (window.Auth && typeof Auth.current === 'function' && Auth.current()?.username) {
         try {
           const gateResult = await Auth.strictBanGate();

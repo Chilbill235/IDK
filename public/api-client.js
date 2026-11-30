@@ -56,6 +56,7 @@
   function getAuthHeaders() {
     const h = { 'Content-Type': 'application/json' };
     if (authToken) h['Authorization'] = 'Bearer ' + authToken;
+    if (window.SB_DEVICE_FP) h['X-SB-Fp'] = window.SB_DEVICE_FP;
     return h;
   }
 
@@ -63,7 +64,10 @@
     if (!authToken) return false;
     try {
       const res = await fetch(API_BASE + '/auth/session', {
-        headers: { Authorization: 'Bearer ' + authToken },
+        headers: {
+          Authorization: 'Bearer ' + authToken,
+          ...(window.SB_DEVICE_FP ? { 'X-SB-Fp': window.SB_DEVICE_FP } : {}),
+        },
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -105,6 +109,10 @@
       const err = new Error(data.error || 'Request failed');
       err.status = res.status;
       err.data = data;
+      if (res.status === 403 && data.code === 'ip_banned') {
+        try { sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(data.ban || data)); } catch (e) {}
+        if (location.pathname !== '/banned') location.replace('/banned');
+      }
       const isCredentialAttempt = /\/(login|signin|register|signup)$/.test(path);
       const tokenAtRequest = opts.headers.Authorization;
       if (res.status === 401 && tokenAtRequest && !isCredentialAttempt) {
@@ -248,6 +256,10 @@
     return request('GET', '/auth/warnings/' + encodeURIComponent(username));
   }
 
+  async function getAllWarnings() {
+    return request('GET', '/auth/warnings/all');
+  }
+
   async function clearWarnings(username) {
     return request('POST', '/auth/warnings/' + encodeURIComponent(username) + '/clear');
   }
@@ -301,6 +313,19 @@
 
   async function setMaintenanceState(state) {
     return request('PATCH', '/auth/maintenance', state);
+  }
+
+  // ---- Moderation info / cleanup ----
+  async function getAdminInfo() {
+    return request('GET', '/admin/info');
+  }
+
+  async function getUserDevice(username) {
+    return request('GET', '/admin/user-device/' + encodeURIComponent(username));
+  }
+
+  async function purgeModeration(what) {
+    return request('POST', '/admin/purge', { what });
   }
 
   // ---- Live Updates ----
@@ -410,6 +435,9 @@
     getAuth: () => currentUsername,
     getMaintenanceState,
     setMaintenanceState,
+    getAdminInfo,
+    getUserDevice,
+    purgeModeration,
     register,
     login,
     logout,
@@ -437,6 +465,7 @@
     getSlowMode,
     warnUser,
     getWarnings,
+    getAllWarnings,
     clearWarnings,
     ipBan,
     ipUnban,

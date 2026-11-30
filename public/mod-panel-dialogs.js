@@ -34,7 +34,11 @@
   function errorText(error) {
     if (!error) return 'Unknown error';
     if (typeof error === 'string') return error;
-    return error.message || error.error || 'Request failed';
+    const message = error.message || error.error || '';
+    if (error.status === 0 || /failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+      return 'The server did not respond. Check your connection and try again.';
+    }
+    return message || 'Request failed';
   }
 
   function apiMethod(name) {
@@ -472,24 +476,25 @@
       return null;
     }
     try {
-      const report = await reportAt(appealIdx);
+      const report = await appealAt(appealIdx);
       if (!report) return null;
       const target = String(report.reported || report.target || '').trim();
       if (!target || report.id == null) {
         notify({ title: 'Incomplete report', msg: 'This record is missing its user or report ID.', type: 'error' });
         return null;
       }
+      const isIp = target.startsWith('ip:');
       const approve = decision.kind === 'approve';
       const confirmed = await confirmAction({
         icon: approve ? '✓' : '✕',
         title: approve ? 'Approve appeal' : 'Deny appeal',
         message: [
-          `Reported user: @${target}`,
+          `${isIp ? 'IP address' : 'Reported user'}: ${isIp ? target.slice(3) : '@' + target}`,
           `Reporter: @${report.reporter || 'unknown'}`,
-          `Reason: ${report.reason || '—'}`,
+          `Reason: ${String(report.reason || '').replace(/^\[Ban appeal\]\s*/i, '')}`,
           `Submitted: ${formatWhen(report.created_at)}`,
           '',
-          approve ? 'Approving also lifts any active account ban for this user.' : 'The active ban will not be changed.',
+          approve ? 'Approving also lifts the active ban.' : 'The active ban will not be changed.',
         ].join('\n'),
         confirmText: approve ? 'Approve & unban' : 'Deny appeal',
         confirmClass: approve ? 'success' : 'danger',
@@ -503,16 +508,6 @@
       catch (error) {
         notify({ title: 'Decision failed', msg: errorText(error), type: 'error' });
         return null;
-      }
-
-      if (approve) {
-        const unban = apiMethod('unbanUser');
-        if (!unban) return null;
-        try { await unban(target); }
-        catch (error) {
-          notify({ title: 'Partial success', msg: `The appeal was approved, but the unban failed: ${errorText(error)}`, type: 'error' });
-          return complete(onDone, { ok: false, decisionSaved: true, error: errorText(error) });
-        }
       }
 
       notify({ title: approve ? 'Appeal approved' : 'Appeal denied', msg: `@${target}`, type: approve ? 'success' : 'warn' });
@@ -529,15 +524,64 @@
     try {
       const target = requireUsername(username);
       if (!target) return null;
-      const user = await validateActionTarget(target, 'ban');
+      const me = currentUsername();
+      const isSelf = !!(me && target.toLowerCase() === me.toLowerCase());
+      let user;
+      if (isSelf) {
+        user = await loadUser(target).catch(() => null);
+      } else {
+        user = await validateActionTarget(target, 'ban');
+      }
       if (!user) return null;
+
+      if (isSelf) {
+        const understood = await confirmAction({
+          icon: '⚠️',
+          title: 'Ban yourself?',
+          subtitle: `@${target}`,
+          message: [
+            `This will immediately lock @${target} out of the site. You will be signed out and sent to the banned page.`,
+            '',
+            'What happens:',
+            '• Your account cannot sign in or use the site.',
+            '• Existing sessions are cut off; hooks and messages stop working.',
+            '• If you are the only owner/mod, nobody can undo this from the site.',
+            '',
+            'This cannot be removed from the UI. You must clear it in the Neon database:',
+            "UPDATE bans SET is_active = false WHERE username = '" + target + "';",
+            "DELETE FROM app_sessions WHERE username = '" + target + "';",
+            '',
+            'Hardware/IP bans are worse: they block this device or network from every account, including new sign-ups, until deleted from ip_bans.',
+            '',
+            'Do you understand you will have to clear this manually in Neon?',
+          ].join('\n'),
+          confirmText: 'I understand',
+          confirmClass: 'danger',
+        });
+        if (!understood) return null;
+        const typed = await promptText({
+          icon: '🚫', title: 'Confirm self-ban', subtitle: `@${target}`,
+          label: `Type your username to confirm`,
+          value: '', placeholder: target, required: true,
+          hint: 'Exact username, case does not matter',
+          confirmText: 'Continue', confirmClass: 'danger',
+        });
+        if (typed == null) return null;
+        if (typed.trim().toLowerCase() !== target.toLowerCase()) {
+          notify({ title: 'Confirmation failed', msg: 'The username did not match. Self-ban cancelled.', type: 'warn' });
+          return null;
+        }
+      }
+
       const duration = await pickDuration('ban', 86400000);
       if (!duration) return null;
       const reason = await promptText({
-        icon: '🚫', title: 'Ban user', subtitle: `@${target}`,
-        label: 'Reason (shown to the user)', value: 'Rule violation',
-        placeholder: 'Explain why this user is being banned', multiline: true, rows: 4, required: true,
-        confirmText: 'Ban user', confirmClass: 'danger',
+        icon: '🚫', title: isSelf ? 'Ban yourself' : 'Ban user', subtitle: `@${target}`,
+        label: 'Reason (shown to the user)',
+        value: isSelf ? 'Self-ban requested by owner' : 'Rule violation',
+        placeholder: isSelf ? 'Why are you banning your own account?' : 'Explain why this user is being banned',
+        multiline: true, rows: 4, required: true,
+        confirmText: isSelf ? 'Ban myself' : 'Ban user', confirmClass: 'danger',
       });
       if (reason == null) return null;
       const cleanReason = reason.trim();
@@ -550,8 +594,18 @@
       const result = await ban(target, cleanReason, duration.isPermanent ? null : duration.ms, {
         isPermanent: duration.isPermanent,
         bannedBy: actorName(),
+        ...(isSelf ? { allowSelf: true } : {}),
       });
-      notify({ title: 'User banned', msg: `@${target} · ${duration.label}`, type: 'error' });
+      notify({
+        title: isSelf ? 'Account banned' : 'User banned',
+        msg: isSelf ? 'Clear bans in the Neon database to undo this.' : `@${target} · ${duration.label}`,
+        type: 'error',
+        dur: isSelf ? 6000 : undefined,
+      });
+      if (isSelf) {
+        try { sessionStorage.setItem('sb26_banned_preview', target); } catch (e) {}
+        setTimeout(() => { try { location.replace('/banned'); } catch (e) {} }, 1200);
+      }
       return complete(onDone, result);
     } catch (error) {
       notify({ title: 'Ban failed', msg: errorText(error), type: 'error' });
@@ -839,7 +893,7 @@
     }
   };
 
-  /* ============ SETTINGS ============ */
+/* ============ SETTINGS ============ */
   window.openSettingsDialog = async function () {
     const onDone = arguments[0];
     const username = currentUsername();
@@ -851,73 +905,232 @@
     const save = apiMethod('saveSettings');
     if (!get || !save) return null;
 
+    const ACCENTS = [
+      { value: '#4d9dff', label: 'Ocean' },
+      { value: '#a78bfa', label: 'Violet' },
+      { value: '#48d98b', label: 'Mint' },
+      { value: '#f5b342', label: 'Amber' },
+      { value: '#ff5a6e', label: 'Rose' },
+      { value: '#3ddbd0', label: 'Teal' },
+    ];
+
     try {
       const res = await get(username);
       const defaults = window.DEFAULT_SETTINGS || {};
       const current = { ...defaults, ...(window.settings || {}), ...((res && res.settings) || {}) };
+
+      const toggleRow = (name, title, desc, checked) => `<div class="stg-row">
+        <div class="stg-row-text"><strong>${esc(title)}</strong><span>${esc(desc)}</span></div>
+        <label class="stg-toggle">
+          <input class="stg-switch-input" type="checkbox" name="${esc(name)}"${checked ? ' checked' : ''}>
+          <span class="stg-switch" aria-hidden="true"></span>
+        </label>
+      </div>`;
+
+      const segmented = (name, value, options) => `<div class="stg-seg" data-stg-seg="${esc(name)}" role="group">
+        ${options.map(option => `<button type="button" data-stg-value="${esc(option.value)}" class="${String(value) === String(option.value) ? 'active' : ''}">${esc(option.label)}</button>`).join('')}
+      </div>
+      <input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
+
+      const accent = safeColor(current.accent);
       const bodyHtml = `
-        <div class="grid grid-2">
-          ${selectField('mpTheme', 'Theme', [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'auto', label: 'Use system' }], current.theme || 'dark')}
-          ${selectField('mpMotion', 'Motion', [{ value: 'auto', label: 'Normal' }, { value: 'reduced', label: 'Reduced' }], current.motion || 'auto')}
-          <div class="pv2-group">
-            <label class="label" for="mpAccent">Accent color</label>
-            <input id="mpAccent" name="mpAccent" class="input" type="color" value="${esc(safeColor(current.accent))}">
+        <div class="stg-wrap">
+          <div class="stg-intro">
+            <div class="stg-intro-ico">⚙️</div>
+            <div class="stg-intro-text"><strong>Preferences for @${esc(username)}</strong><span>Appearance and alerts sync to your account across devices. Profile details like bio, presence and privacy live in My Profile.</span></div>
           </div>
-          ${selectField('mpNotifications', 'Notifications', [{ value: 'all', label: 'All' }, { value: 'none', label: 'None' }], current.notifications || 'all')}
-          ${numberField('mpFontSize', 'Font size', current.fontSize || 13, 10, 20, 1, 'Pixels')}
-          ${numberField('mpVolume', 'Sound volume', current.volume == null ? 1 : current.volume, 0, 1, 0.1, '0 to 1')}
-          ${numberField('mpAutoLogoutMin', 'Auto-logout', current.autoLogoutMin || 0, 0, 10080, 1, 'Minutes of inactivity; 0 disables')}
-          ${numberField('mpAutoDeleteDays', 'Auto-delete local chats', current.autoDeleteDays || 0, 0, 365, 1, 'Days; 0 disables')}
+
+          <div class="stg-section">
+            <div class="stg-sec-head"><div class="stg-sec-ico">🎨</div><div><h4>Appearance</h4><p>Theme, accent and density.</p></div></div>
+            <div class="stg-body">
+              <div class="stg-grid">
+                <div class="stg-field"><span class="stg-field-label">Theme</span>${segmented('mpTheme', current.theme || 'dark', [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'auto', label: 'System' }])}</div>
+                <div class="stg-field"><span class="stg-field-label">Motion</span>${segmented('mpMotion', current.motion || 'auto', [{ value: 'auto', label: 'Normal' }, { value: 'reduced', label: 'Reduced' }])}</div>
+                <div class="stg-field">
+                  <span class="stg-field-label">Accent color</span>
+                  <div class="stg-swatches" data-stg-swatches>
+                    ${ACCENTS.map(item => `<button type="button" class="stg-swatch${accent.toLowerCase() === item.value ? ' active' : ''}" data-stg-accent="${item.value}" title="${item.label}" style="background:${item.value}" aria-label="${item.label}"></button>`).join('')}
+                    <input type="color" class="stg-accent-custom" data-stg-accent-custom value="${esc(accent)}" title="Custom accent color" aria-label="Custom accent color">
+                  </div>
+                  <input type="hidden" name="mpAccent" value="${esc(accent)}">
+                </div>
+                <div class="stg-field">
+                  <span class="stg-field-label">Font size</span>
+                  <div class="stg-range-wrap"><input class="stg-range" type="range" name="mpFontSize" min="10" max="20" step="1" value="${esc(current.fontSize || 13)}"><output class="stg-range-val" data-stg-out="mpFontSize">${esc(current.fontSize || 13)}px</output></div>
+                </div>
+              </div>
+              ${toggleRow('mpCompact', 'Compact layout', 'Reduce spacing across panes and cards.', current.compact === true)}
+            </div>
+          </div>
+
+          <div class="stg-section">
+            <div class="stg-sec-head"><div class="stg-sec-ico">🔔</div><div><h4>Sound &amp; notifications</h4><p>Controls what alerts you receive.</p></div></div>
+            <div class="stg-body">
+              <div class="stg-grid">
+                <div class="stg-field"><span class="stg-field-label">Notification level</span>${segmented('mpNotifications', current.notifications || 'all', [{ value: 'all', label: 'All alerts' }, { value: 'none', label: 'Silent' }])}</div>
+                <div class="stg-field">
+                  <span class="stg-field-label">Alert volume</span>
+                  <div class="stg-range-wrap"><input class="stg-range" type="range" name="mpVolume" min="0" max="1" step="0.05" value="${esc(current.volume == null ? 1 : current.volume)}"><output class="stg-range-val" data-stg-out="mpVolume">${Math.round(Number(current.volume == null ? 1 : current.volume) * 100)}%</output></div>
+                </div>
+              </div>
+              ${toggleRow('mpSound', 'Sound effects', 'Play a chime for new alerts.', current.sound !== false)}
+              ${toggleRow('mpDesktopNotif', 'Desktop notifications', 'Show OS notifications — requires browser permission.', current.desktopNotif === true)}
+              ${toggleRow('mpMessagePreview', 'Message previews', 'Include message text in notifications.', current.messagePreview !== false)}
+              ${toggleRow('mpNotifMessages', 'Direct messages', 'Notify when someone messages you.', current.notifMessages !== false)}
+              ${toggleRow('mpNotifHooks', 'Hook activity', 'Notify when a target is hooked or a hook event fires.', current.notifHooks !== false)}
+              ${toggleRow('mpNotifWarns', 'Moderation alerts', 'Notify for warnings, bans and mutes.', current.notifWarns !== false)}
+            </div>
+          </div>
+
+          <div class="stg-section">
+            <div class="stg-sec-head"><div class="stg-sec-ico">💬</div><div><h4>Chat behavior</h4><p>How messages and presence behave.</p></div></div>
+            <div class="stg-body">
+              ${toggleRow('mpEnterToSend', 'Enter to send', 'Press Enter to send; Shift+Enter for a new line.', current.enterToSend !== false)}
+              ${toggleRow('mpTypingIndicators', 'Typing indicators', 'Show and share typing activity in chats.', current.typingIndicators !== false)}
+              ${toggleRow('mpReadReceipts', 'Read receipts', 'Mark conversations as read for other users.', current.readReceipts !== false)}
+              ${toggleRow('mpEffects', 'Visual effects', 'Enable prank and celebration effects.', current.effects !== false)}
+              ${toggleRow('mpHideFromHooks', 'Hide from hook lists', 'Do not advertise yourself as hookable.', current.hideFromHooks === true)}
+            </div>
+          </div>
+
+          <div class="stg-section">
+            <div class="stg-sec-head"><div class="stg-sec-ico">🔒</div><div><h4>Privacy &amp; data</h4><p>Session limits and local cleanup.</p></div></div>
+            <div class="stg-body">
+              <div class="stg-grid">
+                <div class="stg-field"><label for="mpAutoLogoutMin">Auto-logout (minutes)</label><input id="mpAutoLogoutMin" name="mpAutoLogoutMin" class="input stg-input" type="number" min="0" max="10080" step="1" value="${esc(current.autoLogoutMin || 0)}"><div class="hint">0 keeps you signed in.</div></div>
+                <div class="stg-field"><label for="mpAutoDeleteDays">Auto-delete local chats (days)</label><input id="mpAutoDeleteDays" name="mpAutoDeleteDays" class="input stg-input" type="number" min="0" max="365" step="1" value="${esc(current.autoDeleteDays || 0)}"><div class="hint">0 keeps history forever.</div></div>
+              </div>
+              ${toggleRow('mpDebugMode', 'Debug mode', 'Log extra diagnostics to the console.', current.debugMode === true)}
+              <div class="stg-note"><span>👤</span><span>Online status, last seen, bio visibility and moderator DMs are profile settings. <button type="button" class="stg-link" data-stg-profile>Open profile settings</button></span></div>
+            </div>
+          </div>
+
+          <div class="stg-foot-row">
+            <button type="button" class="btn btn-secondary btn-sm" data-stg-reset>Reset to defaults</button>
+            <span class="hint">Saved to your account.</span>
+          </div>
         </div>
-        <div class="divider"></div>
-        <div class="settings-section-label">Behavior</div>
-        ${checkboxField('mpSound', 'Sound alerts', current.sound !== false, 'Play notification sounds')}
-        ${checkboxField('mpDesktopNotif', 'Desktop notifications', current.desktopNotif === true, 'Requires browser notification permission')}
-        ${checkboxField('mpTypingIndicators', 'Typing indicators', current.typingIndicators !== false, 'Show when other users are typing')}
-        ${checkboxField('mpMessagePreview', 'Message previews', current.messagePreview !== false, 'Show message text in notifications')}
-        ${checkboxField('mpNotifMessages', 'Message notifications', current.notifMessages !== false, 'Notify for new direct messages')}
-        ${checkboxField('mpNotifWarns', 'Moderation notifications', current.notifWarns !== false, 'Notify for warnings and bans')}
-        ${checkboxField('mpShowOnline', 'Show online status', current.showOnline !== false, 'Let other users see when you are online')}
-        ${checkboxField('mpHideFromHooks', 'Hide from hooks', current.hideFromHooks === true, 'Do not advertise hook availability')}
-        ${checkboxField('mpCompact', 'Compact layout', current.compact === true, 'Reduce spacing in the interface')}
-        ${checkboxField('mpDebugMode', 'Debug mode', current.debugMode === true, 'Log additional diagnostic messages')}
       `;
 
       const dlg = mountFormDialog({
-        icon: '⚙', title: 'Settings', subtitle: `@${username}`, bodyHtml, wide: true,
-        confirmText: 'Save settings', tone: 'primary',
+        icon: '⚙️', title: 'Preferences', subtitle: `@${username}`, bodyHtml, wide: true,
+        confirmText: 'Save preferences', tone: 'primary',
         onConfirm: async ctx => {
           const next = {
             ...current,
-            theme: fieldValue(ctx.card, 'mpTheme'),
-            motion: fieldValue(ctx.card, 'mpMotion'),
+            theme: fieldValue(ctx.card, 'mpTheme') || 'dark',
+            motion: fieldValue(ctx.card, 'mpMotion') || 'auto',
             accent: safeColor(fieldValue(ctx.card, 'mpAccent'), current.accent),
-            notifications: fieldValue(ctx.card, 'mpNotifications'),
+            notifications: fieldValue(ctx.card, 'mpNotifications') || 'all',
             fontSize: boundedNumber(fieldValue(ctx.card, 'mpFontSize'), 10, 20, 13),
             volume: boundedNumber(fieldValue(ctx.card, 'mpVolume'), 0, 1, 1),
             autoLogoutMin: boundedNumber(fieldValue(ctx.card, 'mpAutoLogoutMin'), 0, 10080, 0),
             autoDeleteDays: boundedNumber(fieldValue(ctx.card, 'mpAutoDeleteDays'), 0, 365, 0),
             sound: checkboxValue(ctx.card, 'mpSound', current.sound),
             desktopNotif: checkboxValue(ctx.card, 'mpDesktopNotif', current.desktopNotif),
-            typingIndicators: checkboxValue(ctx.card, 'mpTypingIndicators', current.typingIndicators),
             messagePreview: checkboxValue(ctx.card, 'mpMessagePreview', current.messagePreview),
             notifMessages: checkboxValue(ctx.card, 'mpNotifMessages', current.notifMessages),
+            notifHooks: checkboxValue(ctx.card, 'mpNotifHooks', current.notifHooks),
             notifWarns: checkboxValue(ctx.card, 'mpNotifWarns', current.notifWarns),
-            showOnline: checkboxValue(ctx.card, 'mpShowOnline', current.showOnline),
+            enterToSend: checkboxValue(ctx.card, 'mpEnterToSend', current.enterToSend),
+            typingIndicators: checkboxValue(ctx.card, 'mpTypingIndicators', current.typingIndicators),
+            readReceipts: checkboxValue(ctx.card, 'mpReadReceipts', current.readReceipts),
+            effects: checkboxValue(ctx.card, 'mpEffects', current.effects),
             hideFromHooks: checkboxValue(ctx.card, 'mpHideFromHooks', current.hideFromHooks),
             compact: checkboxValue(ctx.card, 'mpCompact', current.compact),
             debugMode: checkboxValue(ctx.card, 'mpDebugMode', current.debugMode),
           };
+          if (next.desktopNotif && 'Notification' in window && Notification.permission === 'default') {
+            try { await Notification.requestPermission(); } catch (e) {}
+          }
           const result = await save(next, username);
           window.settings = next;
           if (window.state) window.state.settings = { ...next };
-          try { window.applySettings?.(); } catch (e) {}
+          try {
+            if (typeof window.updateSettings === 'function') window.updateSettings(next, false);
+            else window.applySettings?.();
+          } catch (e) {}
           try { window.Live?.emit?.('settings'); } catch (e) {}
-          notify({ title: 'Settings saved', msg: 'Your preferences were updated.', type: 'success' });
+          notify({ title: 'Preferences saved', msg: 'Your settings were updated.', type: 'success' });
           await complete(onDone, result);
           return false;
         },
       });
+      if (!dlg) return null;
+      const card = dlg.card;
+
+      function setSegmented(name, value) {
+        const seg = card.querySelector(`[data-stg-seg="${name}"]`);
+        const hidden = card.querySelector(`input[name="${name}"]`);
+        if (hidden) hidden.value = value;
+        if (seg) seg.querySelectorAll('[data-stg-value]').forEach(btn => btn.classList.toggle('active', btn.dataset.stgValue === String(value)));
+      }
+
+      card.querySelectorAll('[data-stg-seg]').forEach(seg => {
+        seg.querySelectorAll('[data-stg-value]').forEach(btn => {
+          btn.onclick = () => setSegmented(seg.dataset.stgSeg, btn.dataset.stgValue);
+        });
+      });
+
+      const accentInput = card.querySelector('input[name="mpAccent"]');
+      const customAccent = card.querySelector('[data-stg-accent-custom]');
+      const swatches = Array.from(card.querySelectorAll('[data-stg-accent]'));
+      function setAccent(value) {
+        const color = safeColor(value, '#4d9dff');
+        if (accentInput) accentInput.value = color;
+        if (customAccent) customAccent.value = safeColor(color).slice(0, 7);
+        swatches.forEach(swatch => swatch.classList.toggle('active', swatch.dataset.stgAccent.toLowerCase() === color.toLowerCase()));
+      }
+      swatches.forEach(swatch => { swatch.onclick = () => setAccent(swatch.dataset.stgAccent); });
+      if (customAccent) customAccent.oninput = () => setAccent(customAccent.value);
+
+      card.querySelectorAll('input[type="range"]').forEach(range => {
+        const out = card.querySelector(`[data-stg-out="${range.name}"]`);
+        const sync = () => {
+          if (!out) return;
+          out.textContent = range.name === 'mpVolume' ? `${Math.round(Number(range.value) * 100)}%` : `${range.value}px`;
+        };
+        range.addEventListener('input', sync);
+      });
+
+      const profileBtn = card.querySelector('[data-stg-profile]');
+      if (profileBtn) profileBtn.onclick = () => {
+        dlg.close();
+        setTimeout(() => { try { window.openProfile?.(); } catch (e) {} }, 40);
+      };
+
+      const resetBtn = card.querySelector('[data-stg-reset]');
+      if (resetBtn) resetBtn.onclick = () => {
+        const reset = { ...defaults, messagePreview: true, notifHooks: true };
+        const fieldMap = {
+          mpTheme: reset.theme, mpMotion: reset.motion, mpNotifications: reset.notifications,
+          mpFontSize: reset.fontSize, mpVolume: reset.volume,
+          mpAutoLogoutMin: reset.autoLogoutMin, mpAutoDeleteDays: reset.autoDeleteDays,
+        };
+        Object.entries(fieldMap).forEach(([name, value]) => {
+          if (name === 'mpTheme' || name === 'mpMotion' || name === 'mpNotifications') setSegmented(name, value);
+          else {
+            const input = card.querySelector(`[name="${name}"]`);
+            if (input) input.value = value;
+            const out = card.querySelector(`[data-stg-out="${name}"]`);
+            if (out) out.textContent = name === 'mpVolume' ? `${Math.round(Number(value) * 100)}%` : `${value}px`;
+          }
+        });
+        const bools = {
+          mpCompact: reset.compact, mpSound: reset.sound, mpDesktopNotif: reset.desktopNotif,
+          mpMessagePreview: true, mpNotifMessages: reset.notifMessages, mpNotifHooks: true,
+          mpNotifWarns: reset.notifWarns, mpEnterToSend: reset.enterToSend,
+          mpTypingIndicators: reset.typingIndicators, mpReadReceipts: reset.readReceipts,
+          mpEffects: reset.effects, mpHideFromHooks: reset.hideFromHooks, mpDebugMode: reset.debugMode,
+        };
+        Object.entries(bools).forEach(([name, checked]) => {
+          const input = card.querySelector(`input[type="checkbox"][name="${name}"]`);
+          if (input) input.checked = !!checked;
+        });
+        setAccent(reset.accent);
+        notify({ title: 'Defaults restored', msg: 'Review the values, then save.', type: 'info' });
+      };
+
       return dlg;
     } catch (error) {
       notify({ title: 'Settings unavailable', msg: errorText(error), type: 'error' });
@@ -1084,7 +1297,7 @@
     }
   };
 
-  /* ============ IP BAN ============ */
+/* ============ IP BAN ============ */
   function isValidIp(value) {
     const ip = String(value || '').trim();
     if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
@@ -1096,60 +1309,193 @@
     return false;
   }
 
+  function isValidDeviceId(value) {
+    return /^[a-f0-9]{16,128}$/i.test(String(value || '').trim());
+  }
+
   window.openIpBanDialog = async function () {
     const onDone = arguments[0];
     let bans = [];
+    let selfIp = '';
+    let selfFp = String(window.SB_DEVICE_FP || '');
+    try {
+      if (typeof apiMethod('checkSelfIP') === 'function') {
+        const self = await apiMethod('checkSelfIP')();
+        selfIp = String((self && self.ip) || '');
+        selfFp = String((self && self.fingerprint) || selfFp || '');
+      }
+    } catch (e) {}
+    const selfFpLabel = selfFp ? `${selfFp.slice(0, 4)}-${selfFp.slice(4, 8)}-${selfFp.slice(8, 12)}…` : 'unavailable';
     const bodyHtml = `
-      <div class="card card-danger" style="margin-bottom:var(--space-5)">
-        <div class="card-body">
-          <div class="card-title">Ban an IP address</div>
-          <div class="card-desc">Enter one IPv4 or IPv6 address. This client cannot resolve usernames to IP addresses.</div>
-          <div class="grid grid-2" style="margin-top:var(--space-3)">
-            <div class="pv2-group">
-              <label class="label" for="mpIpAddress">IP address</label>
-              <input id="mpIpAddress" name="mpIpAddress" class="input" type="text" placeholder="203.0.113.10" autocomplete="off">
-            </div>
-            ${selectField('mpIpDuration', 'Duration', BAN_DURATIONS.map(choice => ({ value: choice.value, label: choice.label })), '86400000')}
-          </div>
-          <div class="pv2-group" style="margin-top:var(--space-3)">
-            <label class="label" for="mpIpReason">Reason</label>
-            <textarea id="mpIpReason" name="mpIpReason" class="textarea" rows="2" placeholder="Why is this IP being banned?">Banned by moderator</textarea>
+      <div class="stg-wrap">
+        <div class="stg-intro">
+          <div class="stg-intro-ico">🛡</div>
+          <div class="stg-intro-text">
+            <strong>Network &amp; hardware bans</strong>
+            <span>Network bans match every IPv4 / IPv6 address, including mobile carrier NAT. Device bans match the browser + hardware signature and follow phones and Safari devices even when the IP changes.</span>
           </div>
         </div>
+        <div class="alert alert-warning" role="note" style="margin:0 13px 10px;font-size:11px;line-height:1.5">Banning your own IP or device locks you out of every account on this hardware/network. It can only be removed by editing <code>ip_bans</code> in the Neon database.</div>
+        <div class="stg-section">
+          <div class="stg-sec-head"><div class="stg-sec-ico">🎯</div><div><h4>New restriction</h4><p>Enforced before every authenticated request.</p></div></div>
+          <div class="stg-body">
+            <div class="stg-row">
+              <div class="stg-row-text"><strong>Ban type</strong><span>Choose network, hardware, or both.</span></div>
+              <div class="stg-seg" data-ip-mode role="group" aria-label="Ban type">
+                <button type="button" data-ip-mode-btn="ip">Network</button>
+                <button type="button" data-ip-mode-btn="device">Device</button>
+                <button type="button" data-ip-mode-btn="both">Both</button>
+              </div>
+              <input type="hidden" name="mpBanMode" value="ip">
+            </div>
+            <div class="stg-row">
+              <div class="stg-row-text"><strong>Target account <em style="font-style:normal;color:var(--color-text-muted);font-weight:400">optional</em></strong><span>Loads the last IP and device signature recorded for that user.</span></div>
+              <div class="stg-row-control">
+                <input name="mpTargetUser" class="input stg-input" style="width:132px" placeholder="username" autocomplete="off">
+                <button type="button" class="btn btn-secondary btn-sm" data-ip-load-device>Load</button>
+              </div>
+            </div>
+            <div class="stg-grid">
+              <div class="stg-field" data-ip-field="ip">
+                <label for="mpIpAddress">IP address</label>
+                <input id="mpIpAddress" name="mpIpAddress" class="input" type="text" placeholder="203.0.113.10" autocomplete="off" spellcheck="false">
+                <div class="hint" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span>Your IP: <span class="mono">${esc(selfIp || 'unknown')}</span></span>
+                  ${selfIp ? `<button type="button" class="btn btn-secondary btn-sm" data-ip-use-self>Use mine</button>` : ''}
+                </div>
+              </div>
+              <div class="stg-field" data-ip-field="device">
+                <label for="mpIpDevice">Device ID</label>
+                <input id="mpIpDevice" name="mpIpDevice" class="input mono" type="text" placeholder="32-character hex signature" autocomplete="off" spellcheck="false">
+                <div class="hint">This device: <span class="mono">${esc(selfFpLabel)}</span></div>
+              </div>
+              <div class="stg-field">
+                <label for="mpIpDuration">Duration</label>
+                <select id="mpIpDuration" name="mpIpDuration" class="input select">${BAN_DURATIONS.map(choice => `<option value="${esc(choice.value)}"${choice.value === '86400000' ? ' selected' : ''}>${esc(choice.label)}</option>`).join('')}</select>
+                <div class="hint">Applies to every ban type.</div>
+              </div>
+            </div>
+            <div class="stg-field" style="padding:0 13px 13px">
+              <label for="mpIpReason">Reason</label>
+              <textarea id="mpIpReason" name="mpIpReason" class="textarea" rows="2" maxlength="500" placeholder="Why is this target being banned?">Banned by moderator</textarea>
+            </div>
+          </div>
+        </div>
+        <div class="stg-foot-row">
+          <div class="settings-section-label" style="margin:0">Active restrictions</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-ip-refresh>Refresh</button>
+        </div>
+        <div class="alert alert-danger" data-ip-list-error role="alert" style="display:none;margin:0"><span data-ip-list-error-text></span><button type="button" class="btn btn-secondary btn-sm" data-ip-retry style="margin-left:auto">Retry</button></div>
+        <div data-ip-list class="card-list ipban-list"><div class="card-desc">Loading restrictions…</div></div>
       </div>
-      <div class="settings-section-label">Active IP bans</div>
-      <div class="alert alert-danger" data-ip-list-error style="display:none;margin-top:var(--space-3)"></div>
-      <div data-ip-list class="card-list" style="margin-top:var(--space-3)"><div class="card-desc">Loading IP bans…</div></div>
     `;
     const dlg = mountFormDialog({
-      icon: '🌐', title: 'IP bans', subtitle: 'Manage address restrictions', bodyHtml, wide: true,
-      confirmText: 'Ban IP', tone: 'danger',
+      icon: '🌐', title: 'IP & device bans', subtitle: 'Network and hardware restrictions', bodyHtml, wide: true,
+      confirmText: 'Apply ban', tone: 'danger',
       onConfirm: async ctx => {
+        const mode = fieldValue(ctx.card, 'mpBanMode') || 'ip';
         const ip = fieldValue(ctx.card, 'mpIpAddress').trim();
+        const fingerprint = fieldValue(ctx.card, 'mpIpDevice').trim().toLowerCase();
+        const username = fieldValue(ctx.card, 'mpTargetUser').trim().replace(/^@/, '');
         const reason = fieldValue(ctx.card, 'mpIpReason').trim();
-        if (!isValidIp(ip)) {
-          ctx.showError('Enter a valid single IPv4 or IPv6 address.');
+        if ((mode === 'ip' || mode === 'both') && ip && !isValidIp(ip)) {
+          ctx.showError('Enter a valid IPv4 or IPv6 address.');
+          return true;
+        }
+        if ((mode === 'ip' || mode === 'both') && !ip && !username) {
+          ctx.showError('Enter an IP address or choose a target account.');
+          return true;
+        }
+        if (fingerprint && !isValidDeviceId(fingerprint)) {
+          ctx.showError('Device IDs are 16–128 hex characters. Use “Load” to pull a user’s device signature.');
+          return true;
+        }
+        if ((mode === 'device' || mode === 'both') && !fingerprint && !username) {
+          ctx.showError('Enter a device ID or choose a target account.');
           return true;
         }
         if (!reason) {
-          ctx.showError('Enter a reason for the IP ban.');
+          ctx.showError('Enter a reason for the ban.');
           return true;
         }
         const duration = normalizeDuration(fieldValue(ctx.card, 'mpIpDuration'), true);
         if (!duration) return true;
+        const me = currentUsername();
+        const ipActive = mode === 'ip' || mode === 'both';
+        const deviceActive = mode === 'device' || mode === 'both';
+        const selfIpMatch = !!(ipActive && ip && selfIp && ip === selfIp);
+        const selfFpMatch = !!(deviceActive && fingerprint && selfFp && fingerprint === selfFp.toLowerCase());
+        const selfUserMatch = !!(username && me && username.toLowerCase() === me.toLowerCase());
+        const isSelf = selfIpMatch || selfFpMatch || selfUserMatch;
+        if (isSelf) {
+          const what = selfFpMatch && !selfIpMatch ? 'this device' : selfIpMatch && !selfFpMatch ? 'this IP address' : 'this device and network';
+          const understood = await confirmAction({
+            icon: '⚠️',
+            title: 'Ban your own device?',
+            subtitle: `@${me || 'you'}`,
+            message: [
+              `This bans ${what} immediately.`,
+              '',
+              'What happens:',
+              '• Every account using this IP / hardware signature is blocked before requests reach the app.',
+              '• You will lose access even after signing out or creating a new account.',
+              '• If you are the only owner/mod, nobody can lift it from the site.',
+              '',
+              'This cannot be removed from the UI. You must clear it in the Neon database:',
+              "UPDATE ip_bans SET is_active = false WHERE ip = '" + (ip || '…') + "';",
+              "DELETE FROM ip_bans WHERE fingerprint = '" + (fingerprint || '…') + "';",
+              '',
+              'Do you understand you will have to clear this manually in Neon?',
+            ].join('\n'),
+            confirmText: 'I understand',
+            confirmClass: 'danger',
+          });
+          if (!understood) return true;
+          const typed = await promptText({
+            icon: '🌐', title: 'Confirm self IP ban', subtitle: what,
+            label: 'Type your username to confirm',
+            value: '', placeholder: me || 'username', required: true,
+            hint: 'Exact username, case does not matter',
+            confirmText: 'Continue', confirmClass: 'danger',
+          });
+          if (typed == null) return true;
+          if (!me || typed.trim().toLowerCase() !== me.toLowerCase()) {
+            ctx.showError('The username did not match. Ban cancelled.');
+            return true;
+          }
+        }
         const ban = apiMethod('ipBan');
         if (!ban) {
           ctx.showError('API.ipBan is not available.');
           return true;
         }
         const result = await ban({
-          ip, reason,
+          mode,
+          ip: mode === 'device' ? '' : ip,
+          fingerprint: mode === 'ip' ? '' : fingerprint,
+          username: username || '',
+          reason,
           durationKey: duration.isPermanent ? null : duration.ms,
           isPermanent: duration.isPermanent,
-          bannedBy: actorName(),
+          ...(isSelf ? { allowSelf: true } : {}),
         });
-        ctx.card.querySelector('[name="mpIpAddress"]').value = '';
-        notify({ title: 'IP banned', msg: `${ip} · ${duration.label}`, type: 'error' });
+        const target = mode === 'device' ? `device ${fingerprint.slice(0, 8)}…` : mode === 'both' ? `${ip} + device` : ip;
+        notify({
+          title: 'Ban applied',
+          msg: isSelf ? 'Clear ip_bans in the Neon database to undo this.' : `${target} · ${duration.label}`,
+          type: 'error',
+          dur: isSelf ? 6000 : undefined,
+        });
+        if (isSelf) {
+          try { sessionStorage.setItem('sb26_banned_preview', me || ''); } catch (e) {}
+          setTimeout(() => { try { location.replace('/banned'); } catch (e) {} }, 1200);
+          await complete(onDone, result);
+          return false;
+        }
+        const ipInput = ctx.card.querySelector('[name="mpIpAddress"]');
+        const fpInput = ctx.card.querySelector('[name="mpIpDevice"]');
+        if (ipInput) ipInput.value = '';
+        if (fpInput) fpInput.value = '';
         await loadList();
         await complete(onDone, result);
         return true;
@@ -1157,67 +1503,169 @@
     });
     if (!dlg) return null;
 
-    const listNode = dlg.card.querySelector('[data-ip-list]');
-    const listError = dlg.card.querySelector('[data-ip-list-error]');
+    const card = dlg.card;
+    const modeInput = card.querySelector('[name="mpBanMode"]');
+    const modeBtns = Array.from(card.querySelectorAll('[data-ip-mode-btn]'));
+
+    function syncFields() {
+      const mode = modeInput ? modeInput.value : 'ip';
+      modeBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.ipModeBtn === mode));
+      card.querySelectorAll('[data-ip-field]').forEach(field => {
+        const kind = field.dataset.ipField;
+        field.style.display = (kind === mode || mode === 'both') ? '' : 'none';
+      });
+    }
+    modeBtns.forEach(btn => {
+      btn.onclick = () => {
+        if (modeInput) modeInput.value = btn.dataset.ipModeBtn;
+        syncFields();
+      };
+    });
+    syncFields();
+
+    const useSelfBtn = card.querySelector('[data-ip-use-self]');
+    if (useSelfBtn) useSelfBtn.onclick = () => {
+      const input = card.querySelector('[name="mpIpAddress"]');
+      if (input) { input.value = selfIp; input.focus(); }
+    };
+
+    const loadDeviceBtn = card.querySelector('[data-ip-load-device]');
+    if (loadDeviceBtn) loadDeviceBtn.onclick = async () => {
+      const username = fieldValue(card, 'mpTargetUser').trim().replace(/^@/, '');
+      if (!username) { notify({ title: 'Target required', msg: 'Type a username to load their device.', type: 'warn' }); return; }
+      const lookup = apiMethod('getUserDevice');
+      if (!lookup) return;
+      loadDeviceBtn.disabled = true;
+      const original = loadDeviceBtn.textContent;
+      loadDeviceBtn.textContent = 'Loading…';
+      try {
+        const res = await lookup(username);
+        const device = res && res.device;
+        if (!device || (!device.last_ip && !device.last_fingerprint)) {
+          notify({ title: 'No device yet', msg: `@${username} has not signed in since device tracking started.`, type: 'warn' });
+          return;
+        }
+        if (device.last_ip) {
+          const ipInput = card.querySelector('[name="mpIpAddress"]');
+          if (ipInput) ipInput.value = device.last_ip;
+        }
+        if (device.last_fingerprint) {
+          const fpInput = card.querySelector('[name="mpIpDevice"]');
+          if (fpInput) fpInput.value = device.last_fingerprint;
+        }
+        if (modeInput && device.last_ip && device.last_fingerprint) modeInput.value = 'both';
+        else if (modeInput && device.last_fingerprint && !device.last_ip) modeInput.value = 'device';
+        syncFields();
+        notify({ title: 'Device loaded', msg: `@${username} · ${device.last_fingerprint ? device.last_fingerprint.slice(0, 12) + '…' : device.last_ip}`, type: 'success' });
+      } catch (error) {
+        notify({ title: 'Device lookup failed', msg: errorText(error), type: 'error' });
+      } finally {
+        loadDeviceBtn.disabled = false;
+        loadDeviceBtn.textContent = original;
+      }
+    };
+
+    const listNode = card.querySelector('[data-ip-list]');
+    const listError = card.querySelector('[data-ip-list-error]');
+    const listErrorText = card.querySelector('[data-ip-list-error-text]');
+    const retryBtn = card.querySelector('[data-ip-retry]');
+    const refreshBtn = card.querySelector('[data-ip-refresh]');
 
     function showListError(message) {
       if (!listError) return;
-      listError.textContent = message;
+      if (listErrorText) listErrorText.textContent = message;
       listError.style.display = '';
+    }
+
+    function scopeMeta(ban) {
+      const hasIp = !!(ban.ip && isValidIp(ban.ip));
+      const hasFp = !!ban.fingerprint;
+      if (hasIp && hasFp) return { key: 'both', label: 'Network + device' };
+      if (hasFp) return { key: 'device', label: 'Device' };
+      return { key: 'network', label: 'Network' };
+    }
+
+    function fpShort(fp) {
+      const value = String(fp || '');
+      return value.length > 16 ? `${value.slice(0, 10)}…${value.slice(-4)}` : value;
     }
 
     function renderList() {
       if (!listNode) return;
       if (!bans.length) {
-        listNode.innerHTML = '<div class="card-desc">No active IP bans.</div>';
+        listNode.innerHTML = `<div class="ipban-empty"><span class="ipban-empty-ico">🛡</span><div><strong>No active restrictions</strong><span>Network and device bans will appear here.</span></div></div>`;
         return;
       }
       listNode.innerHTML = bans.map((ban, index) => {
         const permanent = ban.is_permanent === true;
-        const expires = Number(ban.expires_at);
-        const expired = !permanent && Number.isFinite(expires) && expires > 0 && expires <= Date.now();
-        return `<div class="card card-body" data-ip-row="${index}">
-          <div class="card-content">
-            <div class="card-title" style="font-family:var(--font-mono)">${esc(ban.ip)}</div>
-            <div class="card-desc" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(ban.reason || '—')}</div>
+        const scope = scopeMeta(ban);
+        const icon = scope.key === 'device' ? '📱' : scope.key === 'both' ? '🛡' : '🌐';
+        const target = scope.key === 'device' ? fpShort(ban.fingerprint) : ban.ip;
+        const copyBtn = ban.fingerprint
+          ? `<button type="button" class="ipban-copy" data-ip-copy="${index}" title="Copy device ID" aria-label="Copy device ID">⧉</button>`
+          : '';
+        const deviceLine = scope.key === 'both' && ban.fingerprint
+          ? `<div class="card-meta">Device ${esc(fpShort(ban.fingerprint))}</div>`
+          : '';
+        return `<div class="card card-body ipban-card is-${scope.key}" data-ip-row="${index}">
+          <div class="ipban-main">
+            <div class="ipban-title-row">
+              <span class="ipban-target" title="${esc(ban.fingerprint || ban.ip || '')}">${esc(target || '—')}</span>
+              <span class="ipban-id is-${scope.key}">${icon} ${scope.label}</span>
+              ${copyBtn}
+            </div>
+            <div class="card-desc">${esc(ban.reason || '—')}</div>
+            ${deviceLine}
             <div class="card-meta">By @${esc(ban.banned_by || 'system')} · ${esc(formatWhen(ban.created_at))} · ${permanent ? 'Permanent' : `Expires ${esc(formatWhen(ban.expires_at))}`}</div>
           </div>
-          <div class="card-badges">
-            ${expired ? '<span class="badge badge-warning">Expired</span>' : '<span class="badge badge-danger">Active</span>'}
+          <div class="ipban-actions">
+            <span class="badge badge-danger">Active</span>
             <button type="button" class="btn btn-secondary btn-sm" data-ip-unban-index="${index}">Unban</button>
           </div>
         </div>`;
       }).join('');
+      listNode.querySelectorAll('[data-ip-copy]').forEach(button => {
+        button.onclick = async () => {
+          const ban = bans[Number(button.dataset.ipCopy)];
+          if (!ban || !ban.fingerprint) return;
+          try {
+            await navigator.clipboard.writeText(ban.fingerprint);
+            button.textContent = '✓';
+            setTimeout(() => { button.textContent = '⧉'; }, 1200);
+          } catch (e) {
+            notify({ title: 'Copy failed', msg: 'Clipboard is unavailable.', type: 'error' });
+          }
+        };
+      });
       listNode.querySelectorAll('[data-ip-unban-index]').forEach(button => {
         button.onclick = async () => {
           const ban = bans[Number(button.dataset.ipUnbanIndex)];
           if (!ban) return;
+          const scope = scopeMeta(ban);
+          const target = scope.key === 'device' ? `device ${String(ban.fingerprint).slice(0, 10)}…` : ban.ip;
           const confirmed = await confirmAction({
-            icon: '🌐', title: 'Unban IP', message: `Lift the ban on ${ban.ip}?`,
-            confirmText: 'Unban IP', confirmClass: 'success',
+            icon: '🌐', title: 'Lift ban', message: `Remove the ${scope.label.toLowerCase()} ban on ${target}?`,
+            confirmText: 'Unban', confirmClass: 'success',
           });
           if (!confirmed) return;
           button.disabled = true;
           try {
             const unban = apiMethod('ipUnban');
-            if (!unban) {
-              button.disabled = false;
-              return;
-            }
-            const result = await unban({ ip: ban.ip });
-            notify({ title: 'IP unbanned', msg: ban.ip, type: 'success' });
+            if (!unban) { button.disabled = false; return; }
+            const result = await unban({ id: ban.id, ip: ban.ip || undefined, fingerprint: ban.fingerprint || undefined });
+            notify({ title: 'Ban lifted', msg: target, type: 'success' });
             await loadList();
             await complete(onDone, result);
           } catch (error) {
             button.disabled = false;
             showListError(errorText(error));
-            notify({ title: 'IP unban failed', msg: errorText(error), type: 'error' });
+            notify({ title: 'Unban failed', msg: errorText(error), type: 'error' });
           }
         };
       });
     }
 
-    async function loadList() {
+    async function loadList(attempt = 0) {
       if (!listNode || dlg.isClosed()) return;
       const list = apiMethod('listIPBans');
       if (!list) {
@@ -1230,13 +1678,89 @@
         if (listError) listError.style.display = 'none';
         renderList();
       } catch (error) {
+        if (attempt === 0) {
+          await new Promise(resolve => setTimeout(resolve, 700));
+          if (!dlg.isClosed()) return loadList(1);
+          return;
+        }
         showListError(errorText(error));
-        if (listNode) listNode.innerHTML = '<div class="card-desc">The IP ban list could not be loaded. You can still submit a new ban.</div>';
-        notify({ title: 'IP ban list failed', msg: errorText(error), type: 'error' });
+        if (listNode) listNode.innerHTML = '<div class="card-desc">The ban list could not be loaded. You can still submit a new ban.</div>';
       }
     }
 
+    if (retryBtn) retryBtn.onclick = () => {
+      if (listError) listError.style.display = 'none';
+      if (listNode) listNode.innerHTML = '<div class="card-desc">Loading restrictions…</div>';
+      loadList();
+    };
+    if (refreshBtn) refreshBtn.onclick = () => {
+      refreshBtn.disabled = true;
+      loadList().finally(() => { refreshBtn.disabled = false; });
+    };
+
     loadList();
+    return dlg;
+  };
+
+  /* ============ MAINTENANCE ============ */
+  const MAINTENANCE_DURATIONS = [
+    { value: '900000', label: '15 minutes' },
+    { value: '1800000', label: '30 minutes' },
+    { value: '3600000', label: '1 hour' },
+    { value: '7200000', label: '2 hours' },
+    { value: '21600000', label: '6 hours' },
+    { value: '86400000', label: '24 hours' },
+    { value: 'manual', label: 'Until I disable it' },
+  ];
+
+  window.openMaintenanceDialog = async function () {
+    const onDone = arguments[0];
+    let state = { enabled: false };
+    try {
+      const get = apiMethod('getMaintenanceState');
+      if (get) {
+        const res = await get();
+        state = (res && res.state) || state;
+      }
+    } catch (e) {}
+    const enabled = !!state.enabled;
+    const bodyHtml = `
+      <div class="alert alert-${enabled ? 'danger' : 'success'}" style="margin-top:0">
+        <span class="alert-icon" aria-hidden="true">${enabled ? '🛠' : '✓'}</span>
+        <div>${enabled
+          ? `Maintenance is <strong>active</strong>${state.enabled_by ? ` — enabled by @${esc(state.enabled_by)}` : ''}. Non-moderators are redirected to the maintenance page.`
+          : 'The site is <strong>live</strong>. Enabling maintenance redirects non-moderators to the maintenance page.'}</div>
+      </div>
+      <div class="pv2-group">
+        <label class="label" for="mpMaintMessage">Message shown to users</label>
+        <textarea id="mpMaintMessage" name="mpMaintMessage" class="textarea" rows="3" maxlength="1000" placeholder="SafeBeef is under maintenance. We'll be back soon.">${esc(state.message || "SafeBeef is under maintenance. We'll be back soon.")}</textarea>
+      </div>
+      ${selectField('mpMaintDuration', 'Auto-return', MAINTENANCE_DURATIONS, '3600000', 'Choose “Until I disable it” for manual control.')}
+      ${enabled && state.until ? `<div class="hint">Currently scheduled to end ${esc(formatWhen(state.until))}.</div>` : ''}`;
+    const dlg = mountFormDialog({
+      icon: '🛠', title: 'Maintenance mode', subtitle: enabled ? 'Currently active' : 'Site is live',
+      bodyHtml, confirmText: enabled ? 'Disable maintenance' : 'Enable maintenance',
+      tone: enabled ? 'success' : 'danger',
+      onConfirm: async ctx => {
+        const set = apiMethod('setMaintenanceState');
+        if (!set) {
+          ctx.showError('API.setMaintenanceState is not available.');
+          return true;
+        }
+        const next = !enabled;
+        const message = fieldValue(ctx.card, 'mpMaintMessage').trim().slice(0, 1000);
+        const duration = fieldValue(ctx.card, 'mpMaintDuration');
+        const until = next && duration !== 'manual' ? Date.now() + Number(duration) : null;
+        const result = await set({ enabled: next, message: next ? (message || null) : null, until });
+        notify({
+          title: next ? 'Maintenance enabled' : 'Maintenance disabled',
+          msg: next ? (until ? `Auto-return ${formatWhen(until)}` : 'Manual return — disable when ready') : 'Site is live again',
+          type: next ? 'warn' : 'success',
+        });
+        await complete(onDone, result);
+        return false;
+      },
+    });
     return dlg;
   };
 

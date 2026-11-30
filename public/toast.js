@@ -403,6 +403,7 @@
       from = '',
       fromDisplay = from,
       fromAvatar = (from || '??').slice(0, 2).toUpperCase(),
+      fromAvatarImage = '',
       fromColor = '#4d9dff',
       fromRole = '',
       dur = 12000,
@@ -437,7 +438,7 @@
         <div class="sb-announce-foot">
           ${from ? `
             <div class="sb-announce-sender">
-              <div class="sb-announce-sender-avatar" style="background:${esc(fromColor)}">${esc(fromAvatar)}</div>
+              <div class="sb-announce-sender-avatar" style="background:${esc(fromColor)}">${window.SBAvatar ? SBAvatar.html({ username: from, avatar: fromAvatar, avatarImage: fromAvatarImage }) : esc(fromAvatar)}</div>
               <div class="sb-announce-sender-info">
                 <div class="sb-announce-sender-name">@${esc(fromDisplay)}</div>
                 <div class="sb-announce-sender-role">${esc(fromRole || 'Moderator')}</div>

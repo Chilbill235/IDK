@@ -78,7 +78,7 @@ app.get('/__sb__/health', async (req, res) => {
 // ---------------------------------------------------------------------------
 // Neon Auth Endpoints
 // ---------------------------------------------------------------------------
-const USER_COLUMNS = `username, display_name, email, role, avatar, color, name_color,
+const USER_COLUMNS = `username, display_name, email, role, avatar, avatar_image, color, name_color,
   avatar_shape, font_style, banner_pattern, profile_effect, presence, status_text,
   status_expires, status_expires_at, bio, pronouns, bio_visibility, show_online,
   show_last_seen, allow_mod_dms, last_seen_at, created_at, updated_at`;
@@ -199,6 +199,7 @@ async function attachDurableSession(response, username) {
 
 async function findProfile(authUser, fallbackIdentifier) {
   if (!authUser && !fallbackIdentifier) return null;
+  await ensureAvatarColumn();
   return neon.queryOne(
     `SELECT ${USER_COLUMNS} FROM users
      WHERE ($1::text IS NOT NULL AND lower(email) = lower($1))
@@ -210,6 +211,15 @@ async function findProfile(authUser, fallbackIdentifier) {
 
 // A fresh deployment has nobody who can moderate; the first account created
 // becomes the owner so the site is never locked out of its own admin tools.
+let avatarColumnReady = null;
+function ensureAvatarColumn() {
+  if (!avatarColumnReady) {
+    avatarColumnReady = neon.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_image TEXT')
+      .catch((e) => { avatarColumnReady = null; console.warn('[schema] avatar_image column bootstrap failed:', e.message); });
+  }
+  return avatarColumnReady;
+}
+
 async function roleForNewAccount() {
   const row = await neon.queryOne('SELECT COUNT(*)::int AS count FROM users');
   return row && Number(row.count) > 0 ? 'user' : 'owner';
@@ -365,6 +375,12 @@ app.post('/__sb__/auth/register', express.json(), handleRegister);
 
 app.post('/__sb__/auth/login', express.json(), handleLogin);
 
+// Auth pages are POST-only APIs; a browser hitting these URLs directly should
+// land on the real sign-in screen instead of a bare 404.
+app.get(['/__sb__/auth/login', '/__sb__/auth/signin', '/__sb__/auth/register', '/__sb__/auth/signup'], (req, res) => {
+  res.redirect(302, '/auth');
+});
+
 app.post('/__sb__/auth/logout', async (req, res) => {
   try {
     await destroySession(requestToken(req));
@@ -436,6 +452,55 @@ function moderator(user) {
   return role === 'owner' || role === 'mod' || role === 'admin' || username === 'owner' || username === 'admin';
 }
 
+// IP bans are enforced before any authenticated endpoint. Only the minimal
+// self-service surface needed to sign in, view the ban and appeal stays open.
+const IP_BAN_ALLOW = new Set([
+  '/health',
+  '/ip-ban/check-self',
+  '/auth/maintenance',
+  '/push/vapid-public-key',
+  '/appeals',
+  '/auth/login',
+  '/auth/signin',
+  '/auth/logout',
+  '/auth/session',
+  '/auth/user',
+]);
+function ipBanExempt(req) {
+  if (IP_BAN_ALLOW.has(req.path)) return true;
+  if (req.method === 'GET' && req.path === '/auth/me') return true;
+  if (req.method === 'GET' && req.path.startsWith('/auth/bans/')) return true;
+  return false;
+}
+
+app.use('/__sb__', async (req, res, next) => {
+  req.clientIp = clientIp(req);
+  req.clientFp = normalizeFingerprint(req.headers['x-sb-fp']);
+  if (req.method === 'OPTIONS' || ipBanExempt(req)) return next();
+  try {
+    const ban = (await activeIpBan(req.clientIp))
+      || (req.clientFp ? await activeHardwareBan(req.clientFp) : null);
+    if (ban) {
+      const network = !!(ban.ip && validIp(ban.ip));
+      const device = !!ban.fingerprint;
+      const scope = network && device ? 'device+network' : device ? 'device' : 'network';
+      res.set('Cache-Control', 'no-store');
+      return res.status(403).json({
+        error: scope === 'device' ? 'This device is banned' : 'Your IP address is banned',
+        code: 'ip_banned',
+        scope,
+        ip: req.clientIp,
+        fingerprint: req.clientFp || null,
+        detail: ban.reason || '',
+        ban,
+      });
+    }
+  } catch (e) {
+    console.warn('[ip-ban] enforcement check failed:', e.message);
+  }
+  next();
+});
+
 app.use('/__sb__', async (req, res, next) => {
   if ((req.method === 'GET' && req.path === '/auth/maintenance') || req.path === '/push/vapid-public-key' || req.path === '/ip-ban/check-self') return next();
   const token = requestToken(req);
@@ -453,6 +518,7 @@ app.use('/__sb__', async (req, res, next) => {
     req.authUser = session.user;
     req.user = profile;
     req.authToken = token;
+    recordUserDevice(profile.username, req.clientIp, req.clientFp);
     next();
   } catch (e) {
     res.status(503).json({ error: 'Failed to verify account' });
@@ -482,9 +548,15 @@ async function validateModerationTarget(req, res, username) {
     const actor = String(req.user.username).toLowerCase();
     const targetName = String(target.username).toLowerCase();
     const targetRole = String(target.role || '').toLowerCase();
+    const allowSelf = req.body?.allowSelf === true;
     if (actor === targetName) {
-      res.status(403).json({ error: 'You cannot moderate your own account' });
-      return null;
+      if (!allowSelf) {
+        res.status(403).json({ error: 'You cannot moderate your own account' });
+        return null;
+      }
+      // A deliberate self-ban bypasses the staff protection below; it locks the
+      // actor out until the row is cleared directly in the database.
+      return target;
     }
     if (actor !== 'owner' && (targetRole === 'owner' || targetRole === 'admin' || targetName === 'owner' || targetName === 'admin')) {
       res.status(403).json({ error: 'Only the owner can moderate this account' });
@@ -592,6 +664,18 @@ async function updateProfile(username, updates) {
     assignments.push(`${field} = $${params.length}`);
   }
 
+  if (updates.avatar_image !== undefined) {
+    const value = updates.avatar_image;
+    if (value !== null && typeof value !== 'string') throw new Error('avatar_image must be text');
+    const clean = value == null ? null : value.trim();
+    if (clean && clean.length > 1600000) throw new Error('Avatar image is too large (max 1.5 MB)');
+    if (clean && !/^data:image\/(png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i.test(clean)) {
+      throw new Error('Avatar image must be a base64 data URL');
+    }
+    params.push(clean || null);
+    assignments.push(`avatar_image = $${params.length}`);
+  }
+
   if (updates.status_expires_at !== undefined) {
     const value = updates.status_expires_at;
     if (value !== null && (!Number.isFinite(Number(value)) || Number(value) <= 0)) {
@@ -613,6 +697,25 @@ async function updateProfile(username, updates) {
   );
 }
 
+// Moderators may edit other users' cosmetic fields; privacy preferences remain self-service.
+const COSMETIC_PROFILE_FIELDS = ['display_name', 'avatar', 'avatar_image', 'color', 'name_color', 'bio', 'pronouns', 'avatar_shape', 'font_style', 'banner_pattern', 'profile_effect', 'status_text', 'bio_visibility'];
+async function prepareProfileUpdate(req, res, targetName, body) {
+  const isSelf = String(targetName).toLowerCase() === String(req.user.username).toLowerCase();
+  if (isSelf) return body || {};
+  if (!moderator(req.user)) {
+    res.status(403).json({ error: 'You can only edit your own profile' });
+    return null;
+  }
+  const target = await validateModerationTarget(req, res, targetName);
+  if (!target) return null;
+  const targetRole = String(target.role || '').toLowerCase();
+  if ((targetRole === 'mod' || targetRole === 'admin' || targetRole === 'owner') && String(req.user.role || '').toLowerCase() !== 'owner') {
+    res.status(403).json({ error: 'Only the owner can edit this profile' });
+    return null;
+  }
+  return Object.fromEntries(Object.entries(body || {}).filter(([key]) => COSMETIC_PROFILE_FIELDS.includes(key)));
+}
+
 // Current user (me) — frontend expects /auth/me
 app.get('/__sb__/auth/me', async (req, res) => {
   await ensureBootstrapOwner();
@@ -621,11 +724,10 @@ app.get('/__sb__/auth/me', async (req, res) => {
 
 app.patch('/__sb__/auth/me', express.json(), requireWritable, async (req, res) => {
   const target = String(req.query.username || req.user.username);
-  if (target !== req.user.username && !moderator(req.user)) {
-    return res.status(403).json({ error: 'You can only edit your own profile' });
-  }
+  const updates = await prepareProfileUpdate(req, res, target, req.body);
+  if (!updates) return;
   try {
-    const user = await updateProfile(target, req.body || {});
+    const user = await updateProfile(target, updates);
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json({ ok: true, user: publicUser(user, target === req.user.username) });
   } catch (e) {
@@ -658,11 +760,12 @@ app.get('/__sb__/auth/users/:username', async (req, res) => {
 
 app.patch('/__sb__/auth/users/:username', express.json(), requireWritable, async (req, res) => {
   const { username } = req.params;
-  if (username !== req.user.username) return res.status(403).json({ error: 'You can only edit your own profile' });
+  const updates = await prepareProfileUpdate(req, res, username, req.body);
+  if (!updates) return;
   try {
-    const user = await updateProfile(username, req.body || {});
+    const user = await updateProfile(username, updates);
     if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ ok: true, user: publicUser(user, true) });
+    res.json({ ok: true, user: publicUser(user, String(username).toLowerCase() === String(req.user.username).toLowerCase()) });
   } catch (e) {
     res.status(400).json({ error: e.message || 'Failed to update user' });
   }
@@ -813,6 +916,18 @@ app.post('/__sb__/auth/unmute', express.json(), requireModerator, async (req, re
 // ---------------------------------------------------------------------------
 // Warnings
 // ---------------------------------------------------------------------------
+app.get('/__sb__/auth/warnings/all', requireModerator, async (req, res) => {
+  try {
+    const warnings = await neon.query(
+      'SELECT * FROM warnings WHERE expires_at IS NULL OR expires_at > $1 ORDER BY created_at DESC LIMIT 500',
+      [Date.now()]
+    );
+    res.json({ ok: true, warnings: warnings || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load warnings' });
+  }
+});
+
 app.get('/__sb__/auth/warnings/:username', requireSelfOrModerator, async (req, res) => {
   const { username } = req.params;
   try {
@@ -996,37 +1111,83 @@ function validIp(value) {
 }
 
 app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res) => {
-  const { ip, reason, durationKey, isPermanent } = req.body || {};
-  const permanent = !!isPermanent || durationKey == null;
-  const duration = Number(durationKey);
-  if (!validIp(ip) || !reason) return res.status(400).json({ error: 'Valid IP and reason required' });
+  const body = req.body || {};
+  const reason = String(body.reason || '').trim();
+  const permanent = !!body.isPermanent || body.durationKey == null;
+  const duration = Number(body.durationKey);
+  const mode = ['ip', 'device', 'both'].includes(body.mode) ? body.mode : null;
+  let cleanIp = normalizeIp(body.ip);
+  let cleanFp = normalizeFingerprint(body.fingerprint);
+  const targetUser = String(body.username || '').trim();
+  const allowSelf = body.allowSelf === true;
+  const wantsDevice = mode === 'device' || mode === 'both' || (!mode && !!cleanFp);
+  const wantsNetwork = mode === 'ip' || mode === 'both' || (!mode && !!cleanIp && !cleanFp) || (!mode && !!cleanIp && !!cleanFp);
+
+  if ((mode && wantsDevice && !cleanFp) || (mode === 'device' && targetUser)) {
+    const device = await lookupUserDevice(targetUser || body.username);
+    if (device) {
+      if (!cleanFp) cleanFp = normalizeFingerprint(device.last_fingerprint);
+      if (!cleanIp) cleanIp = normalizeIp(device.last_ip);
+    }
+  }
+  if (mode === 'device') cleanIp = '';
+  if (!wantsNetwork) cleanIp = '';
+  if (!wantsDevice) cleanFp = '';
+
+  if (!cleanIp && !cleanFp) return res.status(400).json({ error: 'Provide an IP address or a device ID' });
+  if (cleanIp && !validIp(cleanIp)) return res.status(400).json({ error: 'Enter a valid IPv4 or IPv6 address' });
+  if (cleanFp && !normalizeFingerprint(cleanFp)) return res.status(400).json({ error: 'Enter a valid device ID' });
+  if (!reason) return res.status(400).json({ error: 'A reason is required' });
+  if (cleanIp && cleanIp === clientIp(req) && !allowSelf) return res.status(400).json({ error: 'You cannot ban your own IP address' });
+  if (cleanFp && cleanFp === req.clientFp && !allowSelf) return res.status(400).json({ error: 'You cannot ban your own device' });
   if (!permanent && (!Number.isFinite(duration) || duration <= 0 || duration > 31536000000)) {
-    return res.status(400).json({ error: 'Invalid IP ban duration' });
+    return res.status(400).json({ error: 'Invalid ban duration' });
+  }
+  if (!cleanFp && (mode === 'device' || mode === 'both')) {
+    return res.status(400).json({ error: 'No device ID is known for that account yet. Ask them to sign in once, or paste their device ID.' });
   }
   try {
     const ban = await neon.queryOne(
       `WITH cleared AS (
-         UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true
+         UPDATE ip_bans SET is_active = false
+         WHERE is_active = true
+           AND (($1 <> '' AND ip = $1) OR ($2::text IS NOT NULL AND fingerprint = $2))
        )
-       INSERT INTO ip_bans (ip, reason, is_permanent, expires_at, banned_by, is_active, created_at)
-       VALUES ($1, $2, $3, $4, $5, true, $6)
+       INSERT INTO ip_bans (ip, fingerprint, reason, duration_ms, is_permanent, expires_at, banned_by, is_active, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
        RETURNING *`,
-      [String(ip).trim(), String(reason).trim().slice(0, 500), permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
+      [cleanIp, cleanFp || null, reason.slice(0, 500), permanent ? null : duration, permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
+    ipBanTableMissing = false;
+    if (cleanIp) ipBanCache.delete(cleanIp);
+    if (cleanFp) fpBanCache.delete(cleanFp);
     res.json({ ok: true, ban });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to ban IP' });
+    console.error('[ip-ban] ban failed:', e.message);
+    res.status(500).json({ error: 'Failed to ban' });
   }
 });
 
 app.post('/__sb__/ip-ban/unban', express.json(), requireModerator, async (req, res) => {
-  const { ip } = req.body || {};
-  if (!validIp(ip)) return res.status(400).json({ error: 'Valid IP required' });
+  const body = req.body || {};
+  const cleanIp = normalizeIp(body.ip);
+  const cleanFp = normalizeFingerprint(body.fingerprint);
+  const id = body.id;
   try {
-    await neon.execute('UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true', [String(ip).trim()]);
+    if (id != null && id !== '') {
+      await neon.execute('UPDATE ip_bans SET is_active = false WHERE id = $1', [id]);
+    } else if (cleanFp) {
+      await neon.execute('UPDATE ip_bans SET is_active = false WHERE fingerprint = $1 AND is_active = true', [cleanFp]);
+    } else if (validIp(cleanIp)) {
+      await neon.execute('UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true', [cleanIp]);
+    } else {
+      return res.status(400).json({ error: 'Provide a ban ID, IP, or device ID' });
+    }
+    ipBanCache.clear();
+    fpBanCache.clear();
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to unban IP' });
+    res.status(500).json({ error: 'Failed to unban' });
   }
 });
 
@@ -1035,34 +1196,130 @@ app.get('/__sb__/ip-ban/list', requireModerator, async (req, res) => {
     const bans = await neon.query('SELECT * FROM ip_bans WHERE is_active = true AND (expires_at IS NULL OR expires_at > $1) ORDER BY created_at DESC', [Date.now()]);
     res.json({ ok: true, bans: bans || [] });
   } catch (e) {
-    res.status(500).json({ error: 'Failed to load IP bans' });
+    console.error('[ip-ban] list failed:', e.message);
+    res.status(500).json({ error: 'Failed to load bans' });
   }
 });
 
-const ipBanCheckCache = new Map();
-const IP_BAN_CHECK_TTL = 30 * 1000;
+app.get('/__sb__/admin/user-device/:username', requireModerator, async (req, res) => {
+  try {
+    const device = await lookupUserDevice(req.params.username);
+    res.json({ ok: true, device: device || null });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load device info' });
+  }
+});
+
+const ipBanCache = new Map();
+const fpBanCache = new Map();
+const IP_BAN_CACHE_TTL = 15 * 1000;
+let ipBanTableMissing = false;
+
+async function activeIpBan(ip) {
+  if (!ip || ip === 'unknown' || ipBanTableMissing) return null;
+  const cached = ipBanCache.get(ip);
+  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
+  try {
+    const ban = await neon.queryOne(
+      'SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      [ip, Date.now()]
+    );
+    if (ipBanCache.size > 1000) ipBanCache.clear();
+    ipBanCache.set(ip, { at: Date.now(), ban: ban || null });
+    return ban || null;
+  } catch (e) {
+    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
+    if (neon.isTransientError && neon.isTransientError(e)) return null;
+    throw e;
+  }
+}
+
+async function activeHardwareBan(fingerprint) {
+  if (!fingerprint || ipBanTableMissing) return null;
+  const cached = fpBanCache.get(fingerprint);
+  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
+  try {
+    const ban = await neon.queryOne(
+      'SELECT * FROM ip_bans WHERE fingerprint = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      [fingerprint, Date.now()]
+    );
+    if (fpBanCache.size > 1000) fpBanCache.clear();
+    fpBanCache.set(fingerprint, { at: Date.now(), ban: ban || null });
+    return ban || null;
+  } catch (e) {
+    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
+    if (neon.isTransientError && neon.isTransientError(e)) return null;
+    throw e;
+  }
+}
+
+function invalidateIpBan(ip) {
+  const key = normalizeIp(ip);
+  if (key) ipBanCache.delete(key);
+}
+
+let userDeviceTableReady = null;
+const deviceSeenAt = new Map();
+
+function ensureUserDeviceTable() {
+  if (!userDeviceTableReady) {
+    userDeviceTableReady = neon.query(
+      `CREATE TABLE IF NOT EXISTS user_devices (
+         username text PRIMARY KEY,
+         last_ip text,
+         last_fingerprint text,
+         updated_at bigint NOT NULL
+       )`
+    ).catch((e) => {
+      userDeviceTableReady = null;
+      console.warn('[device] table bootstrap failed:', e.message);
+    });
+  }
+  return userDeviceTableReady;
+}
+
+async function lookupUserDevice(username) {
+  const name = String(username || '').trim();
+  if (!name) return null;
+  try {
+    await ensureUserDeviceTable();
+    return await neon.queryOne('SELECT * FROM user_devices WHERE lower(username) = lower($1)', [name]);
+  } catch (e) {
+    return null;
+  }
+}
+
+function recordUserDevice(username, ip, fingerprint) {
+  const name = String(username || '').trim();
+  if (!name) return;
+  const key = name.toLowerCase();
+  const last = deviceSeenAt.get(key);
+  if (last && Date.now() - last < 5 * 60 * 1000) return;
+  deviceSeenAt.set(key, Date.now());
+  if (deviceSeenAt.size > 5000) deviceSeenAt.clear();
+  ensureUserDeviceTable()
+    .then(() => neon.query(
+      `INSERT INTO user_devices (username, last_ip, last_fingerprint, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (username) DO UPDATE SET
+         last_ip = COALESCE(EXCLUDED.last_ip, user_devices.last_ip),
+         last_fingerprint = COALESCE(EXCLUDED.last_fingerprint, user_devices.last_fingerprint),
+         updated_at = EXCLUDED.updated_at`,
+      [name, ip && ip !== 'unknown' ? ip : null, fingerprint || null, Date.now()]
+    ))
+    .catch((e) => console.warn('[device] record failed:', e.message));
+}
 
 app.get('/__sb__/ip-ban/check-self', async (req, res) => {
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
-  const cached = ipBanCheckCache.get(ip);
-  if (cached && Date.now() - cached.at < IP_BAN_CHECK_TTL) {
-    res.set('Cache-Control', 'no-store');
-    return res.json(cached.payload);
-  }
+  const ip = req.clientIp || clientIp(req);
+  const fingerprint = req.clientFp || normalizeFingerprint(req.headers['x-sb-fp']);
+  res.set('Cache-Control', 'no-store');
   try {
-    const ban = await neon.queryOne('SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1', [ip, Date.now()]);
-    const payload = { ok: true, banned: !!ban, ban: ban || null, entry: ban || null };
-    if (ipBanCheckCache.size > 500) ipBanCheckCache.clear();
-    ipBanCheckCache.set(ip, { at: Date.now(), payload });
-    res.set('Cache-Control', 'no-store');
-    res.json(payload);
+    const ban = (await activeIpBan(ip)) || (fingerprint ? await activeHardwareBan(fingerprint) : null);
+    res.json({ ok: true, ip, fingerprint: fingerprint || null, banned: !!ban, ban: ban || null, entry: ban || null });
   } catch (e) {
-    if (neon.isTransientError(e)) {
-      console.warn('[ip-ban] check degraded:', e.message);
-      res.set('Cache-Control', 'no-store');
-      return res.json({ ok: true, banned: false, ban: null, entry: null, degraded: true });
-    }
-    res.status(500).json({ error: 'Failed to check IP ban' });
+    console.warn('[ip-ban] check failed:', e.message);
+    res.json({ ok: true, ip, fingerprint: fingerprint || null, banned: false, ban: null, entry: null, degraded: true });
   }
 });
 
@@ -1293,8 +1550,37 @@ const APPEAL_PREFIX = '[Ban appeal] ';
 const APPEAL_MARKER = 'appeal';
 const REPORT_STATUSES = new Set(['pending', 'approved', 'denied', 'dismissed', 'resolved']);
 
+function normalizeIp(value) {
+  let ip = String(value || '').trim();
+  if (!ip) return '';
+  const bracketed = ip.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (bracketed) ip = bracketed[1];
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  const v4WithPort = ip.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+  if (v4WithPort) ip = v4WithPort[1];
+  const zone = ip.indexOf('%');
+  if (zone !== -1) ip = ip.slice(0, zone);
+  return ip;
+}
+
+function normalizeFingerprint(value) {
+  const fp = String(value || '').trim().toLowerCase();
+  return /^[a-f0-9]{16,128}$/.test(fp) ? fp : '';
+}
+
 function clientIp(req) {
-  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  // Vercel overwrites x-real-ip and appends the real address to x-forwarded-for.
+  // Prefer those over client-controlled headers so bans cannot be evaded.
+  const real = normalizeIp(req.headers['x-real-ip']);
+  if (real && validIp(real)) return real;
+  const forwarded = req.headers['x-forwarded-for'];
+  if (forwarded) {
+    const chain = String(forwarded).split(',').map(part => part.trim()).filter(Boolean);
+    const ip = normalizeIp(chain[chain.length - 1]);
+    if (ip && validIp(ip)) return ip;
+  }
+  const fallback = normalizeIp(req.ip || req.socket?.remoteAddress);
+  return fallback && validIp(fallback) ? fallback : 'unknown';
 }
 
 app.get('/__sb__/appeals', async (req, res) => {
@@ -1321,9 +1607,15 @@ app.post('/__sb__/appeals', express.json(), async (req, res) => {
   try {
     let ban;
     if (cleanTarget.startsWith('ip:')) {
-      const ip = cleanTarget.slice(3);
+      const ip = normalizeIp(cleanTarget.slice(3));
       if (ip !== clientIp(req)) return res.status(403).json({ error: 'You can only appeal your own IP ban' });
       ban = await neon.queryOne('SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1', [ip, Date.now()]);
+    } else if (cleanTarget.startsWith('fp:')) {
+      const fp = normalizeFingerprint(cleanTarget.slice(3));
+      if (!fp || fp !== normalizeFingerprint(req.headers['x-sb-fp'])) {
+        return res.status(403).json({ error: 'You can only appeal your own device ban' });
+      }
+      ban = await neon.queryOne('SELECT * FROM ip_bans WHERE fingerprint = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1', [fp, Date.now()]);
     } else {
       if (cleanTarget !== req.user.username) return res.status(403).json({ error: 'You can only appeal your own account ban' });
       ban = await activeBan(cleanTarget);
@@ -1416,7 +1708,11 @@ app.post('/__sb__/reports/:id/resolve', express.json(), requireModerator, async 
     );
     if (status === 'approved' && existing.message_id === APPEAL_MARKER) {
       if (String(existing.reported).startsWith('ip:')) {
-        await neon.execute('UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true', [existing.reported.slice(3)]);
+        await neon.execute('UPDATE ip_bans SET is_active = false WHERE ip = $1 AND is_active = true', [normalizeIp(existing.reported.slice(3))]);
+        ipBanCache.clear();
+      } else if (String(existing.reported).startsWith('fp:')) {
+        await neon.execute('UPDATE ip_bans SET is_active = false WHERE fingerprint = $1 AND is_active = true', [normalizeFingerprint(existing.reported.slice(3))]);
+        fpBanCache.clear();
       } else if (existing.reporter === existing.reported) {
         await neon.execute('UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true', [existing.reported]);
       }
@@ -1752,11 +2048,19 @@ app.get('/__sb__/push/vapid-public-key', (req, res) => {
 // Maintenance
 // ---------------------------------------------------------------------------
 app.get('/__sb__/auth/maintenance', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const now = Date.now();
   try {
-    const state = await neon.queryOne('SELECT * FROM maintenance_state WHERE id = 1');
-    res.json({ ok: true, state: state || { enabled: false } });
+    let state = await neon.queryOne('SELECT * FROM maintenance_state WHERE id = 1');
+    if (state && state.enabled && state.until && Number(state.until) <= now) {
+      state = await neon.queryOne(
+        `UPDATE maintenance_state SET enabled = false, until = NULL, updated_at = $1 WHERE id = 1 RETURNING *`,
+        [now]
+      );
+    }
+    res.json({ ok: true, state: state || { enabled: false }, serverTime: now });
   } catch (e) {
-    res.json({ ok: true, state: { enabled: false } });
+    res.json({ ok: true, state: { enabled: false }, serverTime: now });
   }
 });
 
@@ -1785,6 +2089,109 @@ app.patch('/__sb__/auth/maintenance', express.json(), requireModerator, async (r
     res.json({ ok: true, state: updated });
   } catch (e) {
     res.status(500).json({ error: 'Failed to update maintenance state' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Moderation info & cleanup
+// ---------------------------------------------------------------------------
+function affectedRows(result) {
+  if (Array.isArray(result)) return result.length;
+  if (result && Array.isArray(result.rows)) return result.rows.length;
+  return Number(result && result.rowCount) || 0;
+}
+
+app.get('/__sb__/admin/info', requireModerator, async (req, res) => {
+  const now = Date.now();
+  try {
+    const rows = await neon.query(
+      `SELECT 'users' AS key, COUNT(*)::int AS value FROM users
+       UNION ALL SELECT 'moderators', COUNT(*)::int FROM users
+         WHERE LOWER(COALESCE(role, 'user')) IN ('owner', 'admin', 'mod') OR LOWER(username) IN ('owner', 'admin')
+       UNION ALL SELECT 'bans', COUNT(*)::int FROM bans
+         WHERE is_active = true AND (expires_at IS NULL OR expires_at > $1)
+       UNION ALL SELECT 'ipBans', COUNT(*)::int FROM ip_bans
+         WHERE is_active = true AND (expires_at IS NULL OR expires_at > $1)
+       UNION ALL SELECT 'mutes', COUNT(*)::int FROM mutes
+         WHERE is_active = true AND (expires_at IS NULL OR expires_at > $1)
+       UNION ALL SELECT 'warnings', COUNT(*)::int FROM warnings
+         WHERE expires_at IS NULL OR expires_at > $1
+       UNION ALL SELECT 'frozen', COUNT(*)::int FROM frozen_users
+       UNION ALL SELECT 'reportsPending', COUNT(*)::int FROM reports
+         WHERE status = 'pending' AND COALESCE(message_id, '') <> 'appeal'
+       UNION ALL SELECT 'appealsPending', COUNT(*)::int FROM reports
+         WHERE status = 'pending' AND message_id = 'appeal'
+       UNION ALL SELECT 'reportsHandled', COUNT(*)::int FROM reports WHERE status <> 'pending'
+       UNION ALL SELECT 'sessions', COUNT(*)::int FROM app_sessions WHERE expires_at > $1
+       UNION ALL SELECT 'messages', COUNT(*)::int FROM chat_messages
+       UNION ALL SELECT 'hookLogs', COUNT(*)::int FROM hook_logs
+       UNION ALL SELECT 'changes', COUNT(*)::int FROM db_changes`,
+      [now]
+    );
+    const counts = {};
+    for (const row of rows) counts[row.key] = Number(row.value) || 0;
+    const maintenance = await neon.queryOne('SELECT * FROM maintenance_state WHERE id = 1');
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      serverTime: now,
+      version: '84.0.0',
+      environment: process.env.VERCEL_ENV || NODE_ENV,
+      node: process.version,
+      yourIp: req.clientIp || clientIp(req),
+      maintenance: maintenance || { enabled: false },
+      counts,
+    });
+  } catch (e) {
+    console.error('[admin] info failed:', e.message);
+    res.status(500).json({ error: 'Failed to load moderation info' });
+  }
+});
+
+const PURGE_TARGETS = new Set(['restrictions', 'reports', 'sessions', 'logs']);
+
+app.post('/__sb__/admin/purge', express.json(), requireModerator, async (req, res) => {
+  const what = String(req.body?.what || '');
+  if (!PURGE_TARGETS.has(what)) return res.status(400).json({ error: 'Unknown cleanup target' });
+  const now = Date.now();
+  const DAY = 86400000;
+  try {
+    if (what === 'restrictions') {
+      const [bans, ips, mutes, warnings] = await Promise.all([
+        neon.execute('UPDATE bans SET is_active = false WHERE is_active = true AND expires_at IS NOT NULL AND expires_at <= $1 RETURNING 1', [now]),
+        neon.execute('UPDATE ip_bans SET is_active = false WHERE is_active = true AND expires_at IS NOT NULL AND expires_at <= $1 RETURNING 1', [now]),
+        neon.execute('UPDATE mutes SET is_active = false, updated_at = $1 WHERE is_active = true AND expires_at IS NOT NULL AND expires_at <= $1 RETURNING 1', [now]),
+        neon.execute('DELETE FROM warnings WHERE expires_at IS NOT NULL AND expires_at <= $1 RETURNING 1', [now]),
+      ]);
+      return res.json({
+        ok: true,
+        cleared: {
+          bans: affectedRows(bans),
+          ipBans: affectedRows(ips),
+          mutes: affectedRows(mutes),
+          warnings: affectedRows(warnings),
+        },
+      });
+    }
+    if (what === 'reports') {
+      const result = await neon.execute(
+        "DELETE FROM reports WHERE status <> 'pending' AND created_at <= $1 RETURNING 1",
+        [now - 30 * DAY]
+      );
+      return res.json({ ok: true, cleared: { reports: affectedRows(result) } });
+    }
+    if (what === 'sessions') {
+      const result = await neon.execute('DELETE FROM app_sessions WHERE expires_at <= $1 RETURNING 1', [now]);
+      return res.json({ ok: true, cleared: { sessions: affectedRows(result) } });
+    }
+    const [logs, changes] = await Promise.all([
+      neon.execute('DELETE FROM hook_logs WHERE ts <= $1 RETURNING 1', [now - 30 * DAY]),
+      neon.execute('DELETE FROM db_changes WHERE created_at <= $1 RETURNING 1', [now - 7 * DAY]),
+    ]);
+    res.json({ ok: true, cleared: { hookLogs: affectedRows(logs), changes: affectedRows(changes) } });
+  } catch (e) {
+    console.error('[admin] purge failed:', e.message);
+    res.status(500).json({ error: 'Cleanup failed' });
   }
 });
 

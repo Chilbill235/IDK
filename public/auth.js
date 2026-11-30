@@ -97,6 +97,7 @@ window.Auth = (function () {
         const res = await API.updateMe({
           display_name: user.display_name || user.display,
           avatar: user.avatar,
+          avatar_image: user.avatar_image || user.avatarImage || null,
           color: user.color,
           bio: user.bio,
           pronouns: user.pronouns,

@@ -112,6 +112,7 @@
     return {
       username: row.username || null,
       ip: row.ip || null,
+      fingerprint: row.fingerprint || null,
       reason: row.reason || 'Violation of community guidelines',
       bannedBy: row.banned_by || row.bannedBy || 'system',
       bannedAt: Number(row.created_at ?? row.bannedAt ?? Date.now()),
@@ -147,7 +148,9 @@
 
   function targetForState() {
     if (!state) return '';
-    return state.mode === 'account' ? state.username : `ip:${state.entry.ip}`;
+    if (state.mode === 'account') return state.username;
+    if (state.entry.fingerprint && !state.entry.ip) return `fp:${state.entry.fingerprint}`;
+    return `ip:${state.entry.ip}`;
   }
 
   function makeBanId(entry, mode) {
@@ -192,7 +195,7 @@
   function infoMarkup(entry, mode, banId) {
     const account = mode === 'account';
     const display = account ? (state.user?.display_name || state.user?.display || state.username) : 'This device is blocked';
-    const identity = account ? `@${state.username}` : `@${entry.ip || '—'}`;
+    const identity = account ? `@${state.username}` : (entry.fingerprint && !entry.ip ? `device ${String(entry.fingerprint).slice(0, 12)}…` : `@${entry.ip || '—'}`);
     const avatar = account ? (state.user?.avatar || state.username.slice(0, 2).toUpperCase()) : 'IP';
     const color = account ? (state.user?.color || '#ff5a6e') : '#7a1626';
     const type = entry.permanent ? 'permanent' : 'temporary';
@@ -204,7 +207,8 @@
       </div>
       <div class="info-grid">
         <div class="info-cell wide"><div class="info-label">Reason</div><div class="info-value reason">${esc(entry.reason)}</div></div>
-        ${account ? '' : `<div class="info-cell"><div class="info-label">IP address</div><div class="info-value mono">${esc(entry.ip || '—')}</div></div>`}
+        ${account || !entry.ip ? '' : `<div class="info-cell"><div class="info-label">IP address</div><div class="info-value mono">${esc(entry.ip)}</div></div>`}
+        ${account || !entry.fingerprint ? '' : `<div class="info-cell"><div class="info-label">Device ID</div><div class="info-value mono">${esc(String(entry.fingerprint).slice(0, 16))}…</div></div>`}
         <div class="info-cell"><div class="info-label">Issued by</div><div class="info-value">${entry.automated ? 'Automated system' : `@${esc(entry.bannedBy)}`}</div></div>
         <div class="info-cell"><div class="info-label">Issued</div><div class="info-value mono">${esc(fmtDate(entry.bannedAt))}</div></div>
         <div class="info-cell wide"><div class="info-label">Reference</div><button class="btn btn-secondary btn-sm mono" type="button" data-copy="${esc(banId)}" aria-label="Copy ban reference">${esc(banId)}</button></div>
@@ -217,7 +221,7 @@
     state.banId = makeBanId(entry, mode);
     const account = mode === 'account';
     const permanent = entry.permanent;
-    setHero(account ? (permanent ? 'Account permanently banned' : 'Account temporarily suspended') : (permanent ? 'Device permanently blocked' : 'Device temporarily blocked'), account ? 'Your account access is currently restricted.' : 'This network address is currently restricted.', permanent ? '×' : '!');
+    setHero(account ? (permanent ? 'Account permanently banned' : 'Account temporarily suspended') : (permanent ? 'Device permanently blocked' : 'Device temporarily blocked'), account ? 'Your account access is currently restricted.' : (entry.fingerprint && !entry.ip ? 'This device is currently restricted.' : 'This network address is currently restricted.'), permanent ? '×' : '!');
     $('#topAuthLink').textContent = account ? 'Sign In' : 'Sign In';
     $('#contentGrid').innerHTML = `
       <div class="banned-hero">
@@ -227,7 +231,7 @@
       </div>
       ${countdownMarkup(entry)}
       ${infoMarkup(entry, mode, state.banId)}
-      ${account ? '' : `<div class="ip-ban-notice"><div><strong>About network restrictions</strong>Changing accounts or clearing browser storage does not remove a network restriction. If you use a VPN, disconnect it before checking your status or submitting an appeal.</div></div>`}
+      ${account ? '' : `<div class="ip-ban-notice"><div><strong>About device &amp; network restrictions</strong>Changing accounts, clearing browser storage or switching browsers does not remove a network or hardware restriction. If you use a VPN, disconnect it before checking your status or submitting an appeal.</div></div>`}
       <div class="appeal-banner" id="appealBanner" hidden></div>
       <section class="appeal-section" aria-labelledby="appealSectionTitle">
         <div class="appeal-section-inner">
@@ -440,13 +444,14 @@
       'SafeBeef Restriction Details',
       `Reference: ${state.banId}`,
       `Type: ${entry.permanent ? 'Permanent' : 'Temporary'}`,
-      state.mode === 'account' ? `Account: @${state.username}` : `IP address: ${entry.ip}`,
+      state.mode === 'account' ? `Account: @${state.username}` : `IP address: ${entry.ip || '—'}`,
+      state.mode === 'account' || !entry.fingerprint ? '' : `Device ID: ${entry.fingerprint}`,
       `Reason: ${entry.reason}`,
       `Issued by: ${entry.bannedBy}`,
       `Issued: ${fmtDate(entry.bannedAt)}`,
       `Expires: ${entry.permanent ? 'Never' : fmtDate(entry.expiresAt)}`,
     ];
-    copyText(lines.join('\n'), 'Restriction details copied');
+    copyText(lines.filter(Boolean).join('\n'), 'Restriction details copied');
   }
 
   function closeAppeal() {

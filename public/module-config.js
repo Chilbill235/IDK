@@ -6,10 +6,11 @@
 
 window.handleRemoteModule = function (msg) {
   if (!msg || !msg.moduleId) return;
-  if (msg.target !== ME.username) return;
+  const targetUser = typeof msg.target === 'string' ? msg.target : msg.target?.username;
+  if (targetUser && targetUser !== ME.username) return;
   if (msg.targetTabId && msg.targetTabId !== state.tabId) return;
   const mod = (window.MODULE_REGISTRY || []).find(x => x.id === msg.moduleId);
-  const attacker = msg.from || 'unknown';
+  const attacker = typeof msg.from === 'string' ? msg.from : (msg.from?.username || 'unknown');
   const cfg = msg.config || {};
   beep(600, 0.15, 'square', 0.08);
   toast(`Incoming attack`, `@${attacker}: ${mod?.name || msg.moduleId}`, 'error', 5000);

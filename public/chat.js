@@ -271,7 +271,7 @@ if (!window.__sb_chat_loaded) {
   }
 
   function userFor(username) {
-    return (window.Auth?.getUsers?.() || {})[username] || { username, display: username, avatar: (username || '?').slice(0, 2).toUpperCase() };
+    return (window.Auth?.getUsers?.() || {})[username] || { username, display: username };
   }
 
   function avatarColor(user) {
@@ -284,8 +284,14 @@ if (!window.__sb_chat_loaded) {
   }
 
   function avatarText(user, fallback) {
-    const name = (user && (user.avatar || user.display || user.display_name)) || fallback || '?';
-    return String(name).slice(0, 2).toUpperCase();
+    if (window.SBAvatar) return SBAvatar.info(user).text;
+    let name = user && (user.avatar || '');
+    if (!name || /^[?\u2014-]+$/.test(String(name).trim())) name = (user && (user.display || user.display_name)) || fallback || '?';
+    return String(name).slice(0, 2);
+  }
+
+  function avatarFace(user) {
+    return window.SBAvatar ? SBAvatar.html(user) : esc(avatarText(user, user && (user.display || user.username)));
   }
 
   async function renderConversationList() {
@@ -328,9 +334,8 @@ if (!window.__sb_chat_loaded) {
       const unread = unreadByUser.get(user.username) || 0;
       const online = window.isUserOnline?.(user.username);
       const display = user.display || user.display_name || user.username;
-      const avatar = user.avatar || display.slice(0, 2).toUpperCase();
       return `<button type="button" class="imsg-conv ${state.chatUser === user.username ? 'active' : ''}" data-user="${esc(user.username)}" aria-label="Chat with ${esc(display)}${unread ? `, ${unread} unread` : ''}">
-        <span class="avatar avatar-md ${online ? 'online' : ''}" style="--avatar-color:${esc(avatarColor(user))}">${esc(avatar)}</span>
+        <span class="avatar avatar-md ${online ? 'online' : ''}" style="--avatar-color:${esc(avatarColor(user))}">${avatarFace(user)}</span>
         <span class="imsg-conv-body">
           <span class="imsg-conv-top"><span class="imsg-conv-name">${esc(display)}</span><span class="imsg-conv-time">${last ? esc(formatTimeShort(last.sentAt)) : ''}</span></span>
           <span class="imsg-conv-bottom"><span class="imsg-conv-preview">${last ? `${last.from === ME.username ? 'You: ' : ''}${esc(previewText(last))}` : '<span class="imsg-conv-hint">Say hello</span>'}</span>${unread ? `<span class="imsg-conv-unread">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
@@ -347,7 +352,8 @@ if (!window.__sb_chat_loaded) {
     const name = document.getElementById('imsgMeName');
     const handle = document.getElementById('imsgMeUser');
     if (avatar) {
-      avatar.textContent = avatarText(user, display);
+      if (window.SBAvatar) SBAvatar.paint(avatar, { username: ME.username, avatar: user.avatar || ME.avatar, avatarImage: user.avatar_image || user.avatarImage || ME.avatarImage, color: user.color || ME.color });
+      else avatar.textContent = avatarText(user, display);
       avatar.style.setProperty('--avatar-color', avatarColor({ username: ME.username, color: user.color || ME.color }));
     }
     if (name) name.textContent = display;
@@ -380,7 +386,9 @@ if (!window.__sb_chat_loaded) {
     const name = document.getElementById('imsgThreadName');
     const status = document.getElementById('imsgThreadStatus');
     if (avatar) {
-      avatar.textContent = hookTarget ? '📡' : avatarText(user, display);
+      if (hookTarget) avatar.textContent = '📡';
+      else if (window.SBAvatar) SBAvatar.paint(avatar, user);
+      else avatar.textContent = avatarText(user, display);
       if (hookTarget) avatar.style.removeProperty('--avatar-color');
       else avatar.style.setProperty('--avatar-color', avatarColor(user));
       avatar.classList.toggle('online', !hookTarget && !!window.isUserOnline?.(username));

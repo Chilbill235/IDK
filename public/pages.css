@@ -863,6 +863,93 @@ body.standalone-centered { display: grid; place-items: center; min-height: 100dv
 .maintenance-card .button-group { justify-content: center; }
 .maintenance-footer { margin-top: var(--space-5); color: var(--color-text-muted); font-size: 10px; text-align: center; }
 
+.maintenance-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: var(--space-2);
+  color: var(--color-amber-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.maintenance-icon { animation: sbMaintFloat 3.6s ease-in-out infinite; }
+.maintenance-icon.is-live { border-color: var(--color-green-border); background: var(--color-green-bg); animation: none; }
+.maintenance-timer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+}
+.maintenance-timer-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+  gap: 2px;
+}
+.maintenance-timer-cell strong {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-2xl);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--color-text-primary);
+}
+.maintenance-timer-cell span { color: var(--color-text-muted); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.maintenance-timer-sep { margin-bottom: 14px; color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--font-size-lg); }
+.maintenance-progress {
+  width: 100%;
+  height: 6px;
+  margin: 0 0 var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-hover);
+}
+.maintenance-progress span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-amber), var(--color-brand));
+  transition: width 1s linear;
+}
+.maintenance-auto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 var(--space-4);
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  text-align: left;
+}
+.maintenance-auto .spinner {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--color-border-hover);
+  border-top-color: var(--color-amber);
+  border-radius: 50%;
+  animation: sbMaintSpin .8s linear infinite;
+}
+@keyframes sbMaintSpin { to { transform: rotate(360deg); } }
+@keyframes sbMaintFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .maintenance-icon, .maintenance-auto .spinner { animation: none; }
+  .maintenance-progress span { transition: none; }
+}
+
 /* Ban and appeal pages */
 .page { min-height: calc(100dvh - var(--topbar-height) - var(--safe-top)); }
 .page-inner { width: min(100%, 900px); margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-8); }

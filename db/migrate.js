@@ -70,6 +70,8 @@ async function migrate() {
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at BIGINT`;
     // ensure role column exists
     await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT DEFAULT 'user'`;
+    // profile picture uploaded from the device (base64 data URL)
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_image TEXT`;
 
     // Bans table
     await sql`

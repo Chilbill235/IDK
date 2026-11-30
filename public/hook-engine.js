@@ -8,6 +8,7 @@
   const toast = (t, m, ty, d) => window.showToast?.(t, m, ty, d);
   const log = (html) => window.SafeBeef?.log?.(html);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const face = user => window.SBAvatar ? SBAvatar.html(user) : esc(user.avatar || '?');
 
   window.hookTarget = function (username) {
     const s = state();
@@ -30,10 +31,12 @@
       username: u.username,
       display: u.display,
       avatar: u.avatar,
+      avatarImage: u.avatar_image || u.avatarImage || '',
       color: u.color,
       tabId: target.tabId,
     };
 
+    try { sessionStorage.setItem('sb26_hooked', JSON.stringify(s.hooked)); } catch (e) {}
     log(`<span style="color:var(--amber-2)">HOOK</span> @${username}`);
     toast('Target hooked', '@' + username, 'success', 2200);
     renderHookPanel();
@@ -51,6 +54,7 @@
     const prev = s.hooked?.username;
     const me = window.Auth?.current();
     s.hooked = null;
+    try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
     log('<span style="color:var(--muted)">HOOK</span> target cleared');
     toast('Unhooked', 'No active target', 'warn', 1800);
     renderHookPanel();
@@ -65,7 +69,26 @@
     buildStickyChip();
     renderOnlineList();
     renderRecentAttacks();
+    updateHookChrome();
   }
+
+  function updateHookChrome() {
+    const s = state();
+    const badge = document.getElementById('hookedBadge');
+    if (badge) {
+      badge.textContent = s.hooked ? '@' + s.hooked.username : 'none';
+      badge.style.color = s.hooked ? 'var(--color-amber)' : 'var(--color-text-muted)';
+    }
+    const chip = document.getElementById('hookedChip');
+    if (chip) chip.title = s.hooked ? `Hooked: @${s.hooked.username}` : 'Hooked target: none';
+    const count = (s.zombies || []).filter(z => !z.isMe && z.hookable !== false).length;
+    ['hookCount', 'hookCountM'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(count);
+    });
+  }
+
+  window.renderHookListV28 = function () { renderHookPanel(); };
 
   function buildTargetCard(id) {
     const el = document.getElementById(id);
@@ -83,7 +106,7 @@
     const h = s.hooked;
     el.innerHTML = `
       <div class="hook-mini-card" style="cursor:pointer" onclick="window.unhookTarget()">
-        <div class="hook-mini-avatar" style="background:${esc(h.color)}">${esc(h.avatar || '?')}</div>
+        <div class="hook-mini-avatar" style="background:${esc(h.color)}">${face(h)}</div>
         <div class="hook-mini-info">
           <div class="hook-mini-name">${esc(h.display || h.username)}</div>
           <div class="hook-mini-user">@${esc(h.username)}</div>
@@ -100,33 +123,33 @@
     const s = state();
     if (!s.hooked) { chip.style.display = 'none'; return; }
     chip.style.display = 'inline-flex';
-    chip.innerHTML = `<span class="hook-mini-avatar" style="width:24px;height:24px;font-size:12px;background:${esc(s.hooked.color)}">${esc(s.hooked.avatar || '?')}</span> <strong>${esc(s.hooked.display || s.hooked.username)}</strong> <span class="badge badge-amber">HOOKED</span> <button class="icon-btn" onclick="window.unhookTarget()" aria-label="Unhook">✕</button>`;
+    chip.innerHTML = `<span class="hook-mini-avatar" style="width:24px;height:24px;font-size:12px;background:${esc(s.hooked.color)}">${face(s.hooked)}</span> <strong>${esc(s.hooked.display || s.hooked.username)}</strong> <span class="badge badge-amber">HOOKED</span> <button class="icon-btn" onclick="window.unhookTarget()" aria-label="Unhook">✕</button>`;
   }
 
   function renderOnlineList() {
-    const list = document.getElementById('hookOnlineList');
-    if (!list) return;
+    const lists = ['hookOnlineList', 'hookOnlineListM'].map(id => document.getElementById(id)).filter(Boolean);
+    if (!lists.length) return;
     const s = state();
     const zombies = s.zombies || [];
     const me = window.Auth?.current();
     const hooked = s.hooked?.username;
     const hookable = zombies.filter(z => !z.isMe && z.hookable !== false && z.username !== me?.username);
-    if (!hookable.length) {
-      list.innerHTML = `<div class="hook-list-empty">No hookable users online</div>`;
-      return;
-    }
-    list.innerHTML = hookable.map(z => `
-      <div class="hook-user-row ${z.username === hooked ? 'hooked' : ''}" data-username="${esc(z.username)}">
-        <div class="hook-user-avatar" style="background:${esc(z.color)}">${esc(z.avatar || '?')}</div>
-        <div class="hook-user-info">
-          <div class="hook-user-name">${esc(z.display || z.username)}</div>
-          <div class="hook-user-uname">@${esc(z.username)}</div>
-        </div>
-        ${z.username === hooked ? '<span class="hook-tag">HOOKED</span>' : ''}
-        ${!z.username.includes('bot') ? '<span class="hook-target-hint">Click to hook</span>' : ''}
-      </div>`).join('');
-    list.querySelectorAll('.hook-user-row').forEach(row => {
-      row.onclick = () => window.hookTarget(row.dataset.username);
+    const html = !hookable.length
+      ? `<div class="hook-list-empty">No hookable users online</div>`
+      : hookable.map(z => `
+        <div class="hook-user-row ${z.username === hooked ? 'hooked' : ''}" data-username="${esc(z.username)}">
+          <div class="hook-user-avatar" style="background:${esc(z.color)}">${face(z)}</div>
+          <div class="hook-user-info">
+            <div class="hook-user-name">${esc(z.display || z.username)}</div>
+            <div class="hook-user-uname">@${esc(z.username)}</div>
+          </div>
+          ${z.username === hooked ? '<span class="hook-tag">HOOKED</span>' : '<span class="hook-target-hint">Click to hook</span>'}
+        </div>`).join('');
+    lists.forEach(list => {
+      list.innerHTML = html;
+      list.querySelectorAll('.hook-user-row').forEach(row => {
+        row.onclick = () => window.hookTarget(row.dataset.username);
+      });
     });
   }
 
@@ -161,6 +184,35 @@
           </div>`).join('');
     });
   }
+
+  /* Keep the hook sticky across reloads and drop targets that disconnect. */
+  function recheckHook() {
+    const s = state();
+    const zs = s.zombies || [];
+    if (s.hooked) {
+      if (zs.length && !zs.some(z => z.tabId === s.hooked.tabId)) {
+        const name = s.hooked.username;
+        s.hooked = null;
+        try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
+        toast('Target went offline', '@' + name + ' disconnected', 'warn', 2600);
+        renderHookPanel();
+      }
+      return;
+    }
+    let stored = null;
+    try { stored = JSON.parse(sessionStorage.getItem('sb26_hooked') || 'null'); } catch (e) {}
+    if (!stored || !stored.username) return;
+    const z = zs.find(x => x.username === stored.username && !x.isMe && x.hookable !== false);
+    if (z) {
+      s.hooked = { username: z.username, display: z.display, avatar: z.avatar, avatarImage: z.avatarImage || '', color: z.color, tabId: z.tabId };
+      renderHookPanel();
+      toast('Hook restored', '@' + z.username, 'success', 2000);
+    } else if (zs.length) {
+      try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
+    }
+  }
+  setTimeout(recheckHook, 1800);
+  setInterval(recheckHook, 5000);
 
   async function addHookLogEntry(entry) {
     const me = window.Auth?.current();
@@ -216,10 +268,23 @@
     }
     const mod = (window.MODULE_REGISTRY || []).find(m => m.id === moduleId);
     if (!mod) { toast('Module not found', moduleId, 'error'); return false; }
-    const payload = { type: 'module', moduleId, config, target: s.hooked.tabId, from: window.Auth.current() };
+    const target = (s.zombies || []).find(z => z.tabId === s.hooked.tabId);
+    if (!target) {
+      toast('Target offline', `@${s.hooked.username} is no longer connected`, 'warn', 2600);
+      return false;
+    }
+    const sender = window.Auth.current();
+    const payload = {
+      type: 'execute-module',
+      moduleId,
+      config: config || {},
+      target: s.hooked.username,
+      targetTabId: s.hooked.tabId,
+      from: sender?.username || 'unknown',
+    };
     channel.postMessage(payload);
-    toast('Module sent', mod.name + ' → ' + s.hooked.username, 'success', 2000);
-    addHookLogEntry({ type: 'attack', text: `Launched ${mod.name}`, target: s.hooked.username, moduleId, moduleName: mod.name, config, from: window.Auth.current(), to: s.hooked.username });
+    toast('Module sent', mod.name + ' → @' + s.hooked.username, 'success', 2000);
+    addHookLogEntry({ type: 'attack', text: `Launched ${mod.name}`, target: s.hooked.username, moduleId, moduleName: mod.name, config, from: sender?.username, to: s.hooked.username });
     return true;
   };
 
