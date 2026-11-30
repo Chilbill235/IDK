@@ -63,6 +63,13 @@
   const BANNED_INFO_KEY = 'sb26_banned_info';
   const APPEAL_PREFIX = '[Ban appeal] ';
   const RESPONSE_MARKER = '\n\nModerator response: ';
+  // Gate: the banned page is only viewable if you are currently banned, or were
+  // just unbanned (until you press "Return"). Users who never had a ban can't
+  // open it at all and are bounced back to the app.
+  const HAD_BAN_KEY = 'sb26_had_ban';
+  function hadBan() { try { return sessionStorage.getItem(HAD_BAN_KEY) === '1'; } catch (e) { return false; } }
+  function markHadBan() { try { sessionStorage.setItem(HAD_BAN_KEY, '1'); } catch (e) {} }
+  function clearHadBan() { try { sessionStorage.removeItem(HAD_BAN_KEY); } catch (e) {} }
   const $ = (selector, root = document) => root.querySelector(selector);
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const readSession = (key) => { try { const value = localStorage.getItem(key); if (value) return value; } catch (_) {} try { return sessionStorage.getItem(key); } catch (_) { return null; } };
@@ -219,6 +226,7 @@
   }
 
   function renderRestriction(mode, entry, user) {
+    markHadBan();
     state = { mode, entry, user: user || null, username: user?.username || sessionUser()?.username || '', appeals: [], banId: '' };
     state.banId = makeBanId(entry, mode);
     const account = mode === 'account';
@@ -259,7 +267,7 @@
       <div class="unbanned-hero"><div class="unbanned-icon" aria-hidden="true">✓</div><h2 class="unbanned-title">Welcome back</h2><p class="unbanned-sub">Your restriction is no longer active.</p></div>
       <div class="unbanned-card"><div class="unbanned-row"><span class="unbanned-label">Status</span><span class="unbanned-value">Active</span></div><div class="unbanned-row"><span class="unbanned-label">Checked</span><span class="unbanned-value">${esc(fmtDate(Date.now()))}</span></div></div>
       <div class="unbanned-footer"><button class="btn btn-primary" id="returnBtn" type="button">${state.username ? 'Return to SafeBeef' : 'Sign In'}</button></div>`;
-    $('#returnBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = state.username ? '/' : '/auth'; });
+    $('#returnBtn').addEventListener('click', () => { clearHadBan(); removeSession(BANNED_INFO_KEY); location.href = state.username ? '/' : '/auth'; });
     removeSession(BANNED_INFO_KEY);
   }
 
@@ -272,7 +280,7 @@
 
   function wireActions() {
     $('#refreshBtn').addEventListener('click', refreshStatus);
-    $('#authBtn').addEventListener('click', () => { removeSession(BANNED_INFO_KEY); location.href = '/auth'; });
+    $('#authBtn').addEventListener('click', () => { clearHadBan(); removeSession(BANNED_INFO_KEY); location.href = '/auth'; });
     $('#appealBtn').addEventListener('click', openAppeal);
     $('#copyBtn').addEventListener('click', copyDetails);
     $$('[data-copy]').forEach((button) => button.addEventListener('click', () => copyText(button.dataset.copy, 'Ban reference copied')));
@@ -423,6 +431,10 @@
     } else if (isActive(ipEntry)) {
       renderRestriction('ip', ipEntry, user);
     } else {
+      // Not currently banned. Only show the "restored" screen to someone who
+      // actually had a ban (flag set while a restriction was active). Everyone
+      // else is bounced out — you can't view this page without a ban history.
+      if (!hadBan()) { location.replace('/'); return; }
       renderRestored('account');
     }
     // Always keep polling — even on the "restored" screen — so a brand-new ban
