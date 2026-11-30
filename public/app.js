@@ -1169,16 +1169,18 @@ function initChannel() {
 let _lastActivity = Date.now();
 ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(evt => { window.addEventListener(evt, () => { _lastActivity = Date.now(); }, { passive: true }); });
 setInterval(async () => {
-  const mins = parseInt(settings.autoLogoutMin, 10); if (mins && mins >= 1 && Date.now() - _lastActivity > mins * 60000) {
+  const s = window.settings || settings || {};
+  const mins = parseInt(s.autoLogoutMin, 10); if (mins && mins >= 1 && Date.now() - _lastActivity > mins * 60000) {
     try { await Auth.logout(); } catch (_) {}
     try { sessionStorage.setItem('sb26_autologout', '1'); } catch (_) {}
     location.replace('/auth');
   }
   try { autoDeleteOldMessages(); } catch (_) {}
-}, 30000);
+}, 15000);
 
 function autoDeleteOldMessages() {
-  const days = parseInt(settings.autoDeleteDays, 10); if (!days || days < 1) return;
+  const s = window.settings || settings || {};
+  const days = parseInt(s.autoDeleteDays, 10); if (!days || days < 1) return;
   const cutoff = Date.now() - days * 86400000;
   let total = 0;
   Object.keys(localStorage).filter(k => k.startsWith('sb26_chat_')).forEach(key => {
@@ -1293,7 +1295,7 @@ async function init() {
   // Periodic sync with server (every 30 seconds)
   setInterval(() => {
     if (Auth.syncAllFromServer) Auth.syncAllFromServer(me.username).catch(() => {});
-  }, 30000);
+}, 15000);
 }
 
 /* ============================================================================
