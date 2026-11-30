@@ -519,6 +519,22 @@
   };
 
   /* ============ BAN USER ============ */
+  // Promise-based chooser that actually closes the dialog when a button is
+  // clicked (showDialog does not auto-close for function actions).
+  function mp2Choice(opts) {
+    return new Promise((resolve) => {
+      let handle = null;
+      const buttons = (opts.options || []).map((o) => ({
+        label: o.label,
+        class: o.class || 'secondary',
+        action: () => { try { if (handle && handle.close) handle.close(); } catch (e) {} resolve(o.value); },
+      }));
+      try {
+        handle = window.showDialog({ title: opts.title, icon: opts.icon, subtitle: opts.subtitle, bodyHtml: opts.bodyHtml, buttons });
+      } catch (e) { resolve(null); }
+    });
+  }
+
   window.openBanDialog = async function (username) {
     const onDone = arguments[1];
     try {
@@ -540,20 +556,16 @@
         let existingBan = null;
         try { const getBan = apiMethod('getBan'); if (getBan) existingBan = (await getBan(target))?.ban || null; } catch (e) {}
         if (existingBan) {
-          const choice = await new Promise((resolve) => {
-            try {
-              window.showDialog({
-                title: 'Already banned', icon: '⛔', subtitle: '@' + target,
-                bodyHtml: `<div class="api-result">@${esc(target)} is already banned${existingBan.reason ? ': ' + esc(existingBan.reason) : ''}. What do you want to do?</div>`,
-                buttons: [
-                  { label: 'Unban', class: 'success', action: () => resolve('unban') },
-                  { label: 'Change duration', class: 'primary', action: () => resolve('modify') },
-                  { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
-                ],
-              });
-            } catch (e) { resolve('cancel'); }
+          const choice = await mp2Choice({
+            title: 'Already banned', icon: '⛔', subtitle: '@' + target,
+            bodyHtml: `<div class="api-result">@${esc(target)} is already banned${existingBan.reason ? ': ' + esc(existingBan.reason) : ''}. What do you want to do?</div>`,
+            options: [
+              { label: 'Unban', class: 'success', value: 'unban' },
+              { label: 'Change duration', class: 'primary', value: 'modify' },
+              { label: 'Cancel', class: 'secondary', value: 'cancel' },
+            ],
           });
-          if (choice === 'cancel') return null;
+          if (choice === 'cancel' || choice == null) return null;
           if (choice === 'unban') {
             const unban = apiMethod('unbanUser');
             if (!unban) return null;
@@ -686,20 +698,16 @@
         }
       } catch (e) {}
       if (existingMute) {
-        const choice = await new Promise((resolve) => {
-          try {
-            window.showDialog({
-              title: 'Already muted', icon: '🔇', subtitle: '@' + target,
-              bodyHtml: `<div class="api-result">@${esc(target)} is already muted${existingMute.reason ? ': ' + esc(existingMute.reason) : ''}. What do you want to do?</div>`,
-              buttons: [
-                { label: 'Unmute', class: 'success', action: () => resolve('unmute') },
-                { label: 'Change duration', class: 'primary', action: () => resolve('modify') },
-                { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
-              ],
-            });
-          } catch (e) { resolve('cancel'); }
+        const choice = await mp2Choice({
+          title: 'Already muted', icon: '🔇', subtitle: '@' + target,
+          bodyHtml: `<div class="api-result">@${esc(target)} is already muted${existingMute.reason ? ': ' + esc(existingMute.reason) : ''}. What do you want to do?</div>`,
+          options: [
+            { label: 'Unmute', class: 'success', value: 'unmute' },
+            { label: 'Change duration', class: 'primary', value: 'modify' },
+            { label: 'Cancel', class: 'secondary', value: 'cancel' },
+          ],
         });
-        if (choice === 'cancel') return null;
+        if (choice === 'cancel' || choice == null) return null;
         if (choice === 'unmute') {
           const unmute = apiMethod('unmuteUser');
           if (!unmute) return null;
@@ -816,19 +824,15 @@
         }
       } catch (e) {}
       if (alreadyFrozen) {
-        const choice = await new Promise((resolve) => {
-          try {
-            window.showDialog({
-              title: 'Already frozen', icon: '🧊', subtitle: '@' + target,
-              bodyHtml: `<div class="api-result">@${esc(target)} is already frozen. Unfreeze this account?</div>`,
-              buttons: [
-                { label: 'Unfreeze', class: 'success', action: () => resolve('unfreeze') },
-                { label: 'Cancel', class: 'secondary', action: () => resolve('cancel') },
-              ],
-            });
-          } catch (e) { resolve('cancel'); }
+        const choice = await mp2Choice({
+          title: 'Already frozen', icon: '🧊', subtitle: '@' + target,
+          bodyHtml: `<div class="api-result">@${esc(target)} is already frozen. Unfreeze this account?</div>`,
+          options: [
+            { label: 'Unfreeze', class: 'success', value: 'unfreeze' },
+            { label: 'Cancel', class: 'secondary', value: 'cancel' },
+          ],
         });
-        if (choice === 'cancel') return null;
+        if (choice === 'cancel' || choice == null) return null;
         if (choice === 'unfreeze') {
           const unfreeze = apiMethod('unfreezeUser');
           if (!unfreeze) return null;
