@@ -318,6 +318,105 @@ async function migrate() {
     await sql`CREATE INDEX IF NOT EXISTS idx_db_changes_created ON db_changes(created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_db_changes_table ON db_changes(table_name, created_at)`;
 
+    // VPN / proxy detection blocks
+    await sql`
+      CREATE TABLE IF NOT EXISTS vpn_blocks (
+        id BIGSERIAL PRIMARY KEY,
+        ip TEXT NOT NULL,
+        network_cidr TEXT,
+        asn TEXT,
+        asn_name TEXT,
+        reason TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'vpn',
+        blocked_by TEXT DEFAULT 'system',
+        blocked_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
+        expires_at BIGINT,
+        is_permanent BOOLEAN DEFAULT true,
+        is_active BOOLEAN DEFAULT true
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_vpn_blocks_ip ON vpn_blocks(ip)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_vpn_blocks_active ON vpn_blocks(is_active) WHERE is_active = true`;
+
+    // Ban event log — audits every ban-related action for evasion detection
+    await sql`
+      CREATE TABLE IF NOT EXISTS ban_events (
+        id BIGSERIAL PRIMARY KEY,
+        username TEXT,
+        ip TEXT,
+        fingerprint TEXT,
+        event_type TEXT NOT NULL,
+        reason TEXT,
+        meta JSONB,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ban_events_username ON ban_events(username)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ban_events_ip ON ban_events(ip)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ban_events_fingerprint ON ban_events(fingerprint)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ban_events_created ON ban_events(created_at)`;
+
+    // AI-style risk scores per account / IP / device
+    await sql`
+      CREATE TABLE IF NOT EXISTS ai_risk_scores (
+        id BIGSERIAL PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        score INTEGER NOT NULL DEFAULT 0,
+        level TEXT NOT NULL DEFAULT 'low',
+        signals JSONB,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
+        UNIQUE (entity_type, entity_id)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ai_risk_entity ON ai_risk_scores(entity_type, entity_id)`;
+
+    // IP reputation tracking (abuse count, last seen, first seen, country hint)
+    await sql`
+      CREATE TABLE IF NOT EXISTS ip_reputation (
+        ip TEXT PRIMARY KEY,
+        abuse_count INTEGER NOT NULL DEFAULT 0,
+        vpn_hits INTEGER NOT NULL DEFAULT 0,
+        datacenter_hits INTEGER NOT NULL DEFAULT 0,
+        first_seen BIGINT NOT NULL,
+        last_seen BIGINT NOT NULL,
+        last_country TEXT,
+        last_asn TEXT,
+        meta JSONB,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_ip_reputation_last_seen ON ip_reputation(last_seen)`;
+
+    // Device history — tracks every IP a device fingerprint has been seen from
+    await sql`
+      CREATE TABLE IF NOT EXISTS device_history (
+        id BIGSERIAL PRIMARY KEY,
+        fingerprint TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        username TEXT,
+        first_seen BIGINT NOT NULL,
+        last_seen BIGINT NOT NULL,
+        seen_count INTEGER NOT NULL DEFAULT 1,
+        UNIQUE (fingerprint, ip)
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_device_history_fingerprint ON device_history(fingerprint)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_device_history_ip ON device_history(ip)`;
+
+    // Network clusters — groups of IPs/devices/accounts that are likely the same operator
+    await sql`
+      CREATE TABLE IF NOT EXISTS network_clusters (
+        id BIGSERIAL PRIMARY KEY,
+        cluster_key TEXT NOT NULL UNIQUE,
+        members JSONB NOT NULL DEFAULT '[]',
+        score INTEGER NOT NULL DEFAULT 0,
+        created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
+        updated_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_network_clusters_key ON network_clusters(cluster_key)`;
+
     console.log('[migrate] Migration completed successfully');
   } catch (e) {
     console.error('[migrate] Migration failed:', e);

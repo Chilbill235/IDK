@@ -534,26 +534,498 @@ function ipBanExempt(req) {
   return false;
 }
 
+// ============================================================================
+// Smart AI-style ban & VPN detection system
+// ============================================================================
+
+// Known VPN / proxy / tunnel / datacenter IP ranges (common public blocks).
+// These are used for heuristic detection when no external IP intelligence
+// service is configured. Entries are CIDR strings.
+const VPN_NETWORKS = [
+  // DigitalOcean
+  '104.131.0.0/16', '104.236.0.0/16', '138.197.0.0/16', '146.148.0.0/16', '157.230.0.0/16',
+  '159.203.0.0/16', '159.89.0.0/16', '161.35.0.0/16', '164.90.0.0/16', '164.92.0.0/16',
+  '165.227.0.0/16', '167.172.0.0/16', '167.71.0.0/16', '167.86.0.0/16', '168.235.0.0/16',
+  // AWS / EC2
+  '13.0.0.0/8', '18.0.0.0/8', '34.0.0.0/8', '35.0.0.0/8', '44.0.0.0/8', '46.0.0.0/8',
+  '52.0.0.0/8', '54.0.0.0/8', '100.64.0.0/10', '3.0.0.0/8', '5.0.0.0/8',
+  // Google Cloud
+  '34.0.0.0/8', '35.0.0.0/8', '104.154.0.0/16', '104.196.0.0/14', '130.211.0.0/16',
+  '146.148.0.0/17', '35.192.0.0/12', '216.239.32.0/19',
+  // Microsoft Azure
+  '13.0.0.0/8', '20.0.0.0/8', '40.0.0.0/8', '52.0.0.0/8', '51.0.0.0/8',
+  '23.96.0.0/13', '13.64.0.0/11', '13.96.0.0/11',
+  // Common VPN / proxy provider blocks (heuristic)
+  '185.0.0.0/7', '185.80.0.0/15', '185.100.0.0/16', '185.156.0.0/16',
+  '185.161.0.0/16', '185.186.0.0/16', '185.195.0.0/16', '185.206.0.0/16',
+  '185.220.0.0/16', '185.248.0.0/17',
+  // TOR exit node heuristics (broad, not exhaustive)
+  '185.220.100.0/24', '185.220.101.0/24', '46.29.0.0/16',
+];
+
+// IPv6 datacenter / VPN ranges (common prefixes)
+const VPN_IPV6_NETWORKS = [
+  '2400:', '2600:', '2604:', '2607:', '2620:', '2a00:', '2a01:', '2a02:', '2a03:', '2a04:', '2a05:',
+  '2404:', '2406:', '2408:', '240a:', '240c:', '240e:', '240f:', '240d:', '2410:', '2412:',
+];
+
+function parseCidr(cidr) {
+  const [ip, bits] = cidr.split('/');
+  const prefix = bits ? Number(bits) : (ip.includes(':') ? 128 : 32);
+  if (ip.includes(':')) {
+    const parts = ip.split(':').map(p => parseInt(p, 16) || 0);
+    while (parts.length < 8) parts.push(0);
+    const ipInt = BigInt(parts.reduce((acc, p) => (acc << 16n) + BigInt(p), 0n));
+    const mask = prefix >= 128 ? ~0n : (~0n << BigInt(128 - prefix));
+    return { ipInt, mask, prefix };
+  }
+  const octets = ip.split('.').map(Number);
+  const ipInt = BigInt(octets[0] * 16777216 + octets[1] * 65536 + octets[2] * 256 + octets[3]);
+  const mask = prefix >= 32 ? ~0n : (~0n << BigInt(32 - prefix));
+  return { ipInt, mask, prefix };
+}
+
+function ipInCidr(ip, cidr) {
+  const { ipInt, mask } = parseCidr(cidr);
+  let target;
+  if (ip.includes(':')) {
+    const parts = ip.split(':').map(p => parseInt(p, 16) || 0);
+    while (parts.length < 8) parts.push(0);
+    target = BigInt(parts.reduce((acc, p) => (acc << 16n) + BigInt(p), 0n));
+  } else {
+    const octets = ip.split('.').map(Number);
+    target = BigInt(octets[0] * 16777216 + octets[1] * 65536 + octets[2] * 256 + octets[3]);
+  }
+  return (target & mask) === (ipInt & mask);
+}
+
+function isVpnOrDatacenterIp(ip) {
+  if (!ip || ip === 'unknown') return { vpn: false, datacenter: false, reason: null };
+  if (ip.includes(':')) {
+    for (const prefix of VPN_IPV6_NETWORKS) {
+      if (ip.toLowerCase().startsWith(prefix.toLowerCase())) {
+        return { vpn: true, datacenter: true, reason: 'IPv6 datacenter/VPS range' };
+      }
+    }
+    return { vpn: false, datacenter: false, reason: null };
+  }
+  for (const cidr of VPN_NETWORKS) {
+    try {
+      if (ipInCidr(ip, cidr)) {
+        return { vpn: true, datacenter: true, reason: 'Known VPN/datacenter IP range' };
+      }
+    } catch (e) {}
+  }
+  return { vpn: false, datacenter: false, reason: null };
+}
+
+// Common VPN/TOR/proxy headers and fingerprints
+const VPN_HEADERS = [
+  'x-forwarded-for', 'x-real-ip', 'x-original-forwarded-for', 'x-client-ip',
+  'x-remote-ip', 'x-remote-addr', 'via', 'forwarded', 'proxy-connection',
+];
+const TOR_EXIT_PORTS = new Set([9001, 9030, 9050, 9051, 9150, 9151]);
+
+function detectVpnHeaders(req) {
+  const headers = req.headers || {};
+  const hits = [];
+  for (const h of VPN_HEADERS) {
+    if (headers[h]) hits.push(h);
+  }
+  if (headers['via']) hits.push('via');
+  if (headers['x-tor']) hits.push('x-tor');
+  return hits;
+}
+
+function isLikelyVpnRequest(req) {
+  const headerHits = detectVpnHeaders(req);
+  const ua = String((req.headers && req.headers['user-agent']) || '').toLowerCase();
+  const vpnUaSignals = ['openvpn', 'wireguard', 'protonvpn', 'nordvpn', 'expressvpn', 'tor browser', 'tailscale', 'zerotier'];
+  const uaHit = vpnUaSignals.some(s => ua.includes(s));
+  return { headerHits, uaHit, likely: headerHits.length > 0 || uaHit };
+}
+
+// ============================================================================
+// AI risk scoring
+// ============================================================================
+
+const RISK_LEVELS = { low: 0, medium: 40, high: 70, critical: 90 };
+
+async function getRiskScore(entityType, entityId) {
+  try {
+    const row = await neon.queryOne(
+      'SELECT * FROM ai_risk_scores WHERE entity_type = $1 AND entity_id = $2',
+      [entityType, entityId]
+    );
+    if (!row) return { score: 0, level: 'low', signals: {} };
+    return { score: Number(row.score || 0), level: String(row.level || 'low'), signals: row.signals || {} };
+  } catch (e) {
+    return { score: 0, level: 'low', signals: {} };
+  }
+}
+
+async function setRiskScore(entityType, entityId, score, signals) {
+  const level = score >= 90 ? 'critical' : score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low';
+  try {
+    await neon.queryOne(
+      `INSERT INTO ai_risk_scores (entity_type, entity_id, score, level, signals, updated_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+       ON CONFLICT (entity_type, entity_id) DO UPDATE SET
+         score = EXCLUDED.score,
+         level = EXCLUDED.level,
+         signals = EXCLUDED.signals,
+         updated_at = EXCLUDED.updated_at`,
+      [entityType, entityId, Math.max(0, Math.min(100, Math.floor(score))), level, JSON.stringify(signals || {}), Date.now()]
+    );
+  } catch (e) {
+    console.warn('[risk] setRiskScore failed:', e.message);
+  }
+}
+
+async function incrementRiskScore(entityType, entityId, delta, signal, signalValue) {
+  const current = await getRiskScore(entityType, entityId);
+  const newScore = Math.min(100, current.score + delta);
+  const signals = { ...current.signals, [signal]: signalValue, updated_at: Date.now() };
+  await setRiskScore(entityType, entityId, newScore, signals);
+  return { score: newScore, level: newScore >= 90 ? 'critical' : newScore >= 70 ? 'high' : newScore >= 40 ? 'medium' : 'low' };
+}
+
+async function trackIpReputation(ip, info = {}) {
+  if (!ip || ip === 'unknown') return;
+  try {
+    const row = await neon.queryOne('SELECT * FROM ip_reputation WHERE ip = $1', [ip]);
+    const now = Date.now();
+    const vpnHit = info.vpn ? 1 : 0;
+    const dcHit = info.datacenter ? 1 : 0;
+    if (row) {
+      await neon.execute(
+        `UPDATE ip_reputation SET
+          abuse_count = abuse_count + $1,
+          vpn_hits = vpn_hits + $2,
+          datacenter_hits = datacenter_hits + $3,
+          last_seen = $4,
+          last_country = $5,
+          last_asn = $6,
+          meta = $7::jsonb,
+          updated_at = $8
+         WHERE ip = $9`,
+        [
+          (info.abuse || 0) + (row.abuse_count || 0),
+          vpnHit + (row.vpn_hits || 0),
+          dcHit + (row.datacenter_hits || 0),
+          now,
+          info.country || row.last_country,
+          info.asn || row.last_asn,
+          JSON.stringify({ ...(row.meta || {}), ...(info.meta || {}) }),
+          now,
+          ip,
+        ]
+      );
+    } else {
+      await neon.execute(
+        `INSERT INTO ip_reputation (ip, abuse_count, vpn_hits, datacenter_hits, first_seen, last_seen, last_country, last_asn, meta, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)`,
+        [ip, info.abuse ? 1 : 0, vpnHit, dcHit, now, now, info.country, info.asn, JSON.stringify(info.meta || {}), now]
+      );
+    }
+  } catch (e) {
+    console.warn('[risk] trackIpReputation failed:', e.message);
+  }
+}
+
+async function trackDeviceHistory(fingerprint, ip, username) {
+  if (!fingerprint || !ip) return;
+  try {
+    const row = await neon.queryOne(
+      'SELECT * FROM device_history WHERE fingerprint = $1 AND ip = $2',
+      [fingerprint, ip]
+    );
+    const now = Date.now();
+    if (row) {
+      await neon.execute(
+        'UPDATE device_history SET last_seen = $1, seen_count = seen_count + 1, username = COALESCE($2, username) WHERE id = $3',
+        [now, username || null, row.id]
+      );
+    } else {
+      await neon.execute(
+        'INSERT INTO device_history (fingerprint, ip, username, first_seen, last_seen, seen_count) VALUES ($1, $2, $3, $4, $5, 1)',
+        [fingerprint, ip, username || null, now, now]
+      );
+    }
+  } catch (e) {
+    console.warn('[risk] trackDeviceHistory failed:', e.message);
+  }
+}
+
+async function logBanEvent(username, ip, fingerprint, eventType, reason, meta) {
+  try {
+    await neon.execute(
+      `INSERT INTO ban_events (username, ip, fingerprint, event_type, reason, meta, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+      [username || null, ip || null, fingerprint || null, eventType, reason || null, JSON.stringify(meta || {}), Date.now()]
+    );
+  } catch (e) {
+    console.warn('[ban-events] logBanEvent failed:', e.message);
+  }
+}
+
+async function getNetworkClustersForEntity(entityType, entityId) {
+  try {
+    const rows = await neon.query('SELECT * FROM network_clusters');
+    const matches = [];
+    for (const row of rows || []) {
+      const members = row.members || [];
+      if (Array.isArray(members) && members.some(m => m.type === entityType && m.id === entityId)) {
+        matches.push(row);
+      }
+    }
+    return matches;
+  } catch (e) {
+    return [];
+  }
+}
+
+async function addToNetworkCluster(clusterKey, member) {
+  try {
+    let row = await neon.queryOne('SELECT * FROM network_clusters WHERE cluster_key = $1', [clusterKey]);
+    const members = row ? (row.members || []) : [];
+    const exists = members.some(m => m.type === member.type && m.id === member.id);
+    if (!exists) {
+      members.push(member);
+    }
+    if (row) {
+      await neon.execute(
+        'UPDATE network_clusters SET members = $1::jsonb, score = $2, updated_at = $3 WHERE cluster_key = $4',
+        [JSON.stringify(members), Math.min(100, (row.score || 0) + 5), Date.now(), clusterKey]
+      );
+    } else {
+      await neon.execute(
+        'INSERT INTO network_clusters (cluster_key, members, score, created_at, updated_at) VALUES ($1, $2, 3, $3, $3)',
+        [clusterKey, JSON.stringify([member]), Date.now()]
+      );
+    }
+  } catch (e) {
+    console.warn('[clusters] addToNetworkCluster failed:', e.message);
+  }
+}
+
+// ============================================================================
+// Stricter IP ban enforcement
+// ============================================================================
+
+const IP_BAN_CACHE_TTL = 5 * 1000;
+const fpBanCache = new Map();
+const ipBanCache = new Map();
+const vpnBlockCache = new Map();
+const VPn_BLOCK_CACHE_TTL = 30 * 1000;
+let ipBanTableMissing = false;
+let vpnBlockTableMissing = false;
+
+async function activeVpnBlock(ip) {
+  if (!ip || ip === 'unknown' || vpnBlockTableMissing) return null;
+  const cached = vpnBlockCache.get(ip);
+  if (cached && Date.now() - cached.at < VPn_BLOCK_CACHE_TTL) return cached.ban;
+  try {
+    const ban = await neon.queryOne(
+      'SELECT * FROM vpn_blocks WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      [ip, Date.now()]
+    );
+    if (vpnBlockCache.size > 1000) vpnBlockCache.clear();
+    vpnBlockCache.set(ip, { at: Date.now(), ban: ban || null });
+    return ban || null;
+  } catch (e) {
+    if (e?.code === '42P01') { vpnBlockTableMissing = true; return null; }
+    return null;
+  }
+}
+
+async function activeIpBan(ip) {
+  if (!ip || ip === 'unknown' || ipBanTableMissing) return null;
+  const cached = ipBanCache.get(ip);
+  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
+  try {
+    const ban = await neon.queryOne(
+      'SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      [ip, Date.now()]
+    );
+    if (ipBanCache.size > 1000) ipBanCache.clear();
+    ipBanCache.set(ip, { at: Date.now(), ban: ban || null });
+    return ban || null;
+  } catch (e) {
+    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
+    if (neon.isTransientError && neon.isTransientError(e)) return null;
+    throw e;
+  }
+}
+
+async function activeHardwareBan(fingerprint) {
+  if (!fingerprint || ipBanTableMissing) return null;
+  const cached = fpBanCache.get(fingerprint);
+  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
+  try {
+    const ban = await neon.queryOne(
+      'SELECT * FROM ip_bans WHERE fingerprint = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
+      [fingerprint, Date.now()]
+    );
+    if (fpBanCache.size > 1000) fpBanCache.clear();
+    fpBanCache.set(fingerprint, { at: Date.now(), ban: ban || null });
+    return ban || null;
+  } catch (e) {
+    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
+    if (neon.isTransientError && neon.isTransientError(e)) return null;
+    throw e;
+  }
+}
+
+async function checkAccountStickyBans(username, ip, fingerprint) {
+  // If the account itself is banned, block regardless of IP/device
+  const accountBan = await activeBan(username);
+  if (accountBan) return { banned: true, scope: 'account', ban: accountBan, reason: 'Account is banned' };
+
+  // Check device history for IP hopping on same device
+  if (fingerprint && ip) {
+    const deviceRows = await neon.query(
+      'SELECT DISTINCT ip FROM device_history WHERE fingerprint = $1 AND ip <> $2',
+      [fingerprint, ip]
+    );
+    const knownIps = (deviceRows || []).map(r => r.ip);
+    if (knownIps.length > 0) {
+      // Device appeared on a different IP before — possible VPN/proxy hopping
+      const vpnInfo = isVpnOrDatacenterIp(ip);
+      if (vpnInfo.vpn) {
+        await incrementRiskScore('device', fingerprint, 30, 'vpn_ip_hop', { from: knownIps, to: ip });
+        await logBanEvent(username, ip, fingerprint, 'vpn_ip_hop', 'Device switched to VPN IP', { knownIps, newIp: ip });
+      }
+    }
+    // Track this device->IP mapping
+    await trackDeviceHistory(fingerprint, ip, username);
+  }
+
+  return { banned: false };
+}
+
+async function enforceStrictIpBan(req) {
+  const ip = req.clientIp;
+  const fingerprint = req.clientFp;
+  const username = (req.user && req.user.username) || null;
+
+  // 1. VPN/datacenter IP automatic block (stricter)
+  if (ip && ip !== 'unknown') {
+    const vpnInfo = isVpnOrDatacenterIp(ip);
+    const vpnBlock = await activeVpnBlock(ip);
+    if (vpnInfo.vpn || vpnBlock) {
+      if (!vpnBlock) {
+        // Auto-block the VPN IP for banned users only — strict mode
+        await neon.execute(
+          `INSERT INTO vpn_blocks (ip, reason, type, blocked_by, is_permanent, is_active, blocked_at)
+           VALUES ($1, $2, 'vpn', 'system', true, true, $3)
+           ON CONFLICT DO NOTHING`,
+          [ip, `Auto-blocked VPN/datacenter IP: ${vpnInfo.reason || 'datacenter range'}`, Date.now()]
+        );
+        vpnBlockCache.delete(ip);
+      }
+      await logBanEvent(username, ip, fingerprint, 'vpn_ip_block', 'VPN/datacenter IP blocked', { vpnInfo });
+      await trackIpReputation(ip, { vpn: true, datacenter: vpnInfo.datacenter, reason: vpnInfo.reason });
+      if (username) await incrementRiskScore('account', username, 20, 'vpn_ip', ip);
+      if (fingerprint) await incrementRiskScore('device', fingerprint, 20, 'vpn_ip', ip);
+      return {
+        blocked: true,
+        scope: 'vpn_network',
+        code: 'vpn_blocked',
+        error: 'VPN or proxy access is not allowed from this network',
+        detail: 'Your IP address is identified as a VPN, proxy, or datacenter. Access is restricted.',
+        ip,
+        fingerprint: fingerprint || null,
+      };
+    }
+    await trackIpReputation(ip, { vpn: false, datacenter: false });
+  }
+
+  // 2. Direct IP ban
+  const ipBan = await activeIpBan(ip);
+  if (ipBan) {
+    await logBanEvent(username, ip, fingerprint, 'ip_ban_hit', 'Banned IP attempted access', { banId: ipBan.id });
+    await trackIpReputation(ip, { abuse: 1 });
+    if (username) await incrementRiskScore('account', username, 40, 'ip_ban_hit', ip);
+    if (fingerprint) await incrementRiskScore('device', fingerprint, 40, 'ip_ban_hit', ip);
+    return {
+      blocked: true,
+      scope: 'network',
+      code: 'ip_banned',
+      error: 'Your IP address is banned',
+      detail: ipBan.reason || '',
+      ip,
+      fingerprint: fingerprint || null,
+      ban: ipBan,
+    };
+  }
+
+  // 3. Device fingerprint ban
+  if (fingerprint) {
+    const fpBan = await activeHardwareBan(fingerprint);
+    if (fpBan) {
+      await logBanEvent(username, ip, fingerprint, 'device_ban_hit', 'Banned device attempted access', { banId: fpBan.id });
+      if (username) await incrementRiskScore('account', username, 40, 'device_ban_hit', fingerprint);
+      return {
+        blocked: true,
+        scope: 'device',
+        code: 'ip_banned',
+        error: 'This device is banned',
+        detail: fpBan.reason || '',
+        ip,
+        fingerprint: fingerprint || null,
+        ban: fpBan,
+      };
+    }
+  }
+
+  // 4. Account-sticky ban (username banned -> block all their IPs/devices)
+  if (username) {
+    const sticky = await checkAccountStickyBans(username, ip, fingerprint);
+    if (sticky.banned) {
+      await logBanEvent(username, ip, fingerprint, 'account_ban_hit', 'Banned account attempted access', { banId: sticky.ban.id });
+      return {
+        blocked: true,
+        scope: sticky.scope,
+        code: 'banned',
+        error: sticky.reason || 'Your account is banned',
+        detail: sticky.ban.reason || '',
+        ip,
+        fingerprint: fingerprint || null,
+        ban: sticky.ban,
+      };
+    }
+  }
+
+  return { blocked: false };
+}
+
+function invalidateIpBan(ip) {
+  const key = normalizeIp(ip);
+  if (key) ipBanCache.delete(key);
+}
+
+function invalidateVpnBlock(ip) {
+  const key = normalizeIp(ip);
+  if (key) vpnBlockCache.delete(key);
+}
+
 app.use('/__sb__', async (req, res, next) => {
   req.clientIp = clientIp(req);
   req.clientFp = normalizeFingerprint(req.headers['x-sb-fp']);
   if (req.method === 'OPTIONS' || ipBanExempt(req)) return next();
   try {
-    const ban = (await activeIpBan(req.clientIp))
-      || (req.clientFp ? await activeHardwareBan(req.clientFp) : null);
-    if (ban) {
-      const network = !!(ban.ip && validIp(ban.ip));
-      const device = !!ban.fingerprint;
-      const scope = network && device ? 'device+network' : device ? 'device' : 'network';
+    const enforcement = await enforceStrictIpBan(req);
+    if (enforcement.blocked) {
       res.set('Cache-Control', 'no-store');
       return res.status(403).json({
-        error: scope === 'device' ? 'This device is banned' : 'Your IP address is banned',
-        code: 'ip_banned',
-        scope,
-        ip: req.clientIp,
-        fingerprint: req.clientFp || null,
-        detail: ban.reason || '',
-        ban,
+        error: enforcement.error,
+        code: enforcement.code,
+        scope: enforcement.scope,
+        ip: enforcement.ip,
+        fingerprint: enforcement.fingerprint,
+        detail: enforcement.detail,
+        ban: enforcement.ban || null,
       });
     }
   } catch (e) {
@@ -580,6 +1052,11 @@ app.use('/__sb__', async (req, res, next) => {
     req.user = profile;
     req.authToken = token;
     recordUserDevice(profile.username, req.clientIp, req.clientFp);
+    // Track IP reputation and risk score on each authenticated request
+    if (req.clientIp && req.clientIp !== 'unknown') {
+      trackIpReputation(req.clientIp, { vpn: false, datacenter: false });
+      if (req.clientFp) trackDeviceHistory(req.clientFp, req.clientIp, profile.username);
+    }
     next();
   } catch (e) {
     res.status(503).json({ error: 'Failed to verify account' });
@@ -631,12 +1108,16 @@ async function validateModerationTarget(req, res, username) {
 }
 
 async function activeBan(username) {
-  return neon.queryOne(
+  const ban = await neon.queryOne(
     `SELECT * FROM bans WHERE username = $1 AND is_active = true
      AND (expires_at IS NULL OR expires_at > $2)
      ORDER BY created_at DESC LIMIT 1`,
     [username, Date.now()]
   );
+  if (ban) {
+    incrementRiskScore('account', username, 10, 'active_ban_check', { banId: ban.id }).catch(() => {});
+  }
+  return ban;
 }
 
 async function activeFrozen(username) {
@@ -1280,12 +1761,12 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
   const reason = String(body.reason || '').trim();
   const permanent = !!body.isPermanent || body.durationKey == null;
   const duration = Number(body.durationKey);
-  const mode = ['ip', 'device', 'both'].includes(body.mode) ? body.mode : null;
+  const mode = ['ip', 'device', 'both', 'vpn_cascade'].includes(body.mode) ? body.mode : null;
   let cleanIp = normalizeIp(body.ip);
   let cleanFp = normalizeFingerprint(body.fingerprint);
   const targetUser = String(body.username || '').trim();
   const allowSelf = body.allowSelf === true;
-  const wantsNetwork = mode === 'ip' || mode === 'both' || (!mode && !!cleanIp);
+  const wantsNetwork = mode === 'ip' || mode === 'both' || mode === 'vpn_cascade' || (!mode && !!cleanIp);
   let wantsDevice = mode === 'device' || mode === 'both' || (!mode && !!cleanFp);
 
   // Auto-include the target account's last-known device signature (and IP) so a
@@ -1302,6 +1783,35 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
   if (mode === 'device') cleanIp = '';
   if (!wantsNetwork) cleanIp = '';
   if (!wantsDevice) cleanFp = '';
+
+  // VPN cascade: when enabled, also block the IP's network neighborhood and any
+  // known VPN/datacenter IPs associated with the target account/device.
+  if (mode === 'vpn_cascade' && cleanIp) {
+    const vpnInfo = isVpnOrDatacenterIp(cleanIp);
+    if (vpnInfo.vpn) {
+      // Block the whole /24 (IPv4) or /48 (IPv6) neighborhood for VPN IPs
+      const octets = cleanIp.split('.');
+      if (octets.length === 4) {
+        const cascadeIp = `${octets[0]}.${octets[1]}.${octets[2]}.0/24`;
+        await addToNetworkCluster(`vpn_cascade:${cascadeIp}`, { type: 'ip_cidr', id: cascadeIp, ip: cleanIp });
+      }
+    }
+    // Also cascade-ban any other IPs this device/account has been seen on
+    if (cleanFp) {
+      const deviceIps = await neon.query('SELECT DISTINCT ip FROM device_history WHERE fingerprint = $1', [cleanFp]);
+      for (const d of deviceIps || []) {
+        if (d.ip && d.ip !== cleanIp) {
+          await addToNetworkCluster(`vpn_cascade:${cleanIp}`, { type: 'ip', id: d.ip, ip: d.ip });
+        }
+      }
+    }
+    if (targetUser) {
+      const acctBans = await neon.query('SELECT ip FROM ip_bans WHERE ip IS NOT NULL AND ip <> $1', [cleanIp]);
+      for (const b of acctBans || []) {
+        if (b.ip) await addToNetworkCluster(`vpn_cascade:${cleanIp}`, { type: 'ip', id: b.ip, ip: b.ip });
+      }
+    }
+  }
 
   if (!cleanIp && !cleanFp) return res.status(400).json({ error: 'Provide an IP address or a device ID' });
   if (cleanIp && !validIp(cleanIp)) return res.status(400).json({ error: 'Enter a valid IPv4 or IPv6 address' });
@@ -1338,7 +1848,14 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
     ipBanTableMissing = false;
     if (cleanIp) ipBanCache.delete(cleanIp);
     if (cleanFp) fpBanCache.delete(cleanFp);
+    if (cleanIp) invalidateVpnBlock(cleanIp);
     await recordChange('ip_bans', 'create', cleanIp || cleanFp, req.user.username, { ip: cleanIp || null, fingerprint: cleanFp || null, reason: reason.slice(0, 500) });
+    await logBanEvent(stickyTarget ? stickyTarget.username : null, cleanIp, cleanFp, 'ip_ban_created', reason.slice(0, 500), { bannedBy: req.user.username, mode });
+
+    // Risk-score the banned IP and device
+    if (cleanIp) await incrementRiskScore('ip', cleanIp, 50, 'manual_ban', { reason: reason.slice(0, 100), bannedBy: req.user.username });
+    if (cleanFp) await incrementRiskScore('device', cleanFp, 50, 'manual_ban', { reason: reason.slice(0, 100), bannedBy: req.user.username });
+
     // Account-sticky: when a target account is named, also ban that account with
     // the same scope, so the restriction follows the user even if their address
     // changes family (IPv4 <-> IPv6 rotation). Pure IP/device bans with no target
@@ -1354,9 +1871,11 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
          RETURNING *`,
         [stickyTarget.username, reason.slice(0, 500), permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
       );
+      await incrementRiskScore('account', stickyTarget.username, 50, 'manual_ban', { reason: reason.slice(0, 100), bannedBy: req.user.username });
+      await logBanEvent(stickyTarget.username, cleanIp, cleanFp, 'account_ban_created', reason.slice(0, 500), { bannedBy: req.user.username, mode });
       await recordChange('bans', 'create', stickyTarget.username, req.user.username, { reason: reason.slice(0, 500), permanent, via: 'ip-ban' });
     }
-    res.json({ ok: true, ban, accountBan });
+    res.json({ ok: true, ban, accountBan, riskScore: { ip: cleanIp ? await getRiskScore('ip', cleanIp) : null, device: cleanFp ? await getRiskScore('device', cleanFp) : null } });
   } catch (e) {
     console.error('[ip-ban] ban failed:', e.message);
     res.status(500).json({ error: 'Failed to ban' });
@@ -1380,6 +1899,7 @@ app.post('/__sb__/ip-ban/unban', express.json(), requireModerator, async (req, r
     }
     ipBanCache.clear();
     fpBanCache.clear();
+    vpnBlockCache.clear();
     await recordChange('ip_bans', 'delete', id != null && id !== '' ? id : (cleanIp || cleanFp), req.user.username, { action: 'unban', ip: cleanIp || null, fingerprint: cleanFp || null });
     res.json({ ok: true });
   } catch (e) {
@@ -1405,54 +1925,6 @@ app.get('/__sb__/admin/user-device/:username', requireModerator, async (req, res
     res.status(500).json({ error: 'Failed to load device info' });
   }
 });
-
-const ipBanCache = new Map();
-const fpBanCache = new Map();
-const IP_BAN_CACHE_TTL = 15 * 1000;
-let ipBanTableMissing = false;
-
-async function activeIpBan(ip) {
-  if (!ip || ip === 'unknown' || ipBanTableMissing) return null;
-  const cached = ipBanCache.get(ip);
-  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
-  try {
-    const ban = await neon.queryOne(
-      'SELECT * FROM ip_bans WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
-      [ip, Date.now()]
-    );
-    if (ipBanCache.size > 1000) ipBanCache.clear();
-    ipBanCache.set(ip, { at: Date.now(), ban: ban || null });
-    return ban || null;
-  } catch (e) {
-    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
-    if (neon.isTransientError && neon.isTransientError(e)) return null;
-    throw e;
-  }
-}
-
-async function activeHardwareBan(fingerprint) {
-  if (!fingerprint || ipBanTableMissing) return null;
-  const cached = fpBanCache.get(fingerprint);
-  if (cached && Date.now() - cached.at < IP_BAN_CACHE_TTL) return cached.ban;
-  try {
-    const ban = await neon.queryOne(
-      'SELECT * FROM ip_bans WHERE fingerprint = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY created_at DESC LIMIT 1',
-      [fingerprint, Date.now()]
-    );
-    if (fpBanCache.size > 1000) fpBanCache.clear();
-    fpBanCache.set(fingerprint, { at: Date.now(), ban: ban || null });
-    return ban || null;
-  } catch (e) {
-    if (e?.code === '42P01') { ipBanTableMissing = true; return null; }
-    if (neon.isTransientError && neon.isTransientError(e)) return null;
-    throw e;
-  }
-}
-
-function invalidateIpBan(ip) {
-  const key = normalizeIp(ip);
-  if (key) ipBanCache.delete(key);
-}
 
 let userDeviceTableReady = null;
 const deviceSeenAt = new Map();
@@ -1513,12 +1985,176 @@ app.get('/__sb__/ip-ban/check-self', async (req, res) => {
   const fingerprint = req.clientFp || normalizeFingerprint(req.headers['x-sb-fp']) || deriveRequestFingerprint(req);
   res.set('Cache-Control', 'no-store');
   try {
+    const vpnInfo = ip && ip !== 'unknown' ? isVpnOrDatacenterIp(ip) : { vpn: false, datacenter: false, reason: null };
+    const vpnBlock = ip && ip !== 'unknown' ? await activeVpnBlock(ip) : null;
     const deviceBan = req.clientFp ? await activeHardwareBan(req.clientFp) : null;
     const ban = (await activeIpBan(ip)) || deviceBan;
-    res.json({ ok: true, ip, fingerprint: fingerprint || null, banned: !!ban, ban: ban || null, entry: ban || null });
+    const username = (req.user && req.user.username) || null;
+    const ipRisk = ip && ip !== 'unknown' ? await getRiskScore('ip', ip) : null;
+    const fpRisk = fingerprint ? await getRiskScore('device', fingerprint) : null;
+    res.json({
+      ok: true,
+      ip,
+      fingerprint: fingerprint || null,
+      banned: !!ban,
+      vpn: vpnInfo.vpn,
+      datacenter: vpnInfo.datacenter,
+      vpnReason: vpnInfo.reason,
+      vpnBlocked: !!vpnBlock,
+      ban: ban || null,
+      entry: ban || null,
+      riskScore: ipRisk || fpRisk || { score: 0, level: 'low', signals: {} },
+    });
   } catch (e) {
     console.warn('[ip-ban] check failed:', e.message);
     res.json({ ok: true, ip, fingerprint: fingerprint || null, banned: false, ban: null, entry: null, degraded: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// AI Ban Intelligence Endpoints
+// ---------------------------------------------------------------------------
+
+app.get('/__sb__/ban-intel/risk/:entityType/:entityId', requireModerator, async (req, res) => {
+  const { entityType, entityId } = req.params;
+  if (!['ip', 'device', 'account'].includes(entityType)) {
+    return res.status(400).json({ error: 'Invalid entity type' });
+  }
+  try {
+    const risk = await getRiskScore(entityType, entityId);
+    res.json({ ok: true, entityType, entityId, ...risk });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load risk score' });
+  }
+});
+
+app.get('/__sb__/ban-intel/ip-reputation/:ip', requireModerator, async (req, res) => {
+  const { ip } = req.params;
+  const cleanIp = normalizeIp(ip);
+  if (!cleanIp) return res.status(400).json({ error: 'Invalid IP address' });
+  try {
+    const row = await neon.queryOne('SELECT * FROM ip_reputation WHERE ip = $1', [cleanIp]);
+    const vpnInfo = isVpnOrDatacenterIp(cleanIp);
+    res.json({ ok: true, ip: cleanIp, reputation: row || null, vpnInfo });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load IP reputation' });
+  }
+});
+
+app.get('/__sb__/ban-intel/device-history/:fingerprint', requireModerator, async (req, res) => {
+  const { fingerprint } = req.params;
+  const cleanFp = normalizeFingerprint(fingerprint);
+  if (!cleanFp) return res.status(400).json({ error: 'Invalid fingerprint' });
+  try {
+    const rows = await neon.query('SELECT * FROM device_history WHERE fingerprint = $1 ORDER BY last_seen DESC', [cleanFp]);
+    res.json({ ok: true, fingerprint: cleanFp, history: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load device history' });
+  }
+});
+
+app.get('/__sb__/ban-intel/vpn-check', async (req, res) => {
+  const ip = req.clientIp || clientIp(req);
+  if (!ip || ip === 'unknown') return res.status(400).json({ error: 'Unable to determine IP' });
+  try {
+    const vpnInfo = isVpnOrDatacenterIp(ip);
+    const vpnBlock = await activeVpnBlock(ip);
+    const headerHits = detectVpnHeaders(req);
+    res.json({
+      ok: true,
+      ip,
+      vpn: vpnInfo.vpn,
+      datacenter: vpnInfo.datacenter,
+      reason: vpnInfo.reason,
+      blocked: !!vpnBlock,
+      vpnBlock: vpnBlock || null,
+      headers: headerHits,
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'VPN check failed' });
+  }
+});
+
+app.get('/__sb__/ban-intel/ban-events', requireModerator, async (req, res) => {
+  const { username, ip, fingerprint, eventType, limit } = req.query;
+  try {
+    let sql = 'SELECT * FROM ban_events WHERE 1=1';
+    const params = [];
+    let i = 1;
+    if (username) { sql += ` AND username = $${i++}`; params.push(username); }
+    if (ip) { sql += ` AND ip = $${i++}`; params.push(ip); }
+    if (fingerprint) { sql += ` AND fingerprint = $${i++}`; params.push(fingerprint); }
+    if (eventType) { sql += ` AND event_type = $${i++}`; params.push(eventType); }
+    sql += ` ORDER BY created_at DESC LIMIT $${i++}`;
+    params.push(Math.min(Number(limit || 100), 500));
+    const rows = await neon.query(sql, params);
+    res.json({ ok: true, events: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load ban events' });
+  }
+});
+
+app.get('/__sb__/ban-intel/network-clusters', requireModerator, async (req, res) => {
+  try {
+    const rows = await neon.query('SELECT * FROM network_clusters ORDER BY score DESC LIMIT 100');
+    res.json({ ok: true, clusters: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load network clusters' });
+  }
+});
+
+app.post('/__sb__/ban-intel/vpn-block', express.json(), requireModerator, async (req, res) => {
+  const { ip, reason, isPermanent, durationKey } = req.body || {};
+  const cleanIp = normalizeIp(ip);
+  if (!cleanIp) return res.status(400).json({ error: 'Valid IP required' });
+  const permanent = !!isPermanent || durationKey == null;
+  const duration = Number(durationKey);
+  if (!permanent && (!Number.isFinite(duration) || duration <= 0 || duration > 31536000000)) {
+    return res.status(400).json({ error: 'Invalid duration' });
+  }
+  try {
+    await neon.execute(
+      `INSERT INTO vpn_blocks (ip, reason, type, blocked_by, is_permanent, expires_at, is_active, blocked_at)
+       VALUES ($1, $2, 'manual_vpn', $3, $4, $5, true, $6)
+       ON CONFLICT (ip) DO UPDATE SET
+         reason = EXCLUDED.reason,
+         type = EXCLUDED.type,
+         blocked_by = EXCLUDED.blocked_by,
+         is_permanent = EXCLUDED.is_permanent,
+         expires_at = EXCLUDED.expires_at,
+         is_active = true,
+         blocked_at = EXCLUDED.blocked_at`,
+      [cleanIp, String(reason || 'Manual VPN block').slice(0, 500), req.user.username, permanent, permanent ? null : Date.now() + duration, Date.now()]
+    );
+    invalidateVpnBlock(cleanIp);
+    vpnBlockCache.clear();
+    await logBanEvent(null, cleanIp, null, 'vpn_block_created', String(reason || 'Manual VPN block').slice(0, 500), { blockedBy: req.user.username });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to block VPN IP' });
+  }
+});
+
+app.post('/__sb__/ban-intel/vpn-unblock', express.json(), requireModerator, async (req, res) => {
+  const { ip } = req.body || {};
+  const cleanIp = normalizeIp(ip);
+  if (!cleanIp) return res.status(400).json({ error: 'Valid IP required' });
+  try {
+    await neon.execute('UPDATE vpn_blocks SET is_active = false WHERE ip = $1', [cleanIp]);
+    invalidateVpnBlock(cleanIp);
+    vpnBlockCache.clear();
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to unblock VPN IP' });
+  }
+});
+
+app.get('/__sb__/ban-intel/vpn-list', requireModerator, async (req, res) => {
+  try {
+    const rows = await neon.query('SELECT * FROM vpn_blocks WHERE is_active = true ORDER BY blocked_at DESC');
+    res.json({ ok: true, blocks: rows || [] });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to load VPN blocks' });
   }
 });
 
