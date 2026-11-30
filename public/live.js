@@ -61,7 +61,13 @@
               case 'chat_messages': emitDebounced('chat', null, 80); emitDebounced('stats', null, 150); break;
               case 'hook_logs': emit('hookPanel'); emitDebounced('stats', null, 150); break;
               case 'reports': emit('modPanel'); emitDebounced('stats', null, 100); break;
-              case 'maintenance_state': emit('maintenance'); break;
+              case 'maintenance_state':
+                emit('maintenance');
+                // Real-time: if maintenance was just enabled, non-moderators are
+                // redirected to the maintenance page immediately (guard() no-ops
+                // for privileged users and when maintenance is off).
+                try { window.SB_Maintenance?.guard?.(); } catch (e) {}
+                break;
               case 'slow_mode': emit('userList'); emit('modPanel'); break;
               case 'push_subscriptions': break;
               case 'blocks': emit('blocks'); emit('chat'); emit('userList'); break;
@@ -86,7 +92,13 @@
                   window.toast?.({ title: 'You received a warning', msg: meta.reason || 'A moderator issued you a warning.', type: 'error', dur: 6000 });
                 } catch (e) {}
               } else if (t === 'frozen_users' && change.op === 'create') {
+                try { sessionStorage.setItem('sb26_frozen', '1'); } catch (e) {}
+                try { window.showFreezeOverlay?.(meta.reason); } catch (e) {}
                 try { window.toast?.({ title: 'Account frozen', msg: meta.reason || 'A moderator froze your account.', type: 'error', dur: 6000 }); } catch (e) {}
+              } else if (t === 'frozen_users' && change.op === 'delete') {
+                try { sessionStorage.removeItem('sb26_frozen'); } catch (e) {}
+                try { window.hideFreezeOverlay?.(); } catch (e) {}
+                try { window.toast?.({ title: 'Unfrozen', msg: 'A moderator restored your access.', type: 'success', dur: 4000 }); } catch (e) {}
               } else if (t === 'hook_commands' && change.op === 'create' && meta.moduleId) {
                 // A module was dispatched to us from another device — run it.
                 try {

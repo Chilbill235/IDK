@@ -504,29 +504,42 @@
     let myWarnings = [];
     let myBan = null;
     let isFrozen = false;
+    let myMute = null;
+    let mySlow = null;
+    let standTimer = null;
 
     async function loadProfileData() {
       try {
-        const [frozenRes, bansRes, warningsRes] = await Promise.all([
+        const [frozenRes, bansRes, warningsRes, mutesRes, slowRes] = await Promise.all([
           API.getAllFrozen().catch(() => ({})),
           API.getBans().catch(() => ({ bans: [] })),
-          API.getWarnings(me.username).catch(() => ({ warnings: [] }))
+          API.getWarnings(me.username).catch(() => ({ warnings: [] })),
+          API.getAllMutes().catch(() => ({ mutes: [] })),
+          API.getSlowMode(me.username).catch(() => ({ slowmode: null }))
         ]);
         const meLower = String(me.username || '').toLowerCase();
         const frozenList = Array.isArray(frozenRes?.frozen) ? frozenRes.frozen : Object.values(frozenRes?.frozen || {});
         const banList = Array.isArray(bansRes?.bans) ? bansRes.bans : Object.values(bansRes?.users || {});
         const warnList = Array.isArray(warningsRes?.warnings) ? warningsRes.warnings : [];
+        const muteList = Array.isArray(mutesRes?.mutes) ? mutesRes.mutes : [];
         isFrozen = frozenList.some(f => String(f.username || f.user || '').toLowerCase() === meLower);
         myBan = banList.find(b => {
           if (String(b.username || b.user || '').toLowerCase() !== meLower) return false;
           if (b.is_active === false) return false;
           return !b.expires_at || Number(b.expires_at) > Date.now();
         }) || null;
+        myMute = muteList.find(m => {
+          if (String(m.username || m.user || '').toLowerCase() !== meLower) return false;
+          if (m.is_active === false) return false;
+          return !m.expires_at || Number(m.expires_at) > Date.now();
+        }) || null;
+        mySlow = slowRes?.slowmode || null;
         myWarnings = warnList.filter(w => {
           const expires = Number(w.expires_at || 0);
           return !expires || expires > Date.now();
         });
         renderStatusBadges();
+        renderStanding();
       } catch (e) {
         console.warn('[profile] failed to load data:', e);
       }
@@ -600,6 +613,7 @@
             <div class="pv2-stat"><div class="pv2-stat-val" id="pv2StatWarns" style="color:${myWarnings.length ? 'var(--color-warning)' : 'var(--color-text-primary)'}">${myWarnings.length}</div><div class="pv2-stat-label">Warns</div></div>
             <div class="pv2-stat"><div class="pv2-stat-val" id="pv2StatStatus" style="color:${isFrozen ? 'var(--color-purple)' : myBan ? 'var(--color-danger)' : 'var(--color-success)'}">${isFrozen ? '❄' : myBan ? '🚫' : '✓'}</div><div class="pv2-stat-label">Status</div></div>
           </div>
+          <div class="pv2-standing" id="pv2Standing"></div>
           <div class="pv2-tabs" id="pv2Tabs"></div>
           <div class="pv2-body" id="pv2TabBody"></div>
         </div>
@@ -612,8 +626,10 @@
     document.body.appendChild(overlay);
     const prevBodyOv = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    standTimer = setInterval(tickStanding, 1000);
 
     const close = () => {
+      if (standTimer) { clearInterval(standTimer); standTimer = null; }
       overlay.remove();
       document.body.style.overflow = prevBodyOv;
       document.removeEventListener('keydown', escH);
@@ -637,6 +653,61 @@
     const badgesEl = overlay.querySelector('#pv2Badges');
     const statWarnEl = overlay.querySelector('#pv2StatWarns');
     const statStatusEl = overlay.querySelector('#pv2StatStatus');
+    const standingEl = overlay.querySelector('#pv2Standing');
+
+    function fmtDur(ms) {
+      let s = Math.max(0, Math.floor(ms / 1000));
+      const d = Math.floor(s / 86400); s -= d * 86400;
+      const h = Math.floor(s / 3600); s -= h * 3600;
+      const m = Math.floor(s / 60); s -= m * 60;
+      if (d) return `${d}d ${h}h ${m}m`;
+      if (h) return `${h}h ${m}m ${s}s`;
+      if (m) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+    function standingTiming(ends) {
+      const end = Number(ends || 0);
+      if (!end) return { live: false, text: 'Permanent' };
+      const ms = end - Date.now();
+      if (ms <= 0) return { live: false, text: 'Expired' };
+      return { live: true, text: `${fmtDur(ms)} remaining`, ends: end };
+    }
+    function renderStanding() {
+      if (!standingEl) return;
+      const cards = [];
+      if (myBan) cards.push({ ico: '🚫', cls: 'ban', title: 'Account banned', reason: myBan.reason || 'You are banned from SafeBeef.', ends: myBan.expires_at || myBan.expiresAt || 0 });
+      if (isFrozen) cards.push({ ico: '🧊', cls: 'freeze', title: 'Account frozen', reason: 'A moderator froze your account. Some actions are limited until it is lifted.', ends: 0 });
+      if (myMute) cards.push({ ico: '🔇', cls: 'mute', title: 'Muted', reason: myMute.reason || 'You are muted and cannot send messages.', ends: myMute.expires_at || myMute.expiresAt || 0 });
+      const slowSecs = mySlow ? (mySlow.seconds || mySlow.slow_seconds || mySlow.interval_seconds) : 0;
+      if (slowSecs) cards.push({ ico: '🐢', cls: 'slow', title: 'Slow mode', reason: `You can send one message every ${slowSecs} seconds.`, ends: 0 });
+      if (myWarnings.length) cards.push({ ico: '⚠️', cls: 'warn', title: `${myWarnings.length} active warning${myWarnings.length === 1 ? '' : 's'}`, reason: myWarnings[0].reason || 'A moderator issued you a warning.', ends: myWarnings[0].expires_at || 0 });
+
+      if (!cards.length) {
+        standingEl.innerHTML = `<div class="pv2-standing-ok"><span class="pv2-standing-ok-ico">✅</span><div><div class="pv2-standing-ok-title">You're in good standing</div><div class="pv2-standing-ok-sub">No active bans, mutes, or restrictions on your account.</div></div></div>`;
+        return;
+      }
+      standingEl.innerHTML = cards.map(c => {
+        const t = standingTiming(c.ends);
+        const timeHTML = t.live
+          ? `<span class="pv2-standing-time" data-ends="${t.ends}">${t.text}</span>`
+          : `<span class="pv2-standing-time is-static">${t.text}</span>`;
+        return `<div class="pv2-standing-card ${c.cls}">
+          <div class="pv2-standing-ico">${c.ico}</div>
+          <div class="pv2-standing-main">
+            <div class="pv2-standing-title">${esc(c.title)}</div>
+            <div class="pv2-standing-reason">${esc(c.reason)}</div>
+            ${timeHTML}
+          </div>
+        </div>`;
+      }).join('');
+    }
+    function tickStanding() {
+      if (!standingEl) return;
+      standingEl.querySelectorAll('.pv2-standing-time[data-ends]').forEach(el => {
+        const ms = Number(el.dataset.ends) - Date.now();
+        el.textContent = ms > 0 ? `${fmtDur(ms)} remaining` : 'Expired';
+      });
+    }
 
     function renderStatusBadges() {
       if (!badgesEl) return;

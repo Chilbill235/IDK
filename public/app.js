@@ -253,6 +253,11 @@ function hideFreezeOverlay() {
   setPageTitle();
 }
 
+// Exposed so the cross-device live poll (live.js) can freeze/unfreeze in real
+// time when a moderator acts on another device.
+window.showFreezeOverlay = showFreezeOverlay;
+window.hideFreezeOverlay = hideFreezeOverlay;
+
 try { Auth.startHeartbeat(); } catch (e) { console.warn('[app] heartbeat:', e); }
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible') {

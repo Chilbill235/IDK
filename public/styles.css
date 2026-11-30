@@ -1729,3 +1729,53 @@ html { -webkit-text-size-adjust: 100%; }
 @media (pointer: coarse) {
   .ipban-copy, .tb-icon, .topbar-icon { min-width: 40px; min-height: 40px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Profile — Account standing (live moderation status with countdown)
+   --------------------------------------------------------------------------- */
+.pv2-standing { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; max-height: 42vh; overflow-y: auto; padding: 12px var(--space-5); border-bottom: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-bg-elevated) 55%, transparent); }
+.pv2-standing:empty { display: none; }
+.pv2-standing-ok { display: flex; align-items: center; gap: 11px; padding: 12px; border: 1px solid color-mix(in srgb, var(--color-success) 42%, var(--color-border)); border-radius: var(--radius-md); background: linear-gradient(180deg, color-mix(in srgb, var(--color-success) 14%, var(--color-surface)), var(--color-surface)); }
+.pv2-standing-ok-ico { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-success) 22%, transparent); font-size: 16px; }
+.pv2-standing-ok-title { color: var(--color-text-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); }
+.pv2-standing-ok-sub { margin-top: 1px; color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.4; }
+.pv2-standing-card { display: flex; gap: 11px; padding: 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.pv2-standing-card.ban { border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-danger) 14%, var(--color-surface)), var(--color-surface)); }
+.pv2-standing-card.freeze { border-color: color-mix(in srgb, var(--color-purple) 45%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-purple) 14%, var(--color-surface)), var(--color-surface)); }
+.pv2-standing-card.mute { border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-warning) 12%, var(--color-surface)), var(--color-surface)); }
+.pv2-standing-card.warn { border-color: color-mix(in srgb, var(--color-warning) 40%, var(--color-border)); background: linear-gradient(180deg, color-mix(in srgb, var(--color-warning) 10%, var(--color-surface)), var(--color-surface)); }
+.pv2-standing-card.slow { border-color: color-mix(in srgb, var(--color-brand) 40%, var(--color-border)); }
+.pv2-standing-ico { display: grid; place-items: center; flex: 0 0 auto; width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--color-bg-elevated); font-size: 16px; }
+.pv2-standing-main { flex: 1; min-width: 0; }
+.pv2-standing-title { color: var(--color-text-primary); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); }
+.pv2-standing-reason { margin-top: 2px; color: var(--color-text-secondary); font-size: var(--font-size-xs); line-height: 1.45; overflow-wrap: anywhere; }
+.pv2-standing-time { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; padding: 3px 9px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--color-brand) 18%, transparent); color: var(--color-text-primary); font-family: var(--font-mono); font-size: 11px; font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; }
+.pv2-standing-time.is-static { background: var(--color-bg-elevated); color: var(--color-text-secondary); }
+
+/* ---------------------------------------------------------------------------
+   Accessibility & readability pass (focus, motion, modals, mobile)
+   --------------------------------------------------------------------------- */
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.pv2-tab:focus-visible, .pv2-seg button:focus-visible, .hook-mod-chip:focus-visible { outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 720px) {
+  .pv2-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .pv2-tabs::-webkit-scrollbar { display: none; }
+  .pv2-tab { min-height: 44px; padding-left: 14px; padding-right: 14px; white-space: nowrap; }
+  .pv2-seg { flex-wrap: wrap; }
+  .pv2-seg button { min-height: 40px; }
+  .pv2-standing { max-height: none; padding-left: 14px; padding-right: 14px; }
+  .pv2-standing-card, .pv2-standing-ok { padding: 12px 12px; }
+  .pv2-standing-reason { font-size: var(--font-size-sm); }
+  .hook-mod-chip { min-height: 36px; }
+  .settings-shell { max-height: 92dvh; }
+}
+@media (max-width: 720px) and (orientation: landscape) {
+  .settings-shell { max-height: 96dvh; }
+}

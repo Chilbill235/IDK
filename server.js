@@ -2190,6 +2190,7 @@ app.patch('/__sb__/auth/maintenance', express.json(), requireModerator, async (r
        RETURNING *`,
       [enabled, message, enabled ? req.user.username : null, enabled ? (previous?.enabled ? previous.enabled_at : now) : null, enabled ? until : null, now]
     );
+    await recordChange('maintenance_state', enabled ? 'create' : 'delete', '1', req.user.username, { enabled, message });
     res.json({ ok: true, state: updated });
   } catch (e) {
     res.status(500).json({ error: 'Failed to update maintenance state' });
