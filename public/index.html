@@ -223,31 +223,78 @@
 </main>
 
 <div class="mobile-views">
+  <!-- Hook view -->
   <div class="mobile-view active" id="view-hook">
-    <div class="pane-header"><div class="pane-head-id"><span class="pane-title-icon">🎣</span><div class="pane-head-text"><h2>Hook</h2><span class="pane-sub">Target control</span></div></div><span class="pane-badge is-amber"><span class="pane-badge-dot"></span><b id="hookCountM">0</b><em>online</em></span></div>
-    <div class="hook-panel" id="hookPanelM"></div>
-    <div class="hook-online-list" id="hookOnlineListM"></div>
-  </div>
-  <div class="mobile-view" id="view-modules">
-    <div class="modules-search"><span class="modules-search-icon">🔍</span><input type="search" id="moduleSearchM" class="modules-search-input" placeholder="Search modules…" autocomplete="off"></div>
-    <div class="recent-modules" id="recentModulesBarM"></div>
-    <div class="modules-grid" id="modulesWrapMobile"></div>
-  </div>
-  <div class="mobile-view" id="view-console">
-    <div class="pane-header"><div class="pane-head-id"><span class="pane-title-icon">⌨</span><div class="pane-head-text"><h2>Console</h2><span class="pane-sub">Command line</span></div></div><span class="pane-badge is-green"><span class="pane-badge-dot"></span><b>ready</b></span></div>
-    <div class="console-output" id="consoleOutM"></div>
-    <div class="console-input-row"><span class="console-prompt">❯</span><input type="text" id="consoleInM" class="console-input" placeholder='type "help"'><button id="consoleRunM" class="btn btn-sm btn-primary">Run</button></div>
-    <div class="console-quick" aria-label="Quick commands">
-      <button class="console-chip" type="button" onclick="runCommand('help')">help</button>
-      <button class="console-chip" type="button" onclick="runCommand('modules')">modules</button>
-      <button class="console-chip" type="button" onclick="runCommand('stats')">stats</button>
-      <button class="console-chip" type="button" onclick="runCommand('clear')">clear</button>
+    <div class="m-header">
+      <div class="m-header-left">
+        <span class="m-header-icon">🎣</span>
+        <div class="m-header-text"><h2>Hook Control</h2><span class="m-header-sub">Target management</span></div>
+      </div>
+      <span class="m-badge is-amber"><span class="m-dot"></span><b id="hookCountM">0</b></span>
     </div>
-    <div class="stat-grid">
-      <div class="stat-card"><div class="stat-value green" id="statKeysM">0</div><div class="stat-label">Keys</div></div>
-      <div class="stat-card"><div class="stat-value purple" id="statClicksM">0</div><div class="stat-label">Clicks</div></div>
-      <div class="stat-card"><div class="stat-value cyan" id="statModsM">0</div><div class="stat-label">Mods</div></div>
-      <div class="stat-card"><div class="stat-value amber" id="statRecordsM">0</div><div class="stat-label">Stored</div></div>
+    <div class="m-scroll" id="hookPanelM" style="flex:1;overflow-y:auto;padding:var(--space-3);"></div>
+    <div class="m-section">
+      <div class="m-section-head"><span class="m-section-title">Online Targets</span><span class="m-section-sub" id="hookSubM">—</span></div>
+      <div class="hook-online-list" id="hookOnlineListM"></div>
+      <div class="m-empty" id="hookEmptyM" hidden>
+        <div class="m-empty-icon">🔍</div>
+        <div class="m-empty-title">No targets online</div>
+        <div class="m-empty-desc">Targets appear here when they come online.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modules view -->
+  <div class="mobile-view" id="view-modules">
+    <div class="m-header">
+      <div class="m-header-left">
+        <span class="m-header-icon">🧩</span>
+        <div class="m-header-text"><h2>Modules</h2><span class="m-header-sub">Hook modules</span></div>
+      </div>
+      <button class="m-btn-icon" onclick="App.refreshModules?.()"><span>↻</span></button>
+    </div>
+    <div class="m-search-bar">
+      <span class="m-search-icon">🔍</span>
+      <input type="search" id="moduleSearchM" class="m-search-input" placeholder="Search modules…" autocomplete="off">
+    </div>
+    <div class="recent-modules" id="recentModulesBarM"></div>
+    <div class="m-scroll" id="modulesWrapMobile" style="flex:1;overflow-y:auto;padding:var(--space-3);"></div>
+    <div class="m-empty" id="modulesEmptyM" hidden>
+      <div class="m-empty-icon">🧩</div>
+      <div class="m-empty-title">No modules found</div>
+      <div class="m-empty-desc">Try adjusting your search or refreshing modules.</div>
+    </div>
+  </div>
+
+  <!-- Console view -->
+  <div class="mobile-view" id="view-console">
+    <div class="m-header">
+      <div class="m-header-left">
+        <span class="m-header-icon">⌨</span>
+        <div class="m-header-text"><h2>Console</h2><span class="m-header-sub">Command line</span></div>
+      </div>
+      <span class="m-badge is-green"><span class="m-dot"></span><b>ready</b></span>
+    </div>
+    <div class="m-scroll" id="consoleOutM" style="flex:1;overflow-y:auto;padding:var(--space-3);font-family:var(--font-mono);font-size:12px;color:var(--color-text-secondary);background:var(--color-surface-subtle);border-radius:var(--radius-lg);border:1px solid var(--color-border);margin:0 var(--space-3) var(--space-3);min-height:140px;"></div>
+    <div class="m-console-row" style="padding:var(--space-3);display:flex;gap:var(--space-2);align-items:center;background:var(--color-bg-elevated);border-top:1px solid var(--color-border);">
+      <span class="m-prompt" style="color:var(--color-brand);font-family:var(--font-mono);font-weight:var(--font-weight-bold);">❯</span>
+      <input type="text" id="consoleInM" class="m-console-input" placeholder='type "help"…' autocomplete="off" style="flex:1;font-family:var(--font-mono);font-size:13px;padding:10px 12px;border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-surface);color:var(--color-text-primary);">
+      <button id="consoleRunM" class="btn btn-primary" style="min-height:44px;padding:0 var(--space-4);font-size:13px;">Run</button>
+    </div>
+    <div class="m-chip-row" style="padding:var(--space-3);display:flex;flex-wrap:wrap;gap:var(--space-2);">
+      <button class="m-chip" onclick="runCommand('help')">help</button>
+      <button class="m-chip" onclick="runCommand('modules')">modules</button>
+      <button class="m-chip" onclick="runCommand('stats')">stats</button>
+      <button class="m-chip" onclick="runCommand('clear')">clear</button>
+    </div>
+    <div class="m-section" style="padding:0 var(--space-3) var(--space-3);">
+      <div class="m-section-head"><span class="m-section-title">Live Stats</span></div>
+      <div class="stat-grid" style="grid-template-columns:repeat(2,1fr);gap:var(--space-2);margin-top:var(--space-2);">
+        <div class="stat-card" style="padding:var(--space-3);text-align:center;"><div class="stat-value green" id="statKeysM">0</div><div class="stat-label" style="font-size:10px;">Keys</div></div>
+        <div class="stat-card" style="padding:var(--space-3);text-align:center;"><div class="stat-value purple" id="statClicksM">0</div><div class="stat-label" style="font-size:10px;">Clicks</div></div>
+        <div class="stat-card" style="padding:var(--space-3);text-align:center;"><div class="stat-value cyan" id="statModsM">0</div><div class="stat-label" style="font-size:10px;">Mods</div></div>
+        <div class="stat-card" style="padding:var(--space-3);text-align:center;"><div class="stat-value amber" id="statRecordsM">0</div><div class="stat-label" style="font-size:10px;">Stored</div></div>
+      </div>
     </div>
   </div>
 </div>
