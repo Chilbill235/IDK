@@ -1225,6 +1225,16 @@ async function init() {
   window.refreshPrivilegeFlags?.();
   _lastPriv = !!window.AM_PRIVILEGED;
   setModEntryVisible(!!window.AM_PRIVILEGED);
+
+  // Initialize push notifications after sign-in
+  try {
+    const pushEnabled = await window.isPushEnabled?.();
+    if (pushEnabled) {
+      const result = await window.initPush?.();
+      if (result.error) console.warn('[push] init:', result.error);
+    }
+  } catch (e) {}
+
   const btnMenu = $('btnMenu'); const btnChat = $('btnChat'); const btnProfile = $('btnProfile'); const menu = $('topMenu');
   function fillMenuIdentity() {
     const current = window.ME || me;

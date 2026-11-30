@@ -29,6 +29,54 @@ async function recordChange(table, op, recordId, username, meta) {
   }
 }
 
+/* Best-effort push notification to a user's subscriptions. Never blocks or
+   fails the caller. Intended for moderation events (bans, mutes, warns,
+   freezes) so users get notified even when the tab is closed. */
+async function sendPushToUser(username, payload) {
+  if (!vapidKeys) return;
+  try {
+    const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [username]);
+    if (!subs || !subs.length) return;
+    const webpush = require('web-push');
+    webpush.setVapidDetails(
+      'mailto:safe@beef.local',
+      vapidKeys.publicKey,
+      vapidKeys.privateKey
+    );
+    const notification = JSON.stringify({
+      title: payload.title || 'SafeBeef',
+      body: payload.body || 'You have a new notification.',
+      icon: payload.icon || '/manifest.json',
+      badge: payload.badge || '/manifest.json',
+      vibrate: payload.vibrate || [200, 100, 200],
+      tag: payload.tag || 'safebeef',
+      renotify: payload.renotify !== false,
+      requireInteraction: payload.requireInteraction === true,
+      silent: payload.silent === true,
+      url: payload.url || './',
+      data: payload.data || {},
+      actions: payload.actions || [
+        { action: 'open', title: 'Open SafeBeef' },
+        { action: 'close', title: 'Close' },
+      ],
+    });
+    for (const sub of subs) {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          notification
+        );
+      } catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) {
+          try { await neon.execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]); } catch (_) {}
+        }
+      }
+    }
+  } catch (e) {
+    console.error('[push] sendPushToUser failed:', e.message);
+  }
+}
+
 const PUBLIC_ROOT = path.join(__dirname, 'public');
 const ON_VERCEL = Boolean(process.env.VERCEL);
 // Vercel's Express runtime proxies to port 3000 when the app listens itself.
@@ -857,6 +905,16 @@ app.post('/__sb__/auth/ban', express.json(), requireModerator, async (req, res) 
       [username, String(reason).trim().slice(0, 500), permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
     await recordChange('bans', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Banned',
+        body: `You have been banned from SafeBeef.${reason ? ' ' + String(reason).trim().slice(0, 200) : ''}`,
+        tag: `safebeef-ban-${username}`,
+        requireInteraction: true,
+        url: './',
+        data: { type: 'banned', username, reason: String(reason).trim().slice(0, 200), permanent },
+      });
+    } catch (e) {}
     res.json({ ok: true, ban });
   } catch (e) {
     res.status(500).json({ error: 'Failed to ban user' });
@@ -870,6 +928,15 @@ app.post('/__sb__/auth/unban', express.json(), requireModerator, async (req, res
   try {
     await neon.execute('UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true', [username]);
     await recordChange('bans', 'delete', username, req.user.username, { action: 'unban' });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Unbanned',
+        body: 'Your SafeBeef account ban has been lifted.',
+        tag: `safebeef-unban-${username}`,
+        url: './',
+        data: { type: 'unbanned', username },
+      });
+    } catch (e) {}
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to unban user' });
@@ -909,6 +976,16 @@ app.post('/__sb__/auth/mute', express.json(), requireModerator, async (req, res)
       [username, String(reason).trim().slice(0, 500), permanent ? null : Date.now() + duration, req.user.username, Date.now()]
     );
     await recordChange('mutes', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500), permanent, until: permanent ? null : Date.now() + duration });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Muted',
+        body: `You have been muted from SafeBeef.${reason ? ' ' + String(reason).trim().slice(0, 200) : ''}`,
+        tag: `safebeef-mute-${username}`,
+        requireInteraction: true,
+        url: './',
+        data: { type: 'muted', username, reason: String(reason).trim().slice(0, 200), permanent, until: permanent ? null : Date.now() + duration },
+      });
+    } catch (e) {}
     res.json({ ok: true, mute });
   } catch (e) {
     if (e?.code === '42P01') return res.status(503).json({ error: 'Mute storage is not migrated yet. Run npm run db:migrate.' });
@@ -923,6 +1000,15 @@ app.post('/__sb__/auth/unmute', express.json(), requireModerator, async (req, re
   try {
     await neon.execute('UPDATE mutes SET is_active = false, updated_at = EXTRACT(EPOCH FROM NOW())::BIGINT * 1000 WHERE username = $1', [username]);
     await recordChange('mutes', 'delete', username, req.user.username, { action: 'unmute' });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Unmuted',
+        body: 'You can send messages in SafeBeef again.',
+        tag: `safebeef-unmute-${username}`,
+        url: './',
+        data: { type: 'unmuted', username },
+      });
+    } catch (e) {}
     res.json({ ok: true });
   } catch (e) {
     if (e?.code === '42P01') return res.status(503).json({ error: 'Mute storage is not migrated yet. Run npm run db:migrate.' });
@@ -970,6 +1056,15 @@ app.post('/__sb__/auth/warn', express.json(), requireModerator, async (req, res)
       [username, String(reason).trim().slice(0, 500), req.user.username, Date.now(), expiresAt ? Number(expiresAt) : null]
     );
     await recordChange('warnings', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500) });
+    try {
+      await sendPushToUser(username, {
+        title: 'Warning Received',
+        body: `You received a warning from a moderator.${reason ? ' ' + String(reason).trim().slice(0, 200) : ''}`,
+        tag: `safebeef-warn-${username}`,
+        url: './',
+        data: { type: 'warning', username, reason: String(reason).trim().slice(0, 200) },
+      });
+    } catch (e) {}
     res.json({ ok: true, warning });
   } catch (e) {
     res.status(500).json({ error: 'Failed to add warning' });
@@ -982,6 +1077,15 @@ app.post('/__sb__/auth/warnings/:username/clear', requireModerator, async (req, 
   try {
     await neon.execute('DELETE FROM warnings WHERE username = $1', [username]);
     await recordChange('warnings', 'delete', username, req.user.username, { action: 'clear_warnings' });
+    try {
+      await sendPushToUser(username, {
+        title: 'Warnings Cleared',
+        body: 'Your warnings have been cleared by a moderator.',
+        tag: `safebeef-warn-clear-${username}`,
+        url: './',
+        data: { type: 'warnings-cleared', username },
+      });
+    } catch (e) {}
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to clear warnings' });
@@ -1025,6 +1129,16 @@ app.post('/__sb__/auth/freeze', express.json(), requireModerator, async (req, re
       [username, String(reason).trim().slice(0, 500), req.user.username, Date.now()]
     );
     await recordChange('frozen_users', 'create', username, req.user.username, { reason: String(reason).trim().slice(0, 500) });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Frozen',
+        body: `Your SafeBeef account has been frozen.${reason ? ' ' + String(reason).trim().slice(0, 200) : ''}`,
+        tag: `safebeef-freeze-${username}`,
+        requireInteraction: true,
+        url: './',
+        data: { type: 'frozen', username, reason: String(reason).trim().slice(0, 200) },
+      });
+    } catch (e) {}
     res.json({ ok: true, frozen });
   } catch (e) {
     res.status(500).json({ error: 'Failed to freeze user' });
@@ -1038,6 +1152,15 @@ app.post('/__sb__/auth/unfreeze', express.json(), requireModerator, async (req, 
   try {
     await neon.execute('DELETE FROM frozen_users WHERE username = $1', [username]);
     await recordChange('frozen_users', 'delete', username, req.user.username, { action: 'unfreeze' });
+    try {
+      await sendPushToUser(username, {
+        title: 'Account Unfrozen',
+        body: 'Your SafeBeef account access has been restored.',
+        tag: `safebeef-unfreeze-${username}`,
+        url: './',
+        data: { type: 'unfrozen', username },
+      });
+    } catch (e) {}
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: 'Failed to unfreeze user' });
@@ -1383,6 +1506,50 @@ app.get('/__sb__/ip-ban/check-self', async (req, res) => {
 // ---------------------------------------------------------------------------
 // Push Notifications
 // ---------------------------------------------------------------------------
+async function sendPushToSubscriptions(subscriptions, payload) {
+  if (!vapidKeys) return { sent: 0, failed: 0, error: 'VAPID keys not configured' };
+  const webpush = require('web-push');
+  webpush.setVapidDetails(
+    'mailto:safe@beef.local',
+    vapidKeys.publicKey,
+    vapidKeys.privateKey
+  );
+  const notification = JSON.stringify({
+    title: payload.title || 'SafeBeef',
+    body: payload.body || 'You have a new notification.',
+    icon: payload.icon || '/manifest.json',
+    badge: payload.badge || '/manifest.json',
+    vibrate: payload.vibrate || [200, 100, 200],
+    tag: payload.tag || 'safebeef',
+    renotify: payload.renotify !== false,
+    requireInteraction: payload.requireInteraction === true,
+    silent: payload.silent === true,
+    url: payload.url || './',
+    data: payload.data || {},
+    actions: payload.actions || [
+      { action: 'open', title: 'Open SafeBeef' },
+      { action: 'close', title: 'Close' },
+    ],
+  });
+  let sent = 0, failed = 0;
+  for (const sub of (subscriptions || [])) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        notification
+      );
+      sent++;
+    } catch (e) {
+      failed++;
+      // Remove invalid/expired subscriptions
+      if (e.statusCode === 404 || e.statusCode === 410) {
+        try { await neon.execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]); } catch (_) {}
+      }
+    }
+  }
+  return { sent, failed };
+}
+
 app.post('/__sb__/push/unsubscribe', express.json(), async (req, res) => {
   const { endpoint } = req.body || {};
   if (!endpoint) return res.status(400).json({ error: 'Endpoint required' });
@@ -1394,12 +1561,41 @@ app.post('/__sb__/push/unsubscribe', express.json(), async (req, res) => {
   }
 });
 
-app.post('/__sb__/push/test', requireModerator, (req, res) => {
-  res.json({ ok: true, sent: 0 });
+app.post('/__sb__/push/test', requireModerator, async (req, res) => {
+  const { username } = req.body || {};
+  const target = username || req.user.username;
+  try {
+    const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [target]);
+    const result = await sendPushToSubscriptions(subs, {
+      title: 'SafeBeef — Test Notification',
+      body: 'Push notifications are working!',
+      type: 'info',
+      tag: 'safebeef-test',
+    });
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to send test push: ' + e.message });
+  }
 });
 
-app.post('/__sb__/push/send', express.json(), requireModerator, (req, res) => {
-  res.json({ ok: true, sent: 0 });
+app.post('/__sb__/push/send', express.json(), requireModerator, async (req, res) => {
+  const { username, title, body, type, tag, url, data } = req.body || {};
+  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (!title && !body) return res.status(400).json({ error: 'Title or body required' });
+  try {
+    const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [username]);
+    const result = await sendPushToSubscriptions(subs, {
+      title: title || 'SafeBeef',
+      body: body || 'You have a new notification.',
+      type: type || 'info',
+      tag: tag || 'safebeef',
+      url: url || './',
+      data: data || {},
+    });
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to send push: ' + e.message });
+  }
 });
 
 app.get('/__sb__/push/subscriptions', async (req, res) => {
