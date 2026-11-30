@@ -99,7 +99,7 @@
   <div class="topbar-center">
     <div class="topbar-stats">
       <div class="stat-chip hooked" title="Hooked target" id="hookedChip"><span class="stat-icon">🎣</span><span class="stat-value" id="hookedBadge" style="color:var(--color-text-muted)">none</span></div>
-      <div class="stat-chip online" title="Online users"><span class="stat-icon">🌐</span><span class="stat-value cyan" id="onlineCount">0</span></div>
+      <div class="stat-chip online" title="Online users" id="onlineChip"><span class="stat-icon online-dot">🌐</span><span class="stat-value cyan" id="onlineCount">0</span><span class="stat-value online" id="onlineLabel" style="font-size:9.5px;opacity:.9;margin-left:6px">online</span></div>
       <div data-sb-clock title="Local time"></div>
     </div>
   </div>
@@ -168,6 +168,7 @@
       <div class="hook-empty" id="hookEmpty">
         <div class="hook-empty-visual" aria-hidden="true">
           <span class="hook-empty-ring"></span>
+          <span class="hook-empty-ring"></span>
           <span class="hook-empty-orbit"></span>
           <span class="hook-empty-icon">🎯</span>
         </div>
@@ -230,7 +231,7 @@
         <span class="m-header-icon">🎣</span>
         <div class="m-header-text"><h2>Hook Control</h2><span class="m-header-sub">Target management</span></div>
       </div>
-      <span class="m-badge is-amber"><span class="m-dot"></span><b id="hookCountM">0</b></span>
+      <span class="m-badge is-amber"><span class="m-dot"></span><b id="hookCountM">0</b><span style="font-size:9px;opacity:.8;margin-left:4px">online</span></span>
     </div>
     <div class="m-scroll" id="hookPanelM" style="flex:1;overflow-y:auto;padding:var(--space-3);"></div>
     <div class="m-section">

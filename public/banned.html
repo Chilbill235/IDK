@@ -258,6 +258,22 @@
     wireActions();
     startCountdown();
     loadAppeals();
+
+    // Show a prominent ban toast notification with appeal action
+    try {
+      if (typeof window.toast?.ban === 'function') {
+        window.toast.ban({
+          title: permanent ? 'Account Permanently Banned' : 'Account Temporarily Suspended',
+          msg: entry.reason || 'Your access has been restricted by a moderator.',
+          reason: entry.reason,
+          banId: state.banId,
+          expiresAt: permanent ? null : entry.expiresAt,
+          permanent,
+          onAppeal: () => openAppeal(),
+          dur: permanent ? 0 : 15000,
+        });
+      }
+    } catch (_) {}
   }
 
   function renderRestored(previousMode = 'account') {

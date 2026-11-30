@@ -123,7 +123,7 @@
       } catch (e) {
         console.warn('[live] polling failed:', e);
       }
-    }, 3000);
+    }, 2000);
   }
 
   function stopLivePolling() {

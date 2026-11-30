@@ -633,6 +633,36 @@
     if (e.key === 'Escape' && activeToasts.length) activeToasts[activeToasts.length - 1].close();
   });
 
+  /* Ban-focused toast with appeal + OK actions */
+  toast.ban = function (opts = {}) {
+    const {
+      title = 'Account Restricted',
+      msg = 'Your account access has been restricted.',
+      reason = '',
+      banId = '',
+      expiresAt = null,
+      permanent = false,
+      onAppeal,
+      dur = 0,
+    } = opts;
+    const actions = [
+      { label: 'Appeal', primary: true, onClick: () => { try { onAppeal?.(); } catch (_) {} } },
+    ];
+    if (banId) actions.push({ label: 'Copy Ref', onClick: () => { try { navigator.clipboard?.writeText(banId); toast({ title: 'Copied', msg: 'Ban reference copied', type: 'success', dur: 2000 }); } catch (_) {} } });
+    actions.push({ label: 'OK', closeOnClick: true });
+    const detailLines = [];
+    if (reason) detailLines.push(reason);
+    if (!permanent && expiresAt) detailLines.push(`Expires: ${new Date(Number(expiresAt)).toLocaleString()}`);
+    if (permanent) detailLines.push('Permanent restriction');
+    return toast({
+      title,
+      msg: detailLines.length ? `${msg}\n${detailLines.join(' · ')}` : msg,
+      type: 'danger',
+      dur,
+      actions,
+    });
+  };
+
   // Reposition container on resize so toasts always appear in the best spot
   let resizeTimer = null;
   window.addEventListener('resize', () => {

@@ -42,6 +42,17 @@
     try { sessionStorage.setItem('sb26_hooked', JSON.stringify(s.hooked)); } catch (e) {}
     log(`<span style="color:var(--amber-2)">HOOK</span> @${username}`);
     toast('Target hooked', '@' + username, 'success', 2200);
+    // Flash the row and badge for instant feedback
+    try {
+      const row = document.querySelector(`.hook-user-row[data-username="${esc(username)}"]`);
+      if (row) {
+        row.classList.add('hooked');
+        row.style.transform = 'scale(1.03)';
+        setTimeout(() => { row.style.transform = ''; }, 200);
+      }
+      const badge = document.getElementById('hookedBadge');
+      if (badge) { badge.style.transform = 'scale(1.3)'; badge.style.color = 'var(--color-amber-2)'; setTimeout(() => { badge.style.transform = ''; }, 300); }
+    } catch (e) {}
     renderHookPanel();
     addHookLogEntry({
       type: 'hook',
@@ -60,6 +71,13 @@
     try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
     log('<span style="color:var(--muted)">HOOK</span> target cleared');
     toast('Unhooked', 'No active target', 'warn', 1800);
+    // Flash the badge for instant feedback
+    try {
+      const badge = document.getElementById('hookedBadge');
+      if (badge) { badge.style.transform = 'scale(1.3)'; setTimeout(() => { badge.style.transform = ''; }, 300); }
+      const chip = document.getElementById('hookedChip');
+      if (chip) { chip.style.transform = 'scale(1.05)'; setTimeout(() => { chip.style.transform = ''; }, 300); }
+    } catch (e) {}
     renderHookPanel();
     if (prev && me) {
       addHookLogEntry({ type: 'unhook', text: `Unhooked @${prev}`, target: prev, from: me.username, to: prev });
@@ -197,7 +215,7 @@
       ? `<div class="hook-list-empty">No hookable users online</div>`
       : hookable.map(z => `
         <div class="hook-user-row ${z.username === hooked ? 'hooked' : ''}" data-username="${esc(z.username)}">
-          <div class="hook-user-avatar" style="background:${esc(z.color)}">${face(z)}</div>
+          <div class="hook-user-avatar online-ring" style="background:${esc(z.color)}">${face(z)}</div>
           <div class="hook-user-info">
             <div class="hook-user-name">${esc(z.display || z.username)}</div>
             <div class="hook-user-uname">@${esc(z.username)}</div>

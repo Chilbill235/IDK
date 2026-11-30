@@ -637,14 +637,14 @@ async function refreshPresence() {
   window.renderConversationList?.();
 }
 window.refreshPresence = refreshPresence;
-setInterval(refreshPresence, 8000);
+setInterval(refreshPresence, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPresence(); });
 setInterval(() => {
   const now = Date.now();
   const before = state.zombies.length;
   state.zombies = state.zombies.filter(z => z.isMe || now - z.lastSeen < 10000);
   if (state.zombies.length !== before) { window.renderHookListV28?.(); window.renderConversationList?.(); updateOnlineCount(); }
-}, 5000);
+}, 3000);
 
 function isUserOnline(username) {
   const u = String(username || '').toLowerCase();

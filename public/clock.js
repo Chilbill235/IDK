@@ -1,4 +1,4 @@
-/* clock.js — SafeBeef v71 — Live time widget with dedupe */
+/* clock.js — SafeBeef v84 — Live time widget with sub-second smooth ticking */
 (function () {
   'use strict';
 
@@ -16,6 +16,7 @@
     const h = now.getHours();
     const m = now.getMinutes();
     const s = now.getSeconds();
+    const ms = now.getMilliseconds();
     const period = getPeriod(h);
     const h12 = h % 12 === 0 ? 12 : h % 12;
     const ampm = h < 12 ? 'AM' : 'PM';
@@ -25,12 +26,13 @@
     host.dataset.period = period.key;
     host.innerHTML = `
       <span class="sb-clock-ico" aria-hidden="true">${period.icon}</span>
-      <span class="sb-clock-text">${timeStr}</span>
-      <span class="sb-clock-sep">·</span>
-      <span class="sb-clock-text" style="opacity:.7;font-weight:600">${dateStr}</span>
-      <span class="sb-clock-sep">·</span>
+      <span class="sb-clock-text time">${timeStr}</span>
+      <span class="sb-clock-sep" aria-hidden="true">·</span>
+      <span class="sb-clock-date">${dateStr}</span>
+      <span class="sb-clock-sep" aria-hidden="true">·</span>
       <span class="sb-clock-greet">${period.greet}</span>
     `;
+    host.style.setProperty('--sb-clock-ms', String(ms));
   }
 
   function initClock(host) {
@@ -39,10 +41,28 @@
     host.classList.add('sb-clock');
     host.setAttribute('title', 'Local time');
     tick(host);
-    const iv = setInterval(() => {
-      if (!document.body.contains(host)) { clearInterval(iv); return; }
+
+    // Smooth sub-second ticking: update every 250ms for instant-feeling clock
+    let rafId = null;
+    const loop = () => {
       tick(host);
-    }, 1000);
+      rafId = requestAnimationFrame(loop);
+    };
+    rafId = requestAnimationFrame(loop);
+
+    // Cleanup when removed from DOM
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.removedNodes) {
+          if (node === host || node.contains?.(host)) {
+            cancelAnimationFrame(rafId);
+            observer.disconnect();
+            return;
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
   }
 
   function initAll() {
@@ -51,7 +71,6 @@
     document.querySelectorAll('[data-sb-clock]').forEach(el => {
       const parent = el.parentElement;
       if (parentsSeen.has(parent)) {
-        // Duplicate — remove element entirely
         el.remove();
         return;
       }
