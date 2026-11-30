@@ -283,6 +283,7 @@ const state = {
   voiceAudioCtx: null, voiceAnalyser: null, voiceData: null, voiceRafId: null, voiceBlobUrl: null,
   recentModules: [], mutedUsers: new Set(), pinnedUsers: new Set(),
   onlineUsers: new Set(),
+  onlineProfiles: new Map(),
   settings: { theme: 'dark', sound: true, notifications: 'all' },
 };
 window.SafeBeef = window.SafeBeef || {};
@@ -605,11 +606,21 @@ async function refreshPresence() {
     const res = await API.getPresence();
     const meName = String((window.ME && window.ME.username) || '').toLowerCase();
     const set = new Set();
+    const profiles = new Map();
     for (const u of (res && res.users) || []) {
       const name = String((u && u.username) || '').toLowerCase();
-      if (name) set.add(name);
+      if (!name) continue;
+      set.add(name);
+      profiles.set(name, {
+        username: u.username,
+        display: u.display_name || u.display || u.username,
+        avatar: u.avatar || '',
+        color: u.color || 'var(--accent, #3ddbd0)',
+        hookable: true,
+      });
     }
     state.onlineUsers = set;
+    state.onlineProfiles = profiles;
   } catch (e) {}
   updateOnlineCount();
   window.renderHookListV28?.();

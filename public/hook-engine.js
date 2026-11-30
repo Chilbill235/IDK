@@ -81,7 +81,15 @@
     }
     const chip = document.getElementById('hookedChip');
     if (chip) chip.title = s.hooked ? `Hooked: @${s.hooked.username}` : 'Hooked target: none';
-    const count = (s.zombies || []).filter(z => !z.isMe && z.hookable !== false).length;
+    const meName = String((window.Auth?.current()?.username) || '').toLowerCase();
+    const names = new Set();
+    for (const z of (s.zombies || [])) {
+      if (!z.isMe && z.hookable !== false && z.username) names.add(String(z.username).toLowerCase());
+    }
+    for (const key of ((s.onlineProfiles || new Map()).keys())) {
+      if (key !== meName) names.add(key);
+    }
+    const count = names.size;
     ['hookCount', 'hookCountM'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.textContent = String(count);
@@ -132,8 +140,20 @@
     const s = state();
     const zombies = s.zombies || [];
     const me = window.Auth?.current();
+    const meName = String(me?.username || '').toLowerCase();
     const hooked = s.hooked?.username;
-    const hookable = zombies.filter(z => !z.isMe && z.hookable !== false && z.username !== me?.username);
+    // Union of same-browser tabs (zombies) and real server presence so the
+    // hooks tab shows everyone online, not just other tabs of this browser.
+    const byName = new Map();
+    for (const z of zombies) {
+      if (z.isMe || z.hookable === false || !z.username) continue;
+      byName.set(String(z.username).toLowerCase(), z);
+    }
+    for (const [key, p] of (s.onlineProfiles || new Map())) {
+      if (key === meName || byName.has(key)) continue;
+      byName.set(key, p);
+    }
+    const hookable = Array.from(byName.values()).filter(z => String(z.username).toLowerCase() !== meName && z.hookable !== false);
     const html = !hookable.length
       ? `<div class="hook-list-empty">No hookable users online</div>`
       : hookable.map(z => `
