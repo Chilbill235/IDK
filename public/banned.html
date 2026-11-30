@@ -138,6 +138,7 @@
     return {
       id: row.id,
       target: row.reported,
+      reporter: row.reporter,
       reason: markerAt >= 0 ? reason.slice(0, markerAt) : reason,
       decisionReason: markerAt >= 0 ? reason.slice(markerAt + RESPONSE_MARKER.length) : '',
       status: row.status || 'pending',
@@ -328,9 +329,16 @@
       // ban id). A stale approved/denied appeal from an earlier ban must never
       // appear on a new restriction the user didn't appeal.
       const currentBan = state.banId;
+      const viewer = String(state.username || '').toLowerCase();
       state.appeals = (result.appeals || [])
         .map(normalizeAppeal)
-        .filter((appeal) => appeal.target === targetForState() && appeal.banRef && appeal.banRef === currentBan)
+        .filter((appeal) => {
+          // Must be the viewer's own appeal (never a moderator's view of someone
+          // else's), tied to this exact restriction. This prevents a never-
+          // appealed account from ever seeing an "accepted" banner.
+          if (viewer && String(appeal.reporter || '').toLowerCase() !== viewer) return false;
+          return appeal.target === targetForState() && appeal.banRef && appeal.banRef === currentBan;
+        })
         .sort((a, b) => b.createdAt - a.createdAt);
       renderAppealStatus();
     } catch (_) {}
