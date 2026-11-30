@@ -1802,6 +1802,29 @@ app.post('/__sb__/hooks/logs', express.json(), async (req, res) => {
   }
 });
 
+// Cross-device module dispatch: enqueue a command for a target user. The target
+// picks it up on its next /changes poll (table_name = 'hook_commands') and runs
+// it locally. This is what makes users on other devices hookable, not just
+// other tabs of the same browser.
+app.post('/__sb__/hooks/dispatch', express.json(), async (req, res) => {
+  const body = req.body || {};
+  const target = String(body.target || '').toLowerCase().trim();
+  const moduleId = String(body.moduleId || '').trim();
+  const from = req.user.username;
+  if (!target || !moduleId) return res.status(400).json({ error: 'target and moduleId are required' });
+  if (target === String(from).toLowerCase()) return res.status(400).json({ error: 'You cannot target yourself' });
+  const config = body.config && typeof body.config === 'object' ? body.config : {};
+  const moduleName = String(body.moduleName || moduleId).slice(0, 80);
+  try {
+    const exists = await neon.queryOne('SELECT username FROM users WHERE username = $1', [target]);
+    if (!exists) return res.status(404).json({ error: 'Target user not found' });
+    await recordChange('hook_commands', 'create', target, from, { moduleId, moduleName, config });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to dispatch module' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // User Preferences
 // ---------------------------------------------------------------------------

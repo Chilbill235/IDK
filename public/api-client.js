@@ -418,6 +418,10 @@
     return request('POST', '/hooks/logs', data);
   }
 
+  async function dispatchModule(data) {
+    return request('POST', '/hooks/dispatch', data);
+  }
+
   // ---- User Preferences (new endpoints needed) ----
   async function getUserPrefs(username) {
     return request('GET', '/user/prefs', null, { username });
@@ -512,6 +516,7 @@
     createAppeal,
     getHookLogs,
     addHookLog,
+    dispatchModule,
     getUserPrefs,
     saveUserPrefs,
     getPaneSettings,

@@ -87,6 +87,11 @@
                 } catch (e) {}
               } else if (t === 'frozen_users' && change.op === 'create') {
                 try { window.toast?.({ title: 'Account frozen', msg: meta.reason || 'A moderator froze your account.', type: 'error', dur: 6000 }); } catch (e) {}
+              } else if (t === 'hook_commands' && change.op === 'create' && meta.moduleId) {
+                // A module was dispatched to us from another device — run it.
+                try {
+                  window.handleRemoteModule?.({ moduleId: meta.moduleId, config: meta.config || {}, target: change.record_id, from: change.username });
+                } catch (e) {}
               }
             }
           }

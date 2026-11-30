@@ -19,8 +19,11 @@
       toast('Cannot hook yourself', 'Pick another user', 'warn');
       return;
     }
-    const target = s.zombies.find(z => z.username === username && !z.isMe && z.hookable !== false);
-    if (!target) {
+    const key = String(username).toLowerCase();
+    const zombie = s.zombies.find(z => z.username === username && !z.isMe && z.hookable !== false);
+    const profile = (s.onlineProfiles || new Map()).get(key);
+    const target = zombie || profile;
+    if (!target || target.hookable === false) {
       toast('Not online', `@${username} is not connected`, 'warn');
       return;
     }
@@ -29,11 +32,11 @@
 
     s.hooked = {
       username: u.username,
-      display: u.display,
+      display: u.display || target.display,
       avatar: u.avatar,
-      avatarImage: u.avatar_image || u.avatarImage || '',
-      color: u.color,
-      tabId: target.tabId,
+      avatarImage: u.avatar_image || u.avatarImage || target.avatarImage || '',
+      color: u.color || target.color,
+      tabId: zombie ? zombie.tabId : null,
     };
 
     try { sessionStorage.setItem('sb26_hooked', JSON.stringify(s.hooked)); } catch (e) {}
@@ -209,8 +212,15 @@
   function recheckHook() {
     const s = state();
     const zs = s.zombies || [];
+    const profiles = s.onlineProfiles || new Map();
+    const stillOnline = (username) => {
+      const key = String(username).toLowerCase();
+      if (zs.some(z => z.username === username && !z.isMe && z.hookable !== false)) return true;
+      const p = profiles.get(key);
+      return !!(p && p.hookable !== false);
+    };
     if (s.hooked) {
-      if (zs.length && !zs.some(z => z.tabId === s.hooked.tabId)) {
+      if (!stillOnline(s.hooked.username)) {
         const name = s.hooked.username;
         s.hooked = null;
         try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
@@ -223,11 +233,14 @@
     try { stored = JSON.parse(sessionStorage.getItem('sb26_hooked') || 'null'); } catch (e) {}
     if (!stored || !stored.username) return;
     const z = zs.find(x => x.username === stored.username && !x.isMe && x.hookable !== false);
-    if (z) {
-      s.hooked = { username: z.username, display: z.display, avatar: z.avatar, avatarImage: z.avatarImage || '', color: z.color, tabId: z.tabId };
+    const p = profiles.get(String(stored.username).toLowerCase());
+    const src = z || p;
+    if (src) {
+      s.hooked = { username: src.username, display: src.display, avatar: src.avatar, avatarImage: src.avatarImage || '', color: src.color, tabId: z ? z.tabId : null };
       renderHookPanel();
-      toast('Hook restored', '@' + z.username, 'success', 2000);
-    } else if (zs.length) {
+      toast('Hook restored', '@' + src.username, 'success', 2000);
+    } else if (zs.length || profiles.size) {
+      // We have presence data and the user is in neither list — truly gone.
       try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
     }
   }
@@ -281,28 +294,42 @@
       toast('No target hooked', 'Hook a user first', 'warn');
       return false;
     }
-    const channel = window.SafeBeef?.appChannel;
-    if (!channel) {
-      toast('No channel', 'BroadcastChannel unavailable', 'error');
-      return false;
-    }
     const mod = (window.MODULE_REGISTRY || []).find(m => m.id === moduleId);
     if (!mod) { toast('Module not found', moduleId, 'error'); return false; }
-    const target = (s.zombies || []).find(z => z.tabId === s.hooked.tabId);
-    if (!target) {
-      toast('Target offline', `@${s.hooked.username} is no longer connected`, 'warn', 2600);
-      return false;
-    }
     const sender = window.Auth.current();
-    const payload = {
-      type: 'execute-module',
-      moduleId,
-      config: config || {},
-      target: s.hooked.username,
-      targetTabId: s.hooked.tabId,
-      from: sender?.username || 'unknown',
-    };
-    channel.postMessage(payload);
+    const localTarget = s.hooked.tabId
+      ? (s.zombies || []).find(z => z.tabId === s.hooked.tabId && !z.isMe)
+      : null;
+
+    if (localTarget) {
+      const channel = window.SafeBeef?.appChannel;
+      if (!channel) {
+        toast('No channel', 'BroadcastChannel unavailable', 'error');
+        return false;
+      }
+      channel.postMessage({
+        type: 'execute-module',
+        moduleId,
+        config: config || {},
+        target: s.hooked.username,
+        targetTabId: s.hooked.tabId,
+        from: sender?.username || 'unknown',
+      });
+    } else {
+      // No local tab for this target — it's online on another device. Queue the
+      // command on the server; the target runs it on its next /changes poll.
+      if (typeof API?.dispatchModule !== 'function') {
+        toast('Unavailable', 'Cross-device dispatch not available', 'error');
+        return false;
+      }
+      API.dispatchModule({
+        target: s.hooked.username,
+        moduleId,
+        moduleName: mod.name,
+        config: config || {},
+      }).catch(err => toast('Dispatch failed', err.message || 'Could not reach target', 'error'));
+    }
+
     toast('Module sent', mod.name + ' → @' + s.hooked.username, 'success', 2000);
     addHookLogEntry({ type: 'attack', text: `Launched ${mod.name}`, target: s.hooked.username, moduleId, moduleName: mod.name, config, from: sender?.username, to: s.hooked.username });
     return true;
