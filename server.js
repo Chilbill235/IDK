@@ -1143,16 +1143,20 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
   let cleanFp = normalizeFingerprint(body.fingerprint);
   const targetUser = String(body.username || '').trim();
   const allowSelf = body.allowSelf === true;
-  const wantsDevice = mode === 'device' || mode === 'both' || (!mode && !!cleanFp);
-  const wantsNetwork = mode === 'ip' || mode === 'both' || (!mode && !!cleanIp && !cleanFp) || (!mode && !!cleanIp && !!cleanFp);
+  const wantsNetwork = mode === 'ip' || mode === 'both' || (!mode && !!cleanIp);
+  let wantsDevice = mode === 'device' || mode === 'both' || (!mode && !!cleanFp);
 
-  if ((mode && wantsDevice && !cleanFp) || (mode === 'device' && targetUser)) {
-    const device = await lookupUserDevice(targetUser || body.username);
+  // Auto-include the target account's last-known device signature (and IP) so a
+  // Network-tab ban also pins their hardware. The device field is hidden in the
+  // Network tab; the signature is attached here server-side only.
+  if (targetUser && !cleanFp) {
+    const device = await lookupUserDevice(targetUser);
     if (device) {
       if (!cleanFp) cleanFp = normalizeFingerprint(device.last_fingerprint);
       if (!cleanIp) cleanIp = normalizeIp(device.last_ip);
     }
   }
+  if (cleanFp) wantsDevice = true;
   if (mode === 'device') cleanIp = '';
   if (!wantsNetwork) cleanIp = '';
   if (!wantsDevice) cleanFp = '';
@@ -1362,10 +1366,13 @@ function recordUserDevice(username, ip, fingerprint) {
 
 app.get('/__sb__/ip-ban/check-self', async (req, res) => {
   const ip = req.clientIp || clientIp(req);
-  const fingerprint = req.clientFp || normalizeFingerprint(req.headers['x-sb-fp']);
+  // Prefer the client's real device id (X-SB-Fp); fall back to a stable
+  // server-derived signature so the field is never null for diagnostics.
+  const fingerprint = req.clientFp || normalizeFingerprint(req.headers['x-sb-fp']) || deriveRequestFingerprint(req);
   res.set('Cache-Control', 'no-store');
   try {
-    const ban = (await activeIpBan(ip)) || (fingerprint ? await activeHardwareBan(fingerprint) : null);
+    const deviceBan = req.clientFp ? await activeHardwareBan(req.clientFp) : null;
+    const ban = (await activeIpBan(ip)) || deviceBan;
     res.json({ ok: true, ip, fingerprint: fingerprint || null, banned: !!ban, ban: ban || null, entry: ban || null });
   } catch (e) {
     console.warn('[ip-ban] check failed:', e.message);
@@ -1646,6 +1653,23 @@ function clientIp(req) {
   }
   const fallback = normalizeIp(req.ip || req.socket?.remoteAddress);
   return fallback && validIp(fallback) ? fallback : 'unknown';
+}
+
+// Server-side device fingerprint fallback for diagnostics (e.g. a raw
+// /ip-ban/check-self hit with no X-SB-Fp header). This is NOT used for ban
+// enforcement — only to keep the check-self response informative. It is stable
+// for a given client's request headers.
+function deriveRequestFingerprint(req) {
+  const h = req.headers || {};
+  const material = [
+    String(h['user-agent'] || ''),
+    String(h['accept-language'] || ''),
+    String(h['sec-ch-ua'] || ''),
+    String(h['sec-ch-ua-platform'] || ''),
+    String(h['sec-ch-ua-mobile'] || ''),
+    String(h['accept'] || ''),
+  ].join('|');
+  return crypto.createHash('sha256').update(material).digest('hex').slice(0, 32);
 }
 
 app.get('/__sb__/appeals', async (req, res) => {
