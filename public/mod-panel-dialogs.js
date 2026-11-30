@@ -1582,9 +1582,10 @@
           ...(isSelf ? { allowSelf: true } : {}),
         });
         const target = mode === 'device' ? `device ${fingerprint.slice(0, 8)}…` : mode === 'both' ? `${ip} + device` : ip;
+        const acctNote = result && result.accountBan ? ` · @${result.accountBan.username} account also banned` : '';
         notify({
           title: 'Ban applied',
-          msg: isSelf ? 'Clear ip_bans in the Neon database to undo this.' : `${target} · ${duration.label}`,
+          msg: isSelf ? 'Clear ip_bans in the Neon database to undo this.' : `${target} · ${duration.label}${acctNote}`,
           type: 'error',
           dur: isSelf ? 6000 : undefined,
         });

@@ -1169,6 +1169,14 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
   if (!cleanFp && (mode === 'device' || mode === 'both')) {
     return res.status(400).json({ error: 'No device ID is known for that account yet. Ask them to sign in once, or paste their device ID.' });
   }
+  // Validate an account-sticky target up front, before any row is written, so a
+  // protected target (owner/admin) rejects the whole request cleanly.
+  const uname = targetUser.replace(/^@/, '').trim();
+  let stickyTarget = null;
+  if (uname && uname.toLowerCase() !== String(req.user.username).toLowerCase()) {
+    stickyTarget = await validateModerationTarget(req, res, uname);
+    if (!stickyTarget) return;
+  }
   try {
     const ban = await neon.queryOne(
       `WITH cleared AS (
@@ -1185,7 +1193,24 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
     if (cleanIp) ipBanCache.delete(cleanIp);
     if (cleanFp) fpBanCache.delete(cleanFp);
     await recordChange('ip_bans', 'create', cleanIp || cleanFp, req.user.username, { ip: cleanIp || null, fingerprint: cleanFp || null, reason: reason.slice(0, 500) });
-    res.json({ ok: true, ban });
+    // Account-sticky: when a target account is named, also ban that account with
+    // the same scope, so the restriction follows the user even if their address
+    // changes family (IPv4 <-> IPv6 rotation). Pure IP/device bans with no target
+    // stay standalone. Self-bans are skipped (handled by allowSelf above).
+    let accountBan = null;
+    if (stickyTarget) {
+      accountBan = await neon.queryOne(
+        `WITH cleared AS (
+           UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true
+         )
+         INSERT INTO bans (username, reason, is_permanent, expires_at, banned_by, is_active, created_at)
+         VALUES ($1, $2, $3, $4, $5, true, $6)
+         RETURNING *`,
+        [stickyTarget.username, reason.slice(0, 500), permanent, permanent ? null : Date.now() + duration, req.user.username, Date.now()]
+      );
+      await recordChange('bans', 'create', stickyTarget.username, req.user.username, { reason: reason.slice(0, 500), permanent, via: 'ip-ban' });
+    }
+    res.json({ ok: true, ban, accountBan });
   } catch (e) {
     console.error('[ip-ban] ban failed:', e.message);
     res.status(500).json({ error: 'Failed to ban' });

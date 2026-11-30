@@ -1820,3 +1820,39 @@ html { -webkit-text-size-adjust: 100%; }
   .pv2-stats { grid-template-columns: repeat(2, 1fr); }
   .pv2-hero { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------------------------------------------------------------------------
+   Mobile profile popup — single-column scroll + compact hero (final overrides)
+   The inline overflow:hidden on .settings-body used to block scrolling and
+   collapse the tab body; here the whole panel scrolls as one column and the
+   oversized hero is shrunk so every field stays reachable and readable.
+   --------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  .settings-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 0 0 calc(var(--space-6) + var(--safe-bottom));
+  }
+  .pv2-body {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding: 14px 14px 8px;
+  }
+  .pv2-standing { max-height: none; overflow: visible; }
+  .pv2-hero { padding: 14px 14px 12px; }
+  .pv2-avatar { width: 60px; height: 60px; margin-bottom: 8px; border-width: 3px; font-size: 26px; }
+  .pv2-display { font-size: var(--font-size-xl); }
+  .pv2-bio { margin-top: 8px; }
+  .pv2-status-row, .pv2-badges { margin-top: 8px; }
+  .pv2-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pv2-stat { padding: 8px 4px; }
+  .pv2-stat-val { font-size: var(--font-size-base); }
+  .profile-panel-v2 .mod-dialog-foot { padding-bottom: calc(var(--space-3) + var(--safe-bottom)); }
+}
+@media (max-width: 420px) {
+  .pv2-stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .pv2-hero { flex-direction: column; align-items: flex-start; text-align: left; }
+  .pv2-display, .pv2-status-row, .pv2-badges { justify-content: flex-start; }
+}
