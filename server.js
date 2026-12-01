@@ -35,11 +35,91 @@ async function recordChange(table, op, recordId, username, meta) {
   }
 }
 
+/* Action buttons shown on the OS notification itself, chosen by event type.
+   Keep to two — that is the limit on most push implementations — and always
+   include a dismiss option so users can clear alerts without opening the app. */
+function pushActionSet(type) {
+  switch (type) {
+    case 'chat':
+      return [
+        { action: 'reply', type: 'text', title: 'Reply', placeholder: 'Type a reply…' },
+        { action: 'open', title: 'Open chat' },
+      ];
+    case 'banned':
+    case 'muted':
+    case 'frozen':
+    case 'kicked':
+      return [
+        { action: 'appeal', title: 'Appeal' },
+        { action: 'open', title: 'View details' },
+      ];
+    case 'warning':
+      return [
+        { action: 'open', title: 'View warning' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ];
+    default:
+      return [
+        { action: 'open', title: 'Open SafeBeef' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ];
+  }
+}
+
+/* Accept only well-formed, browser-legal actions (max 2, short strings). */
+function normalizePushActions(actions) {
+  if (!Array.isArray(actions)) return null;
+  const clean = actions
+    .filter(a => a && typeof a.action === 'string' && a.action.trim())
+    .slice(0, 2)
+    .map(a => {
+      const out = {
+        action: String(a.action).trim().slice(0, 64),
+        title: String(a.title || 'Action').trim().slice(0, 40),
+      };
+      if (String(a.type).toLowerCase() === 'text') {
+        out.type = 'text';
+        out.placeholder = String(a.placeholder || 'Reply…').trim().slice(0, 64);
+      }
+      return out;
+    });
+  return clean.length ? clean : null;
+}
+
+/* Build the JSON payload every sender shares, so server-side events, moderator
+   sends and the test button all carry the same fields (including actions). */
+function buildPushPayload(payload = {}) {
+  const type = payload.type || payload.data?.type || 'info';
+  return JSON.stringify({
+    title: payload.title || 'SafeBeef',
+    body: payload.body || 'You have a new notification.',
+    icon: payload.icon || '/favicon.ico',
+    badge: payload.badge || '/favicon.ico',
+    vibrate: payload.vibrate || [200, 100, 200],
+    tag: payload.tag || 'safebeef',
+    renotify: payload.renotify !== false,
+    requireInteraction: payload.requireInteraction === true,
+    silent: payload.silent === true,
+    url: payload.url || './',
+    type,
+    data: payload.data || {},
+    actions: normalizePushActions(payload.actions) || pushActionSet(type),
+  });
+}
+
+/* 401/403 mean the subscription was minted against a different VAPID key (e.g.
+   the server restarted with regenerated keys) and 404/410 that the endpoint is
+   gone. None of those can ever deliver again, so drop them instead of retrying
+   forever. The client re-subscribes on its next visit. */
+function isDeadPushSubscription(statusCode) {
+  return [401, 403, 404, 410].includes(statusCode);
+}
+
 /* Best-effort push notification to a user's subscriptions. Never blocks or
    fails the caller. Intended for moderation events (bans, mutes, warns,
    freezes) so users get notified even when the tab is closed. */
 async function sendPushToUser(username, payload) {
-  if (!vapidKeys) return;
+  if (!vapidKeys || !username) return;
   try {
     const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [
       username,
@@ -47,43 +127,60 @@ async function sendPushToUser(username, payload) {
     if (!subs || !subs.length) return;
     const webpush = require('web-push');
     webpush.setVapidDetails(VAPID_SUBJECT, vapidKeys.publicKey, vapidKeys.privateKey);
-    const notification = JSON.stringify({
-      title: payload.title || 'SafeBeef',
-      body: payload.body || 'You have a new notification.',
-      icon: payload.icon || '/favicon.ico',
-      badge: payload.badge || '/favicon.ico',
-      vibrate: payload.vibrate || [200, 100, 200],
-      tag: payload.tag || 'safebeef',
-      renotify: payload.renotify !== false,
-      requireInteraction: payload.requireInteraction === true,
-      silent: payload.silent === true,
-      url: payload.url || './',
-      data: payload.data || {},
-      actions: payload.actions || [
-        { action: 'open', title: 'Open SafeBeef' },
-        { action: 'close', title: 'Close' },
-      ],
-    });
+    const notification = buildPushPayload(payload);
+    // Chats are only useful for a day; moderation events stay queued a week so
+    // a phone that was offline still sees them when it reconnects.
+    const ttl = Number(payload.ttl) > 0 ? Number(payload.ttl) : payload.type === 'chat' ? 86400 : 604800;
     const results = await Promise.allSettled(
       subs.map(sub =>
         webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           notification,
-          { timeout: 4000 },
+          { timeout: 4000, TTL: ttl, urgency: payload.urgency || 'normal' },
         ),
       ),
     );
     await Promise.all(
-      results.map((r, i) =>
-        r.status === 'rejected' && [404, 410].includes(r.reason?.statusCode)
-          ? neon
-              .execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [subs[i].endpoint])
-              .catch(() => {})
-          : null,
-      ),
+      results.map((r, i) => {
+        if (r.status === 'fulfilled') {
+          return neon
+            .execute('UPDATE push_subscriptions SET last_used_at = $2 WHERE endpoint = $1', [
+              subs[i].endpoint,
+              Date.now(),
+            ])
+            .catch(() => {});
+        }
+        if (isDeadPushSubscription(r.reason?.statusCode)) {
+          return neon
+            .execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [subs[i].endpoint])
+            .catch(() => {});
+        }
+        return null;
+      }),
     );
   } catch (e) {
     console.error('[push] sendPushToUser failed:', e.message);
+  }
+}
+
+/* Fan a notification out to every moderator/admin/owner who has push enabled.
+   Used for new reports and appeals so staff hear about them with the app closed. */
+async function notifyModerators(payload, excludeUsername) {
+  if (!vapidKeys) return;
+  try {
+    const mods = await neon.query(
+      `SELECT username FROM users
+       WHERE lower(role) IN ('owner', 'admin', 'mod')
+          OR lower(username) IN ('owner', 'admin', 'mod')`,
+    );
+    const target = String(excludeUsername || '').toLowerCase();
+    await Promise.allSettled(
+      (mods || [])
+        .filter(m => String(m.username).toLowerCase() !== target)
+        .map(m => sendPushToUser(m.username, payload)),
+    );
+  } catch (e) {
+    console.error('[push] notifyModerators failed:', e.message);
   }
 }
 
@@ -3193,23 +3290,8 @@ async function sendPushToSubscriptions(subscriptions, payload) {
   if (!vapidKeys) return { sent: 0, failed: 0, error: 'VAPID keys not configured' };
   const webpush = require('web-push');
   webpush.setVapidDetails(VAPID_SUBJECT, vapidKeys.publicKey, vapidKeys.privateKey);
-  const notification = JSON.stringify({
-    title: payload.title || 'SafeBeef',
-    body: payload.body || 'You have a new notification.',
-    icon: payload.icon || '/favicon.ico',
-    badge: payload.badge || '/favicon.ico',
-    vibrate: payload.vibrate || [200, 100, 200],
-    tag: payload.tag || 'safebeef',
-    renotify: payload.renotify !== false,
-    requireInteraction: payload.requireInteraction === true,
-    silent: payload.silent === true,
-    url: payload.url || './',
-    data: payload.data || {},
-    actions: payload.actions || [
-      { action: 'open', title: 'Open SafeBeef' },
-      { action: 'close', title: 'Close' },
-    ],
-  });
+  const notification = buildPushPayload(payload);
+  const ttl = Number(payload.ttl) > 0 ? Number(payload.ttl) : 604800;
   let sent = 0,
     failed = 0;
   for (const sub of subscriptions || []) {
@@ -3217,13 +3299,20 @@ async function sendPushToSubscriptions(subscriptions, payload) {
       await webpush.sendNotification(
         { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
         notification,
-        { timeout: 4000 },
+        { timeout: 4000, TTL: ttl, urgency: payload.urgency || 'normal' },
       );
       sent++;
+      try {
+        await neon.execute('UPDATE push_subscriptions SET last_used_at = $2 WHERE endpoint = $1', [
+          sub.endpoint,
+          Date.now(),
+        ]);
+      } catch (_) {}
     } catch (e) {
       failed++;
-      // Remove invalid/expired subscriptions
-      if (e.statusCode === 404 || e.statusCode === 410) {
+      // Remove subscriptions that can never deliver again (expired or minted
+      // against an old VAPID key).
+      if (isDeadPushSubscription(e.statusCode)) {
         try {
           await neon.execute('DELETE FROM push_subscriptions WHERE endpoint = $1', [sub.endpoint]);
         } catch (_) {}
@@ -3247,6 +3336,67 @@ app.post('/__sb__/push/unsubscribe', express.json(), async (req, res) => {
   }
 });
 
+/* Inline reply sent straight from a chat notification's text action while the
+   app is closed. Mirrors the chat send route's restrictions so replying from a
+   notification can't bypass mutes, blocks, slow mode or auto-moderation. */
+app.post('/__sb__/push/reply', express.json(), requireWritable, async (req, res) => {
+  const to = String(req.body?.to || '').trim();
+  const text = String(req.body?.text || '')
+    .trim()
+    .slice(0, 2000);
+  const from = req.user.username;
+  if (!to || !text) return res.status(400).json({ error: 'Recipient and message required' });
+  if (to === from) return res.status(400).json({ error: 'Choose another recipient' });
+  try {
+    const recipient = await neon.queryOne('SELECT username FROM users WHERE username = $1', [to]);
+    if (!recipient) return res.status(404).json({ error: 'Recipient not found' });
+    const blocked = await neon.queryOne(
+      'SELECT 1 FROM blocks WHERE (blocker = $1 AND blocked = $2) OR (blocker = $2 AND blocked = $1) LIMIT 1',
+      [from, to],
+    );
+    if (blocked) return res.status(403).json({ code: 'blocked', error: 'Contact is blocked' });
+    const restriction = await chatRestriction(from);
+    if (restriction) return res.status(restriction.status).json(restriction);
+    const slow = await neon.queryOne('SELECT * FROM slow_mode WHERE username = $1', [from]);
+    if (slow?.seconds) {
+      const last = await neon.queryOne(
+        'SELECT sent_at FROM chat_messages WHERE from_username = $1 ORDER BY sent_at DESC LIMIT 1',
+        [from],
+      );
+      const lastAt = Math.max(Number(slow.since) || 0, Number(last?.sent_at) || 0);
+      const remaining = lastAt + Number(slow.seconds) * 1000 - Date.now();
+      if (remaining > 0) {
+        return res.status(429).json({
+          code: 'slowmode',
+          error: 'Slow mode is active',
+          retryAfter: Math.ceil(remaining / 1000),
+        });
+      }
+    }
+    const modResult = await runAutoModChecks(from, req.clientIp, req.clientFp, text);
+    if (modResult && modResult.action) {
+      return res.status(403).json({
+        code: 'auto_' + modResult.action.type,
+        error: 'Message blocked by automatic moderation',
+        detail: modResult.action.reason,
+      });
+    }
+    const now = Date.now();
+    const messageId = crypto.randomUUID();
+    const msg = await neon.queryOne(
+      `INSERT INTO chat_messages
+         (message_id, from_username, to_username, message_type, text, data, sent_at, delivered_at, created_at)
+       VALUES ($1, $2, $3, 'text', $4, '{}', $5, $5, $5)
+       RETURNING *`,
+      [messageId, from, to, text, now],
+    );
+    await notifyChatRecipient(from, to, 'text', text, msg?.message_id || messageId);
+    res.json({ ok: true, message: chatMessage(msg) });
+  } catch (e) {
+    res.status(500).json({ error: 'Failed to send reply' });
+  }
+});
+
 app.post('/__sb__/push/test', async (req, res) => {
   const { username } = req.body || {};
   if (username && username !== req.user.username && !moderator(req.user))
@@ -3256,9 +3406,10 @@ app.post('/__sb__/push/test', async (req, res) => {
     const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [target]);
     const result = await sendPushToSubscriptions(subs, {
       title: 'SafeBeef — Test Notification',
-      body: 'Push notifications are working!',
+      body: 'Push notifications are working. The buttons below are live.',
       type: 'info',
       tag: 'safebeef-test',
+      actions: pushActionSet('test'),
     });
     res.json({ ok: true, ...result });
   } catch (e) {
@@ -3267,20 +3418,30 @@ app.post('/__sb__/push/test', async (req, res) => {
 });
 
 app.post('/__sb__/push/send', express.json(), requireModerator, async (req, res) => {
-  const { username, title, body, type, tag, url, data } = req.body || {};
+  const body = req.body || {};
+  const { username, title, body: text } = body;
   if (!username) return res.status(400).json({ error: 'Username required' });
-  if (!title && !body) return res.status(400).json({ error: 'Title or body required' });
+  if (!title && !text) return res.status(400).json({ error: 'Title or body required' });
   try {
     const subs = await neon.query('SELECT * FROM push_subscriptions WHERE username = $1', [
       username,
     ]);
     const result = await sendPushToSubscriptions(subs, {
       title: title || 'SafeBeef',
-      body: body || 'You have a new notification.',
-      type: type || 'info',
-      tag: tag || 'safebeef',
-      url: url || './',
-      data: data || {},
+      body: text || 'You have a new notification.',
+      type: body.type || 'info',
+      tag: body.tag || 'safebeef',
+      url: body.url || './',
+      data: body.data || {},
+      icon: body.icon,
+      badge: body.badge,
+      vibrate: Array.isArray(body.vibrate) ? body.vibrate.slice(0, 3) : undefined,
+      renotify: body.renotify,
+      requireInteraction: body.requireInteraction,
+      silent: body.silent,
+      urgency: body.urgency,
+      ttl: body.ttl,
+      actions: normalizePushActions(body.actions) || undefined,
     });
     res.json({ ok: true, ...result });
   } catch (e) {
@@ -3735,6 +3896,17 @@ app.post('/__sb__/appeals', express.json(), async (req, res) => {
        RETURNING *`,
       [req.user.username, cleanTarget, APPEAL_PREFIX + cleanReason, Date.now(), banRef],
     );
+    await notifyModerators(
+      {
+        title: 'New ban appeal',
+        body: `@${req.user.username} appealed: ${cleanReason.slice(0, 140)}`,
+        type: 'info',
+        tag: 'safebeef-appeal',
+        url: './?mod=appeals',
+        data: { type: 'appeal', appealId: appeal?.id, reporter: req.user.username, target: cleanTarget },
+      },
+      req.user.username,
+    );
     res.json({ ok: true, appeal });
   } catch (e) {
     res.status(500).json({ error: 'Failed to submit appeal' });
@@ -3793,6 +3965,17 @@ app.post('/__sb__/reports', express.json(), async (req, res) => {
        VALUES ($1, $2, $3, $4, 'pending', $5)
        RETURNING *`,
       [req.user.username, reported, cleanReason, messageId || null, Date.now()],
+    );
+    await notifyModerators(
+      {
+        title: 'New report',
+        body: `@${req.user.username} reported @${reported}: ${cleanReason.slice(0, 140)}`,
+        type: 'info',
+        tag: 'safebeef-report',
+        url: './?mod=reports',
+        data: { type: 'report', reportId: report?.id, reporter: req.user.username, reported },
+      },
+      req.user.username,
     );
     res.json({ ok: true, report });
   } catch (e) {
