@@ -15,17 +15,29 @@
       const value = localStorage.getItem(key);
       if (value) return value;
     } catch (e) {}
-    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+    try {
+      return sessionStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
   }
 
   function writeStore(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) {}
-    try { sessionStorage.setItem(key, value); } catch (e) {}
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {}
+    try {
+      sessionStorage.setItem(key, value);
+    } catch (e) {}
   }
 
   function dropStore(key) {
-    try { localStorage.removeItem(key); } catch (e) {}
-    try { sessionStorage.removeItem(key); } catch (e) {}
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+    try {
+      sessionStorage.removeItem(key);
+    } catch (e) {}
   }
 
   let authToken = readStore(TOKEN_KEY);
@@ -36,7 +48,9 @@
       try {
         const session = JSON.parse(raw);
         currentUsername = session && typeof session === 'object' ? session.username : raw;
-      } catch (e) { currentUsername = raw; }
+      } catch (e) {
+        currentUsername = raw;
+      }
     }
   } catch (e) {}
 
@@ -110,7 +124,9 @@
       err.status = res.status;
       err.data = data;
       if (res.status === 403 && data.code === 'ip_banned') {
-        try { sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(data.ban || data)); } catch (e) {}
+        try {
+          sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(data.ban || data));
+        } catch (e) {}
         if (location.pathname !== '/banned') location.replace('/banned');
       }
       const isCredentialAttempt = /\/(login|signin|register|signup)$/.test(path);
@@ -143,7 +159,9 @@
   }
 
   async function logout() {
-    try { await request('POST', '/auth/logout'); } catch (_) {}
+    try {
+      await request('POST', '/auth/logout');
+    } catch (_) {}
     clearAuth();
   }
 
@@ -369,7 +387,12 @@
 
   async function sendMessage(to, text, type, extra) {
     if (!currentUsername) throw new Error('Not authenticated');
-    return request('POST', '/chat/messages', { to, text, type, ...extra }, { username: currentUsername });
+    return request(
+      'POST',
+      '/chat/messages',
+      { to, text, type, ...extra },
+      { username: currentUsername },
+    );
   }
 
   async function markRead(messageId) {

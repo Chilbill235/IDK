@@ -1,0 +1,8 @@
+node_modules/
+.verify-tmp/
+package-lock.json
+*.log
+.env
+.env.*
+public/*.ico
+public/favicon.ico

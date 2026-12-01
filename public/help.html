@@ -1,229 +1,327 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark" class="is-standalone-page">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#04060a">
-<title>Help — SafeBeef</title>
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="pages.css">
-</head>
-<body class="standalone-page">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#04060a" />
+    <title>Help — SafeBeef</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="pages.css" />
+  </head>
+  <body class="standalone-page">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<a href="#main-content" class="skip-link">Skip to main content</a>
-
-<header class="topbar" role="banner">
-  <div class="topbar-left">
-    <a class="topbar-brand" href="/" aria-label="SafeBeef home">
-      <div class="logo">🐝</div>
-      <span>SafeBeef</span>
-    </a>
-    <div data-sb-clock title="Local time"></div>
-  </div>
-  <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
-    <a href="/about">About</a>
-    <a href="/help" class="active" aria-current="page">Help</a>
-    <a href="/auth">Sign In</a>
-  </nav>
-</header>
-
-<main class="page-content" id="main-content" role="main" tabindex="-1">
-  <div class="page-hero">
-    <div class="page-hero-icon">❓</div>
-    <h1 class="page-hero-title">Help & FAQ</h1>
-    <p class="page-hero-desc">Everything you need to know to get the most out of SafeBeef.</p>
-    <div class="page-hero-meta">Support · Tips · Troubleshooting</div>
-  </div>
-
-  <div class="card">
-    <div class="card-body">
-      <div class="card-title">Jump to</div>
-      <nav class="toc">
-        <a href="#start">Getting started</a>
-        <a href="#shortcuts">Keyboard shortcuts</a>
-        <a href="#modules">Modules</a>
-        <a href="#chat">Chat & messaging</a>
-        <a href="#moderation">Moderation</a>
-        <a href="#account">Account & bans</a>
-        <a href="#trouble">Troubleshooting</a>
-      </nav>
-    </div>
-  </div>
-
-  <h2 id="start">Getting started</h2>
-  <p>SafeBeef runs in your browser and connects to its server. No installation is required — open it, create an account, and you're in.</p>
-
-  <div class="accordion">
-    <details open>
-      <summary>How do I create an account?</summary>
-      <p>Open <a href="/auth">the sign-in page</a>, choose a username, and register with your email and a password. Credentials are handled by the authentication provider; your profile is stored on the Service server.</p>
-    </details>
-    <details>
-      <summary>Do I need more than one browser tab?</summary>
-      <p>Some modules and chat demonstrations work best with multiple tabs. Sign in as different authorized users in separate tabs, or use another account on the same deployment.</p>
-    </details>
-    <details>
-      <summary>Where is my data stored?</summary>
-      <p>Your account, messages, preferences, and moderation records are stored on the server. Your browser also keeps session state and local interface settings. Clearing site data signs you out but does not delete your server-side account.</p>
-    </details>
-    <details>
-      <summary>Is anything sent to a server?</summary>
-      <p>Yes. SafeBeef uses Neon Auth, a PostgreSQL database, and optional object storage. Same-origin tabs also use <code>BroadcastChannel</code> for immediate updates. See the <a href="/privacy">Privacy Policy</a> for details.</p>
-    </details>
-  </div>
-
-  <h2 id="shortcuts">Keyboard shortcuts</h2>
-  <div class="accordion">
-    <details open>
-      <summary>Ctrl + K — Command palette</summary>
-      <p>Opens a searchable command palette. Jump to any module, user, or setting without touching the mouse.</p>
-    </details>
-    <details>
-      <summary>/ — Focus module search</summary>
-      <p>Pressing <code>/</code> on the main workspace focuses the module search box.</p>
-    </details>
-    <details>
-      <summary>Esc — Close current panel</summary>
-      <p>Closes the active chat, mod panel, settings, or command palette. Also dismisses the topmost toast notification.</p>
-    </details>
-    <details>
-      <summary>↑ / ↓ — Console history</summary>
-      <p>In the console pane, use arrow keys to cycle through your command history.</p>
-    </details>
-  </div>
-
-  <h2 id="modules">Modules</h2>
-  <div class="accordion">
-    <details>
-      <summary>What is a "module"?</summary>
-      <p>Each module demonstrates one security concept — for example, "XSS Demo" shows how untrusted input can run script in another user's tab. Click any module card to run it.</p>
-    </details>
-    <details>
-      <summary>Do modules actually attack anything?</summary>
-      <p>No. Attack behavior is simulated inside SafeBeef. Some optional “Live Data” modules make read-only requests to public demo APIs for display content, but they do not attack or scan external systems.</p>
-    </details>
-    <details>
-      <summary>What does "Live Data" mean on some modules?</summary>
-      <p>Modules tagged <strong>LIVE</strong> pull real data from public demo APIs (e.g., inspirational quotes, Pokémon info) to make their output feel authentic. These are read-only GET requests to well-known public APIs — no personal data is sent.</p>
-    </details>
-    <details>
-      <summary>Why are some modules greyed out?</summary>
-      <p>Some modules require a "hooked" target. Hook a user first from the left pane, then run the module.</p>
-    </details>
-  </div>
-
-  <h2 id="chat">Chat & messaging</h2>
-  <div class="accordion">
-    <details>
-      <summary>How do I start a chat?</summary>
-      <p>Click 💬 in the top bar, pick a user, and type. Conversations are stored on the server and synchronized between signed-in sessions.</p>
-    </details>
-    <details>
-      <summary>Why can't I send messages?</summary>
-      <p>If you're muted, frozen, or banned, the input is disabled and a banner explains the reason and remaining time. Contact a moderator or submit an appeal from the ban screen.</p>
-    </details>
-    <details>
-      <summary>Can I send files?</summary>
-      <p>Yes — the attach menu (＋ button) supports images, video, audio, and “Digital Touch.” Attachment data is handled by the Service and may be stored with the conversation. Avoid sharing sensitive files.</p>
-    </details>
-    <details>
-      <summary>How do I report a user?</summary>
-      <p>Right-click any conversation in the Messages sidebar and choose <strong>Report user…</strong>. You can also right-click any incoming message and choose <strong>Report message…</strong> to include it in the report.</p>
-    </details>
-  </div>
-
-  <h2 id="moderation">Moderation</h2>
-  <div class="accordion">
-    <details>
-      <summary>How do I become a moderator?</summary>
-      <p>Only the owner can promote users. If you're the owner, open the moderation panel → Role Management. Otherwise, ask the owner.</p>
-    </details>
-    <details>
-      <summary>What can moderators do?</summary>
-      <p>Moderators can warn, mute (temporary or permanent), freeze (read-only access), kick (force sign-out), and ban users. They can also review appeals and see an audit log.</p>
-    </details>
-    <details>
-      <summary>What's the difference between a mute, freeze, and ban?</summary>
-      <ul class="list">
-        <li><strong>Mute</strong> — user can read but not send messages</li>
-        <li><strong>Freeze</strong> — user is locked out of all actions until unfrozen</li>
-        <li><strong>Ban</strong> — user is signed out and shown the ban screen; they cannot log in until unbanned or the ban expires</li>
-      </ul>
-    </details>
-    <details>
-      <summary>What happens when I get 3 warnings?</summary>
-      <p>Three warnings within 24 hours trigger an automatic ban. Warnings clear from the counter after 24 hours of clean behavior.</p>
-    </details>
-  </div>
-
-  <h2 id="account">Account & bans</h2>
-  <div class="accordion">
-    <details>
-      <summary>I've been banned. What now?</summary>
-      <p>You'll see the ban screen with the reason, issuer, and remaining time. If appeals are enabled, submit one — a moderator will review it. Bans expire automatically when their timer runs out.</p>
-    </details>
-    <details>
-      <summary>How do I appeal a ban?</summary>
-      <p>On the ban screen, click <strong>Appeal</strong>, type a short explanation, and submit. You can only have one pending appeal at a time.</p>
-    </details>
-    <details>
-      <summary>Can I have multiple accounts?</summary>
-      <p>Multiple accounts are allowed, but using them to evade bans or moderation is against the <a href="/terms">Terms</a>.</p>
-    </details>
-    <details>
-      <summary>How do I delete my account?</summary>
-      <p>There is no universal self-service delete button. Contact the project maintainer through the original distribution channel to request account and data deletion. Clearing site data only removes local browser state.</p>
-    </details>
-  </div>
-
-  <h2 id="trouble">Troubleshooting</h2>
-  <div class="accordion">
-    <details>
-      <summary>Modules aren't loading / blank page</summary>
-      <p>Try a hard refresh (<code>Ctrl+Shift+R</code> or <code>Cmd+Shift+R</code>). If that fails, clear site data and sign in again.</p>
-    </details>
-    <details>
-      <summary>Chat isn't updating between tabs</summary>
-      <p>Make sure both tabs are on the same origin (same protocol + host + port) and both signed in. BroadcastChannel only works between same-origin tabs.</p>
-    </details>
-    <details>
-      <summary>Toasts are missing or truncated</summary>
-      <p>Check that <code>toast.js</code> and <code>toast.css</code> (or the toast rules in <code>styles.css</code>) are loaded. The toast system falls back to <code>console.info</code> if the module is missing.</p>
-    </details>
-    <details>
-      <summary>I lost my role / account vanished</summary>
-      <p>Accounts and roles are stored on the server. Clearing site data signs you out but does not remove them. If you cannot sign in, check your credentials, confirm the deployment is online, or contact the maintainer.</p>
-    </details>
-    <details>
-      <summary>Colors look wrong / theme is stuck</summary>
-      <p>Theme is stored in <code>sb26_settings</code>. Open Settings (⚙) → Appearance → Theme to reset. If the page can't load styles at all, ensure <code>styles.css</code> is served correctly.</p>
-    </details>
-  </div>
-
-  <div class="alert alert-warning">
-    <span class="alert-icon">⚠</span>
-    <div>
-      <div class="alert-title">Still stuck?</div>
-      SafeBeef is an educational project, not a production support service. Try a hard refresh first, then check the browser console and server health. If the problem continues, report it through the original distribution channel with the error text and steps to reproduce it.
-    </div>
-  </div>
-
-  <div class="card card-primary">
-    <div class="card-body">
-      <h3 class="card-title">Ready to dive in?</h3>
-      <p class="card-desc">Sign in and start exploring modules.</p>
-      <div class="button-group">
-        <a href="/auth" class="btn btn-primary">Sign In</a>
-        <a href="/about" class="btn btn-secondary">About SafeBeef</a>
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <a class="topbar-brand" href="/" aria-label="SafeBeef home">
+          <div class="logo">🐝</div>
+          <span>SafeBeef</span>
+        </a>
+        <div data-sb-clock title="Local time"></div>
       </div>
-    </div>
-  </div>
-</main>
+      <nav class="topbar-nav" role="navigation" aria-label="Main navigation">
+        <a href="/about">About</a>
+        <a href="/help" class="active" aria-current="page">Help</a>
+        <a href="/auth">Sign In</a>
+      </nav>
+    </header>
 
-<footer class="page-footer" role="contentinfo">
-  <div class="page-footer-meta">🐝 SafeBeef v84 · Educational use only · © 2026</div>
-</footer>
+    <main class="page-content" id="main-content" role="main" tabindex="-1">
+      <div class="page-hero">
+        <div class="page-hero-icon">❓</div>
+        <h1 class="page-hero-title">Help & FAQ</h1>
+        <p class="page-hero-desc">Everything you need to know to get the most out of SafeBeef.</p>
+        <div class="page-hero-meta">Support · Tips · Troubleshooting</div>
+      </div>
 
-<script src="clock.js" onerror="void 0"></script>
-</body>
+      <div class="card">
+        <div class="card-body">
+          <div class="card-title">Jump to</div>
+          <nav class="toc">
+            <a href="#start">Getting started</a>
+            <a href="#shortcuts">Keyboard shortcuts</a>
+            <a href="#modules">Modules</a>
+            <a href="#chat">Chat & messaging</a>
+            <a href="#moderation">Moderation</a>
+            <a href="#account">Account & bans</a>
+            <a href="#trouble">Troubleshooting</a>
+          </nav>
+        </div>
+      </div>
+
+      <h2 id="start">Getting started</h2>
+      <p>
+        SafeBeef runs in your browser and connects to its server. No installation is required — open
+        it, create an account, and you're in.
+      </p>
+
+      <div class="accordion">
+        <details open>
+          <summary>How do I create an account?</summary>
+          <p>
+            Open <a href="/auth">the sign-in page</a>, choose a username, and register with your
+            email and a password. Credentials are handled by the authentication provider; your
+            profile is stored on the Service server.
+          </p>
+        </details>
+        <details>
+          <summary>Do I need more than one browser tab?</summary>
+          <p>
+            Some modules and chat demonstrations work best with multiple tabs. Sign in as different
+            authorized users in separate tabs, or use another account on the same deployment.
+          </p>
+        </details>
+        <details>
+          <summary>Where is my data stored?</summary>
+          <p>
+            Your account, messages, preferences, and moderation records are stored on the server.
+            Your browser also keeps session state and local interface settings. Clearing site data
+            signs you out but does not delete your server-side account.
+          </p>
+        </details>
+        <details>
+          <summary>Is anything sent to a server?</summary>
+          <p>
+            Yes. SafeBeef uses Neon Auth, a PostgreSQL database, and optional object storage.
+            Same-origin tabs also use <code>BroadcastChannel</code> for immediate updates. See the
+            <a href="/privacy">Privacy Policy</a> for details.
+          </p>
+        </details>
+      </div>
+
+      <h2 id="shortcuts">Keyboard shortcuts</h2>
+      <div class="accordion">
+        <details open>
+          <summary>Ctrl + K — Command palette</summary>
+          <p>
+            Opens a searchable command palette. Jump to any module, user, or setting without
+            touching the mouse.
+          </p>
+        </details>
+        <details>
+          <summary>/ — Focus module search</summary>
+          <p>Pressing <code>/</code> on the main workspace focuses the module search box.</p>
+        </details>
+        <details>
+          <summary>Esc — Close current panel</summary>
+          <p>
+            Closes the active chat, mod panel, settings, or command palette. Also dismisses the
+            topmost toast notification.
+          </p>
+        </details>
+        <details>
+          <summary>↑ / ↓ — Console history</summary>
+          <p>In the console pane, use arrow keys to cycle through your command history.</p>
+        </details>
+      </div>
+
+      <h2 id="modules">Modules</h2>
+      <div class="accordion">
+        <details>
+          <summary>What is a "module"?</summary>
+          <p>
+            Each module demonstrates one security concept — for example, "XSS Demo" shows how
+            untrusted input can run script in another user's tab. Click any module card to run it.
+          </p>
+        </details>
+        <details>
+          <summary>Do modules actually attack anything?</summary>
+          <p>
+            No. Attack behavior is simulated inside SafeBeef. Some optional “Live Data” modules make
+            read-only requests to public demo APIs for display content, but they do not attack or
+            scan external systems.
+          </p>
+        </details>
+        <details>
+          <summary>What does "Live Data" mean on some modules?</summary>
+          <p>
+            Modules tagged <strong>LIVE</strong> pull real data from public demo APIs (e.g.,
+            inspirational quotes, Pokémon info) to make their output feel authentic. These are
+            read-only GET requests to well-known public APIs — no personal data is sent.
+          </p>
+        </details>
+        <details>
+          <summary>Why are some modules greyed out?</summary>
+          <p>
+            Some modules require a "hooked" target. Hook a user first from the left pane, then run
+            the module.
+          </p>
+        </details>
+      </div>
+
+      <h2 id="chat">Chat & messaging</h2>
+      <div class="accordion">
+        <details>
+          <summary>How do I start a chat?</summary>
+          <p>
+            Click 💬 in the top bar, pick a user, and type. Conversations are stored on the server
+            and synchronized between signed-in sessions.
+          </p>
+        </details>
+        <details>
+          <summary>Why can't I send messages?</summary>
+          <p>
+            If you're muted, frozen, or banned, the input is disabled and a banner explains the
+            reason and remaining time. Contact a moderator or submit an appeal from the ban screen.
+          </p>
+        </details>
+        <details>
+          <summary>Can I send files?</summary>
+          <p>
+            Yes — the attach menu (＋ button) supports images, video, audio, and “Digital Touch.”
+            Attachment data is handled by the Service and may be stored with the conversation. Avoid
+            sharing sensitive files.
+          </p>
+        </details>
+        <details>
+          <summary>How do I report a user?</summary>
+          <p>
+            Right-click any conversation in the Messages sidebar and choose
+            <strong>Report user…</strong>. You can also right-click any incoming message and choose
+            <strong>Report message…</strong> to include it in the report.
+          </p>
+        </details>
+      </div>
+
+      <h2 id="moderation">Moderation</h2>
+      <div class="accordion">
+        <details>
+          <summary>How do I become a moderator?</summary>
+          <p>
+            Only the owner can promote users. If you're the owner, open the moderation panel → Role
+            Management. Otherwise, ask the owner.
+          </p>
+        </details>
+        <details>
+          <summary>What can moderators do?</summary>
+          <p>
+            Moderators can warn, mute (temporary or permanent), freeze (read-only access), kick
+            (force sign-out), and ban users. They can also review appeals and see an audit log.
+          </p>
+        </details>
+        <details>
+          <summary>What's the difference between a mute, freeze, and ban?</summary>
+          <ul class="list">
+            <li><strong>Mute</strong> — user can read but not send messages</li>
+            <li><strong>Freeze</strong> — user is locked out of all actions until unfrozen</li>
+            <li>
+              <strong>Ban</strong> — user is signed out and shown the ban screen; they cannot log in
+              until unbanned or the ban expires
+            </li>
+          </ul>
+        </details>
+        <details>
+          <summary>What happens when I get 3 warnings?</summary>
+          <p>
+            Three warnings within 24 hours trigger an automatic ban. Warnings clear from the counter
+            after 24 hours of clean behavior.
+          </p>
+        </details>
+      </div>
+
+      <h2 id="account">Account & bans</h2>
+      <div class="accordion">
+        <details>
+          <summary>I've been banned. What now?</summary>
+          <p>
+            You'll see the ban screen with the reason, issuer, and remaining time. If appeals are
+            enabled, submit one — a moderator will review it. Bans expire automatically when their
+            timer runs out.
+          </p>
+        </details>
+        <details>
+          <summary>How do I appeal a ban?</summary>
+          <p>
+            On the ban screen, click <strong>Appeal</strong>, type a short explanation, and submit.
+            You can only have one pending appeal at a time.
+          </p>
+        </details>
+        <details>
+          <summary>Can I have multiple accounts?</summary>
+          <p>
+            Multiple accounts are allowed, but using them to evade bans or moderation is against the
+            <a href="/terms">Terms</a>.
+          </p>
+        </details>
+        <details>
+          <summary>How do I delete my account?</summary>
+          <p>
+            There is no universal self-service delete button. Contact the project maintainer through
+            the original distribution channel to request account and data deletion. Clearing site
+            data only removes local browser state.
+          </p>
+        </details>
+      </div>
+
+      <h2 id="trouble">Troubleshooting</h2>
+      <div class="accordion">
+        <details>
+          <summary>Modules aren't loading / blank page</summary>
+          <p>
+            Try a hard refresh (<code>Ctrl+Shift+R</code> or <code>Cmd+Shift+R</code>). If that
+            fails, clear site data and sign in again.
+          </p>
+        </details>
+        <details>
+          <summary>Chat isn't updating between tabs</summary>
+          <p>
+            Make sure both tabs are on the same origin (same protocol + host + port) and both signed
+            in. BroadcastChannel only works between same-origin tabs.
+          </p>
+        </details>
+        <details>
+          <summary>Toasts are missing or truncated</summary>
+          <p>
+            Check that <code>toast.js</code> and <code>toast.css</code> (or the toast rules in
+            <code>styles.css</code>) are loaded. The toast system falls back to
+            <code>console.info</code> if the module is missing.
+          </p>
+        </details>
+        <details>
+          <summary>I lost my role / account vanished</summary>
+          <p>
+            Accounts and roles are stored on the server. Clearing site data signs you out but does
+            not remove them. If you cannot sign in, check your credentials, confirm the deployment
+            is online, or contact the maintainer.
+          </p>
+        </details>
+        <details>
+          <summary>Colors look wrong / theme is stuck</summary>
+          <p>
+            Theme is stored in <code>sb26_settings</code>. Open Settings (⚙) → Appearance → Theme to
+            reset. If the page can't load styles at all, ensure <code>styles.css</code> is served
+            correctly.
+          </p>
+        </details>
+      </div>
+
+      <div class="alert alert-warning">
+        <span class="alert-icon">⚠</span>
+        <div>
+          <div class="alert-title">Still stuck?</div>
+          SafeBeef is an educational project, not a production support service. Try a hard refresh
+          first, then check the browser console and server health. If the problem continues, report
+          it through the original distribution channel with the error text and steps to reproduce
+          it.
+        </div>
+      </div>
+
+      <div class="card card-primary">
+        <div class="card-body">
+          <h3 class="card-title">Ready to dive in?</h3>
+          <p class="card-desc">Sign in and start exploring modules.</p>
+          <div class="button-group">
+            <a href="/auth" class="btn btn-primary">Sign In</a>
+            <a href="/about" class="btn btn-secondary">About SafeBeef</a>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="page-footer" role="contentinfo">
+      <div class="page-footer-meta">🐝 SafeBeef v84 · Educational use only · © 2026</div>
+    </footer>
+
+    <script src="clock.js" onerror="void 0"></script>
+  </body>
 </html>

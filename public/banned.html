@@ -1,187 +1,257 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0d1117">
-  <title>Account restricted — SafeBeef</title>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="pages.css">
-</head>
-<body class="banned-body">
-<a href="#main-content" class="skip-link">Skip to main content</a>
-<header class="topbar" role="banner">
-  <div class="topbar-left">
-    <a class="topbar-brand" href="/" aria-label="SafeBeef home">
-      <div class="logo" aria-hidden="true">SB</div>
-      <span>SafeBeef</span>
-    </a>
-  </div>
-  <nav class="topbar-nav" aria-label="Primary navigation">
-    <a href="/auth" id="topAuthLink">Sign In</a>
-  </nav>
-</header>
-
-<main class="page" id="main-content" tabindex="-1">
-  <div class="page-inner">
-    <section class="page-hero" aria-labelledby="pageTitle">
-      <div class="page-hero-inner">
-        <div class="page-hero-icon" id="heroIcon" aria-hidden="true">!</div>
-        <h1 class="page-hero-title" id="pageTitle">Checking account status</h1>
-        <p class="page-hero-subtitle" id="pageSubtitle">Loading the latest restriction details…</p>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1117" />
+    <title>Account restricted — SafeBeef</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="pages.css" />
+  </head>
+  <body class="banned-body">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <a class="topbar-brand" href="/" aria-label="SafeBeef home">
+          <div class="logo" aria-hidden="true">SB</div>
+          <span>SafeBeef</span>
+        </a>
       </div>
-    </section>
-    <div class="grid grid-cols-1" id="contentGrid" aria-live="polite">
-      <div class="card"><div class="card-body auth-modal-status"><span class="boot-spinner" aria-hidden="true"></span><span>Checking restriction status…</span></div></div>
-    </div>
-  </div>
-</main>
+      <nav class="topbar-nav" aria-label="Primary navigation">
+        <a href="/auth" id="topAuthLink">Sign In</a>
+      </nav>
+    </header>
 
-<footer class="page-footer" role="contentinfo">
-  <div class="page-footer-inner">
-    <div class="page-footer-brand">
-      <svg class="page-footer-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M8 12h16M8 16h12M8 20h8" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
-      <span>SafeBeef v84</span>
-    </div>
-    <nav class="page-footer-links" aria-label="Footer navigation">
-      <a href="/about">About</a>
-      <a href="/help">Help</a>
-    </nav>
-    <p class="page-footer-copy">Educational use only · © <span id="currentYear">2026</span></p>
-  </div>
-</footer>
+    <main class="page" id="main-content" tabindex="-1">
+      <div class="page-inner">
+        <section class="page-hero" aria-labelledby="pageTitle">
+          <div class="page-hero-inner">
+            <div class="page-hero-icon" id="heroIcon" aria-hidden="true">!</div>
+            <h1 class="page-hero-title" id="pageTitle">Checking account status</h1>
+            <p class="page-hero-subtitle" id="pageSubtitle">
+              Loading the latest restriction details…
+            </p>
+          </div>
+        </section>
+        <div class="grid grid-cols-1" id="contentGrid" aria-live="polite">
+          <div class="card">
+            <div class="card-body auth-modal-status">
+              <span class="boot-spinner" aria-hidden="true"></span
+              ><span>Checking restriction status…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
 
-<script src="device-fp.js"></script>
-<script src="api-client.js"></script>
-<script src="toast.js"></script>
-<script>
-(function () {
-  'use strict';
+    <footer class="page-footer" role="contentinfo">
+      <div class="page-footer-inner">
+        <div class="page-footer-brand">
+          <svg class="page-footer-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="currentColor" />
+            <path
+              d="M8 12h16M8 16h12M8 20h8"
+              stroke="white"
+              stroke-width="2.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>SafeBeef v84</span>
+        </div>
+        <nav class="page-footer-links" aria-label="Footer navigation">
+          <a href="/about">About</a>
+          <a href="/help">Help</a>
+        </nav>
+        <p class="page-footer-copy">Educational use only · © <span id="currentYear">2026</span></p>
+      </div>
+    </footer>
 
-  const SESSION_KEY = 'sb26_session';
-  const TOKEN_KEY = 'sb26_token';
-  const BANNED_INFO_KEY = 'sb26_banned_info';
-  const APPEAL_PREFIX = '[Ban appeal] ';
-  const RESPONSE_MARKER = '\n\nModerator response: ';
-  // Gate: the banned page is only viewable if you are currently banned, or were
-  // just unbanned (until you press "Return"). Users who never had a ban can't
-  // open it at all and are bounced back to the app.
-  const HAD_BAN_KEY = 'sb26_had_ban';
-  function hadBan() { try { return sessionStorage.getItem(HAD_BAN_KEY) === '1'; } catch (e) { return false; } }
-  function markHadBan() { try { sessionStorage.setItem(HAD_BAN_KEY, '1'); } catch (e) {} }
-  function clearHadBan() { try { sessionStorage.removeItem(HAD_BAN_KEY); } catch (e) {} }
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const readSession = (key) => { try { const value = localStorage.getItem(key); if (value) return value; } catch (_) {} try { return sessionStorage.getItem(key); } catch (_) { return null; } };
-  const writeSession = (key, value) => { try { localStorage.setItem(key, value); } catch (_) {} try { sessionStorage.setItem(key, value); } catch (_) {} };
-  const removeSession = (key) => { try { localStorage.removeItem(key); } catch (_) {} try { sessionStorage.removeItem(key); } catch (_) {} };
-  const fmtDate = (value) => value ? new Date(Number(value)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
-  const fmtElapsed = (milliseconds) => {
-    const total = Math.max(0, Math.floor(milliseconds / 1000));
-    const days = Math.floor(total / 86400);
-    const hours = Math.floor((total % 86400) / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const seconds = total % 60;
-    const parts = [];
-    if (days) parts.push(`${days}d`);
-    if (hours) parts.push(`${hours}h`);
-    if (minutes) parts.push(`${minutes}m`);
-    if (seconds || !parts.length) parts.push(`${seconds}s`);
-    return parts.join(' ');
-  };
+    <script src="device-fp.js"></script>
+    <script src="api-client.js"></script>
+    <script src="toast.js"></script>
+    <script>
+      (function () {
+        'use strict';
 
-  let state = null;
-  let refreshTimer = null;
-  let countdownTimer = null;
-  let modalReturnFocus = null;
-  let refreshing = false;
+        const SESSION_KEY = 'sb26_session';
+        const TOKEN_KEY = 'sb26_token';
+        const BANNED_INFO_KEY = 'sb26_banned_info';
+        const APPEAL_PREFIX = '[Ban appeal] ';
+        const RESPONSE_MARKER = '\n\nModerator response: ';
+        // Gate: the banned page is only viewable if you are currently banned, or were
+        // just unbanned (until you press "Return"). Users who never had a ban can't
+        // open it at all and are bounced back to the app.
+        const HAD_BAN_KEY = 'sb26_had_ban';
+        function hadBan() {
+          try {
+            return sessionStorage.getItem(HAD_BAN_KEY) === '1';
+          } catch (e) {
+            return false;
+          }
+        }
+        function markHadBan() {
+          try {
+            sessionStorage.setItem(HAD_BAN_KEY, '1');
+          } catch (e) {}
+        }
+        function clearHadBan() {
+          try {
+            sessionStorage.removeItem(HAD_BAN_KEY);
+          } catch (e) {}
+        }
+        const $ = (selector, root = document) => root.querySelector(selector);
+        const esc = value =>
+          String(value ?? '').replace(
+            /[&<>"']/g,
+            char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+          );
+        const readSession = key => {
+          try {
+            const value = localStorage.getItem(key);
+            if (value) return value;
+          } catch (_) {}
+          try {
+            return sessionStorage.getItem(key);
+          } catch (_) {
+            return null;
+          }
+        };
+        const writeSession = (key, value) => {
+          try {
+            localStorage.setItem(key, value);
+          } catch (_) {}
+          try {
+            sessionStorage.setItem(key, value);
+          } catch (_) {}
+        };
+        const removeSession = key => {
+          try {
+            localStorage.removeItem(key);
+          } catch (_) {}
+          try {
+            sessionStorage.removeItem(key);
+          } catch (_) {}
+        };
+        const fmtDate = value =>
+          value
+            ? new Date(Number(value)).toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })
+            : '—';
+        const fmtElapsed = milliseconds => {
+          const total = Math.max(0, Math.floor(milliseconds / 1000));
+          const days = Math.floor(total / 86400);
+          const hours = Math.floor((total % 86400) / 3600);
+          const minutes = Math.floor((total % 3600) / 60);
+          const seconds = total % 60;
+          const parts = [];
+          if (days) parts.push(`${days}d`);
+          if (hours) parts.push(`${hours}h`);
+          if (minutes) parts.push(`${minutes}m`);
+          if (seconds || !parts.length) parts.push(`${seconds}s`);
+          return parts.join(' ');
+        };
 
-  function sessionUser() {
-    const raw = readSession(SESSION_KEY);
-    if (!raw) return null;
-    try {
-      const value = JSON.parse(raw);
-      return value && typeof value === 'object' ? value : { username: raw };
-    } catch (_) {
-      return { username: raw };
-    }
-  }
+        let state = null;
+        let refreshTimer = null;
+        let countdownTimer = null;
+        let modalReturnFocus = null;
+        let refreshing = false;
 
-  function notify(title, message, type = 'info') {
-    if (typeof window.toast === 'function') window.toast({ title, msg: message, type, dur: type === 'danger' ? 7000 : 4500 });
-  }
+        function sessionUser() {
+          const raw = readSession(SESSION_KEY);
+          if (!raw) return null;
+          try {
+            const value = JSON.parse(raw);
+            return value && typeof value === 'object' ? value : { username: raw };
+          } catch (_) {
+            return { username: raw };
+          }
+        }
 
-  function isActive(entry) {
-    return !!entry && entry.isActive !== false && (entry.expiresAt == null || Number(entry.expiresAt) > Date.now());
-  }
+        function notify(title, message, type = 'info') {
+          if (typeof window.toast === 'function')
+            window.toast({ title, msg: message, type, dur: type === 'danger' ? 7000 : 4500 });
+        }
 
-  function normalizeBan(row) {
-    if (!row) return null;
-    return {
-      username: row.username || null,
-      ip: row.ip || null,
-      fingerprint: row.fingerprint || null,
-      reason: row.reason || 'Violation of community guidelines',
-      bannedBy: row.banned_by || row.bannedBy || 'system',
-      bannedAt: Number(row.created_at ?? row.bannedAt ?? Date.now()),
-      expiresAt: row.expires_at == null ? null : Number(row.expires_at),
-      permanent: row.is_permanent === true || row.isPermanent === true || row.expires_at == null,
-      automated: row.automated === true,
-      raw: row,
-    };
-  }
+        function isActive(entry) {
+          return (
+            !!entry &&
+            entry.isActive !== false &&
+            (entry.expiresAt == null || Number(entry.expiresAt) > Date.now())
+          );
+        }
 
-  function normalizeAppeal(row) {
-    if (!row) return null;
-    const reason = String(row.reason || '').replace(APPEAL_PREFIX, '');
-    const markerAt = reason.indexOf(RESPONSE_MARKER);
-    return {
-      id: row.id,
-      target: row.reported,
-      reporter: row.reporter,
-      reason: markerAt >= 0 ? reason.slice(0, markerAt) : reason,
-      decisionReason: markerAt >= 0 ? reason.slice(markerAt + RESPONSE_MARKER.length) : '',
-      status: row.status || 'pending',
-      banRef: row.ban_ref || '',
-      createdAt: Number(row.created_at || Date.now()),
-      handledAt: row.handled_at == null ? null : Number(row.handled_at),
-      handledBy: row.handled_by || null,
-    };
-  }
+        function normalizeBan(row) {
+          if (!row) return null;
+          return {
+            username: row.username || null,
+            ip: row.ip || null,
+            fingerprint: row.fingerprint || null,
+            reason: row.reason || 'Violation of community guidelines',
+            bannedBy: row.banned_by || row.bannedBy || 'system',
+            bannedAt: Number(row.created_at ?? row.bannedAt ?? Date.now()),
+            expiresAt: row.expires_at == null ? null : Number(row.expires_at),
+            permanent:
+              row.is_permanent === true || row.isPermanent === true || row.expires_at == null,
+            automated: row.automated === true,
+            raw: row,
+          };
+        }
 
-  function setHero(title, subtitle, icon = '!') {
-    document.title = `${title} — SafeBeef`;
-    $('#pageTitle').textContent = title;
-    $('#pageSubtitle').textContent = subtitle;
-    $('#heroIcon').textContent = icon;
-  }
+        function normalizeAppeal(row) {
+          if (!row) return null;
+          const reason = String(row.reason || '').replace(APPEAL_PREFIX, '');
+          const markerAt = reason.indexOf(RESPONSE_MARKER);
+          return {
+            id: row.id,
+            target: row.reported,
+            reporter: row.reporter,
+            reason: markerAt >= 0 ? reason.slice(0, markerAt) : reason,
+            decisionReason: markerAt >= 0 ? reason.slice(markerAt + RESPONSE_MARKER.length) : '',
+            status: row.status || 'pending',
+            banRef: row.ban_ref || '',
+            createdAt: Number(row.created_at || Date.now()),
+            handledAt: row.handled_at == null ? null : Number(row.handled_at),
+            handledBy: row.handled_by || null,
+          };
+        }
 
-  function targetForState() {
-    if (!state) return '';
-    if (state.mode === 'account') return state.username;
-    if (state.entry.fingerprint && !state.entry.ip) return `fp:${state.entry.fingerprint}`;
-    return `ip:${state.entry.ip}`;
-  }
+        function setHero(title, subtitle, icon = '!') {
+          document.title = `${title} — SafeBeef`;
+          $('#pageTitle').textContent = title;
+          $('#pageSubtitle').textContent = subtitle;
+          $('#heroIcon').textContent = icon;
+        }
 
-  function makeBanId(entry, mode) {
-    const identity = mode === 'account' ? state.username : `IP${String(entry.ip || '').slice(0, 2)}`;
-    return `BAN-${Number(entry.bannedAt).toString(36).toUpperCase()}-${identity.slice(0, 6).toUpperCase()}`;
-  }
+        function targetForState() {
+          if (!state) return '';
+          if (state.mode === 'account') return state.username;
+          if (state.entry.fingerprint && !state.entry.ip) return `fp:${state.entry.fingerprint}`;
+          return `ip:${state.entry.ip}`;
+        }
 
-  function countdownMarkup(entry) {
-    if (entry.permanent) {
-      return `<div class="banned-countdown-hero permanent" id="cdBlock">
+        function makeBanId(entry, mode) {
+          const identity =
+            mode === 'account' ? state.username : `IP${String(entry.ip || '').slice(0, 2)}`;
+          return `BAN-${Number(entry.bannedAt).toString(36).toUpperCase()}-${identity.slice(0, 6).toUpperCase()}`;
+        }
+
+        function countdownMarkup(entry) {
+          if (entry.permanent) {
+            return `<div class="banned-countdown-hero permanent" id="cdBlock">
         <div class="cd-label-top">No expiry</div>
         <div class="perm-lock" aria-hidden="true">×</div>
         <div class="perm-title">Permanent restriction</div>
         <p class="perm-desc">This restriction has no expiry. Only a moderator can lift it.</p>
       </div>`;
-    }
-    const remaining = Math.max(0, entry.expiresAt - Date.now());
-    const total = Math.max(1, entry.expiresAt - entry.bannedAt);
-    const percent = Math.max(0, Math.min(100, remaining / total * 100));
-    const circumference = 2 * Math.PI * 52;
-    return `<div class="banned-countdown-hero temp${percent < 15 ? ' critical' : ''}" id="cdBlock">
+          }
+          const remaining = Math.max(0, entry.expiresAt - Date.now());
+          const total = Math.max(1, entry.expiresAt - entry.bannedAt);
+          const percent = Math.max(0, Math.min(100, (remaining / total) * 100));
+          const circumference = 2 * Math.PI * 52;
+          return `<div class="banned-countdown-hero temp${percent < 15 ? ' critical' : ''}" id="cdBlock">
       <div class="cd-label-top">Time remaining <span class="live-dot" aria-hidden="true"></span></div>
       <div class="cd-main">
         <div class="cd-ring">
@@ -200,16 +270,24 @@
       </div>
       <div class="cd-footer"><div>Issued ${esc(fmtDate(entry.bannedAt))}</div><div class="expires">Expires ${esc(fmtDate(entry.expiresAt))}</div></div>
     </div>`;
-  }
+        }
 
-  function infoMarkup(entry, mode, banId) {
-    const account = mode === 'account';
-    const display = account ? (state.user?.display_name || state.user?.display || state.username) : 'This device is blocked';
-    const identity = account ? `@${state.username}` : (entry.fingerprint && !entry.ip ? `device ${String(entry.fingerprint).slice(0, 12)}…` : `@${entry.ip || '—'}`);
-    const avatar = account ? (state.user?.avatar || state.username.slice(0, 2).toUpperCase()) : 'IP';
-    const color = account ? (state.user?.color || '#ff5a6e') : '#7a1626';
-    const type = entry.permanent ? 'permanent' : 'temporary';
-    return `<section class="info-section" aria-labelledby="restrictionDetails">
+        function infoMarkup(entry, mode, banId) {
+          const account = mode === 'account';
+          const display = account
+            ? state.user?.display_name || state.user?.display || state.username
+            : 'This device is blocked';
+          const identity = account
+            ? `@${state.username}`
+            : entry.fingerprint && !entry.ip
+              ? `device ${String(entry.fingerprint).slice(0, 12)}…`
+              : `@${entry.ip || '—'}`;
+          const avatar = account
+            ? state.user?.avatar || state.username.slice(0, 2).toUpperCase()
+            : 'IP';
+          const color = account ? state.user?.color || '#ff5a6e' : '#7a1626';
+          const type = entry.permanent ? 'permanent' : 'temporary';
+          return `<section class="info-section" aria-labelledby="restrictionDetails">
       <div class="info-section-head">
         <div class="info-avatar" style="background:${esc(color)}" aria-hidden="true">${esc(avatar)}</div>
         <div class="info-account"><div class="info-name" id="restrictionDetails">${esc(display)}</div><div class="info-user">${esc(identity)}</div></div>
@@ -224,17 +302,38 @@
         <div class="info-cell wide"><div class="info-label">Reference</div><button class="btn btn-secondary btn-sm mono" type="button" data-copy="${esc(banId)}" aria-label="Copy ban reference">${esc(banId)}</button></div>
       </div>
     </section>`;
-  }
+        }
 
-  function renderRestriction(mode, entry, user) {
-    markHadBan();
-    state = { mode, entry, user: user || null, username: user?.username || sessionUser()?.username || '', appeals: [], banId: '' };
-    state.banId = makeBanId(entry, mode);
-    const account = mode === 'account';
-    const permanent = entry.permanent;
-    setHero(account ? (permanent ? 'Account permanently banned' : 'Account temporarily suspended') : (permanent ? 'Device permanently blocked' : 'Device temporarily blocked'), account ? 'Your account access is currently restricted.' : (entry.fingerprint && !entry.ip ? 'This device is currently restricted.' : 'This network address is currently restricted.'), permanent ? '×' : '!');
-    $('#topAuthLink').textContent = account ? 'Sign In' : 'Sign In';
-    $('#contentGrid').innerHTML = `
+        function renderRestriction(mode, entry, user) {
+          markHadBan();
+          state = {
+            mode,
+            entry,
+            user: user || null,
+            username: user?.username || sessionUser()?.username || '',
+            appeals: [],
+            banId: '',
+          };
+          state.banId = makeBanId(entry, mode);
+          const account = mode === 'account';
+          const permanent = entry.permanent;
+          setHero(
+            account
+              ? permanent
+                ? 'Account permanently banned'
+                : 'Account temporarily suspended'
+              : permanent
+                ? 'Device permanently blocked'
+                : 'Device temporarily blocked',
+            account
+              ? 'Your account access is currently restricted.'
+              : entry.fingerprint && !entry.ip
+                ? 'This device is currently restricted.'
+                : 'This network address is currently restricted.',
+            permanent ? '×' : '!',
+          );
+          $('#topAuthLink').textContent = account ? 'Sign In' : 'Sign In';
+          $('#contentGrid').innerHTML = `
       <div class="banned-hero">
         <div class="banned-icon-wrap ${permanent ? 'permanent' : 'temporary'}" aria-hidden="true">${permanent ? '×' : '!'}</div>
         <h2 class="banned-title ${permanent ? 'permanent' : 'temporary'}">${permanent ? 'Permanent restriction' : 'Temporary restriction'}</h2>
@@ -255,349 +354,418 @@
         <button class="btn btn-secondary" id="refreshBtn" type="button">Refresh Status</button>
         <button class="btn btn-primary" id="authBtn" type="button">${account ? 'Sign In' : 'Sign In'}</button>
       </div>`;
-    wireActions();
-    startCountdown();
-    loadAppeals();
+          wireActions();
+          startCountdown();
+          loadAppeals();
 
-    // Show a prominent ban toast notification with appeal action
-    try {
-      if (typeof window.toast?.ban === 'function') {
-        window.toast.ban({
-          title: permanent ? 'Account Permanently Banned' : 'Account Temporarily Suspended',
-          msg: entry.reason || 'Your access has been restricted by a moderator.',
-          reason: entry.reason,
-          banId: state.banId,
-          expiresAt: permanent ? null : entry.expiresAt,
-          permanent,
-          onAppeal: () => openAppeal(),
-          dur: permanent ? 0 : 15000,
-        });
-      }
-    } catch (_) {}
-  }
+          // Show a prominent ban toast notification with appeal action
+          try {
+            if (typeof window.toast?.ban === 'function') {
+              window.toast.ban({
+                title: permanent ? 'Account Permanently Banned' : 'Account Temporarily Suspended',
+                msg: entry.reason || 'Your access has been restricted by a moderator.',
+                reason: entry.reason,
+                banId: state.banId,
+                expiresAt: permanent ? null : entry.expiresAt,
+                permanent,
+                onAppeal: () => openAppeal(),
+                dur: permanent ? 0 : 15000,
+              });
+            }
+          } catch (_) {}
+        }
 
-  function renderRestored(previousMode = 'account') {
-    stopCountdown();
-    state = { mode: 'restored', previousMode, entry: null, user: sessionUser(), appeals: state?.appeals || [], username: sessionUser()?.username || '' };
-    setHero('Restriction lifted', 'You can return to SafeBeef.', '✓');
-    $('#contentGrid').innerHTML = `
+        function renderRestored(previousMode = 'account') {
+          stopCountdown();
+          state = {
+            mode: 'restored',
+            previousMode,
+            entry: null,
+            user: sessionUser(),
+            appeals: state?.appeals || [],
+            username: sessionUser()?.username || '',
+          };
+          setHero('Restriction lifted', 'You can return to SafeBeef.', '✓');
+          $('#contentGrid').innerHTML = `
       <div class="unbanned-hero"><div class="unbanned-icon" aria-hidden="true">✓</div><h2 class="unbanned-title">Welcome back</h2><p class="unbanned-sub">Your restriction is no longer active.</p></div>
       <div class="unbanned-card"><div class="unbanned-row"><span class="unbanned-label">Status</span><span class="unbanned-value">Active</span></div><div class="unbanned-row"><span class="unbanned-label">Checked</span><span class="unbanned-value">${esc(fmtDate(Date.now()))}</span></div></div>
       <div class="unbanned-footer"><button class="btn btn-primary" id="returnBtn" type="button">${state.username ? 'Return to SafeBeef' : 'Sign In'}</button></div>`;
-    $('#returnBtn').addEventListener('click', () => { clearHadBan(); removeSession(BANNED_INFO_KEY); location.href = state.username ? '/' : '/auth'; });
-    removeSession(BANNED_INFO_KEY);
-  }
-
-  function renderError(message) {
-    stopCountdown();
-    setHero('Unable to check status', message, '!');
-    $('#contentGrid').innerHTML = `<div class="card"><div class="card-body"><h2 class="card-title">Status unavailable</h2><p class="card-desc">${esc(message)}</p><div class="button-group"><button class="btn btn-primary" id="retryBtn" type="button">Try Again</button><a class="btn btn-secondary" href="/auth">Sign In</a></div></div></div>`;
-    $('#retryBtn').addEventListener('click', boot);
-  }
-
-  function wireActions() {
-    $('#refreshBtn').addEventListener('click', refreshStatus);
-    $('#authBtn').addEventListener('click', () => { clearHadBan(); removeSession(BANNED_INFO_KEY); location.href = '/auth'; });
-    $('#appealBtn').addEventListener('click', openAppeal);
-    $('#copyBtn').addEventListener('click', copyDetails);
-    $$('[data-copy]').forEach((button) => button.addEventListener('click', () => copyText(button.dataset.copy, 'Ban reference copied')));
-  }
-
-  function startCountdown() {
-    stopCountdown();
-    updateCountdown();
-    countdownTimer = setInterval(updateCountdown, 1000);
-  }
-
-  function stopCountdown() {
-    if (countdownTimer) clearInterval(countdownTimer);
-    countdownTimer = null;
-  }
-
-  function updateCountdown() {
-    if (!state?.entry || state.entry.permanent) return;
-    const remaining = Math.max(0, state.entry.expiresAt - Date.now());
-    const total = Math.max(1, state.entry.expiresAt - state.entry.bannedAt);
-    const percent = Math.max(0, Math.min(100, remaining / total * 100));
-    const circumference = 2 * Math.PI * 52;
-    const values = {
-      cdDays: Math.floor(remaining / 86400000),
-      cdHours: Math.floor((remaining % 86400000) / 3600000),
-      cdMins: Math.floor((remaining % 3600000) / 60000),
-      cdSecs: Math.floor((remaining % 60000) / 1000),
-    };
-    Object.entries(values).forEach(([id, value]) => { const element = document.getElementById(id); if (element) element.textContent = String(value).padStart(2, '0'); });
-    const ring = document.getElementById('cdRing');
-    if (ring) {
-      ring.style.strokeDashoffset = (circumference * (1 - percent / 100)).toFixed(1);
-      ring.classList.toggle('critical', percent < 15);
-    }
-    const percentElement = document.getElementById('cdPct');
-    if (percentElement) percentElement.textContent = `${Math.round(percent)}%`;
-    if (remaining <= 0) refreshStatus();
-  }
-
-  async function loadAppeals() {
-    if (!state || state.mode === 'restored' || !readSession(TOKEN_KEY)) return;
-    try {
-      const result = await API.getAppeals();
-      // Only show appeals tied to THIS specific restriction (ban_ref === current
-      // ban id). A stale approved/denied appeal from an earlier ban must never
-      // appear on a new restriction the user didn't appeal.
-      const currentBan = state.banId;
-      const viewer = String(state.username || '').toLowerCase();
-      state.appeals = (result.appeals || [])
-        .map(normalizeAppeal)
-        .filter((appeal) => {
-          // Must be the viewer's own appeal (never a moderator's view of someone
-          // else's), tied to this exact restriction. This prevents a never-
-          // appealed account from ever seeing an "accepted" banner.
-          if (viewer && String(appeal.reporter || '').toLowerCase() !== viewer) return false;
-          return appeal.target === targetForState() && appeal.banRef && appeal.banRef === currentBan;
-        })
-        .sort((a, b) => b.createdAt - a.createdAt);
-      renderAppealStatus();
-    } catch (_) {}
-  }
-
-  function renderAppealStatus() {
-    const banner = document.getElementById('appealBanner');
-    const button = document.getElementById('appealBtn');
-    if (!banner || !button) return;
-    const appeal = state.appeals[0];
-    if (!appeal) {
-      banner.hidden = true;
-      banner.innerHTML = '';
-      button.disabled = !readSession(TOKEN_KEY);
-      button.textContent = readSession(TOKEN_KEY) ? 'Submit Appeal' : 'Sign In to Appeal';
-      return;
-    }
-    banner.hidden = false;
-    if (appeal.status === 'pending') {
-      banner.className = 'appeal-banner pending visible';
-      banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">…</div><div class="appeal-banner-title">Appeal pending review</div><div class="appeal-banner-status">Pending</div></div><div class="appeal-banner-body">Submitted ${esc(fmtElapsed(Date.now() - appeal.createdAt))} ago. A moderator will review your case.</div><div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
-      button.disabled = true;
-      button.textContent = 'Appeal Pending';
-      return;
-    }
-    const approved = appeal.status === 'approved';
-    banner.className = `appeal-banner ${approved ? 'approved' : 'denied'} visible`;
-    banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">${approved ? '✓' : '×'}</div><div class="appeal-banner-title">Appeal ${approved ? 'approved' : 'denied'}</div><div class="appeal-banner-status">${approved ? 'Approved' : 'Denied'}</div></div><div class="appeal-banner-body">${approved ? 'A moderator approved your appeal. Refresh your status to continue.' : `Reviewed by ${appeal.handledBy ? `@${esc(appeal.handledBy)}` : 'a moderator'} on ${esc(fmtDate(appeal.handledAt))}.`}</div>${appeal.decisionReason ? `<div class="appeal-banner-reason"><strong>Moderator message</strong><br>${esc(appeal.decisionReason)}</div>` : ''}<div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
-    button.disabled = approved || !readSession(TOKEN_KEY);
-    button.textContent = approved ? 'Appeal Approved' : readSession(TOKEN_KEY) ? 'Submit Another Appeal' : 'Sign In to Appeal';
-  }
-
-  async function refreshStatus() {
-    if (refreshing) return;
-    refreshing = true;
-    const button = document.getElementById('refreshBtn');
-    if (button) button.disabled = true;
-    try {
-      // Account ban — checked even while "restored" so a NEW ban is caught.
-      if (state.username && readSession(TOKEN_KEY)) {
-        const result = await API.getBan(state.username);
-        const entry = normalizeBan(result.ban);
-        if (isActive(entry)) {
-          const changed = state.mode !== 'account' || !state.entry || Number(state.entry.bannedAt) !== Number(entry.bannedAt);
-          state.user = state.user || sessionUser();
-          if (changed) renderRestriction('account', entry, state.user);
-          return;
+          $('#returnBtn').addEventListener('click', () => {
+            clearHadBan();
+            removeSession(BANNED_INFO_KEY);
+            location.href = state.username ? '/' : '/auth';
+          });
+          removeSession(BANNED_INFO_KEY);
         }
-      }
-      // IP / device ban.
-      const ipResult = await API.checkSelfIP();
-      const ipEntry = normalizeBan(ipResult.entry || ipResult.ban);
-      if (isActive(ipEntry)) {
-        const changed = state.mode !== 'ip' || !state.entry || Number(state.entry.bannedAt) !== Number(ipEntry.bannedAt);
-        if (changed) renderRestriction('ip', ipEntry, state.user);
-        return;
-      }
-      // Nothing active — show the restored screen only if we weren't already on it.
-      if (state.mode !== 'restored') renderRestored(state.mode === 'ip' ? 'ip' : 'account');
-    } catch (error) {
-      notify('Refresh failed', error.message || 'Please try again.', 'danger');
-    } finally {
-      refreshing = false;
-      const current = document.getElementById('refreshBtn');
-      if (current) current.disabled = false;
-    }
-  }
 
-  async function boot() {
-    if (refreshTimer) clearInterval(refreshTimer);
-    const session = sessionUser();
-    const token = readSession(TOKEN_KEY);
-    if (session?.username && token) API.setAuth(session.username, token);
-    setHero('Checking account status', 'Loading the latest restriction details…');
-    let accountEntry = null;
-    let user = session;
-    let ipEntry = null;
-    if (session?.username && token) {
-      try {
-        const me = await API.getMe();
-        user = me.user || session;
-        const result = await API.getBan(user.username);
-        accountEntry = normalizeBan(result.ban);
-      } catch (error) {
-        if (error.status === 401) {
-          removeSession(SESSION_KEY);
-          removeSession(TOKEN_KEY);
-          user = null;
+        function renderError(message) {
+          stopCountdown();
+          setHero('Unable to check status', message, '!');
+          $('#contentGrid').innerHTML =
+            `<div class="card"><div class="card-body"><h2 class="card-title">Status unavailable</h2><p class="card-desc">${esc(message)}</p><div class="button-group"><button class="btn btn-primary" id="retryBtn" type="button">Try Again</button><a class="btn btn-secondary" href="/auth">Sign In</a></div></div></div>`;
+          $('#retryBtn').addEventListener('click', boot);
         }
-      }
-    }
-    try {
-      const result = await API.checkSelfIP();
-      ipEntry = normalizeBan(result.entry || result.ban);
-    } catch (_) {}
-    if (isActive(accountEntry)) {
-      renderRestriction('account', accountEntry, user);
-    } else if (isActive(ipEntry)) {
-      renderRestriction('ip', ipEntry, user);
-    } else {
-      // Not currently banned. Only show the "restored" screen to someone who
-      // actually had a ban (flag set while a restriction was active). Everyone
-      // else is bounced out — you can't view this page without a ban history.
-      if (!hadBan()) { location.replace('/'); return; }
-      renderRestored('account');
-    }
-    // Always keep polling — even on the "restored" screen — so a brand-new ban
-    // issued after a previous one was lifted is detected and shown immediately.
-    refreshTimer = setInterval(refreshStatus, 5000);
-  }
 
-  function copyText(text, message) {
-    const done = () => notify('Copied', message, 'success');
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
-    } else {
-      fallbackCopy(text, done);
-    }
-  }
+        function wireActions() {
+          $('#refreshBtn').addEventListener('click', refreshStatus);
+          $('#authBtn').addEventListener('click', () => {
+            clearHadBan();
+            removeSession(BANNED_INFO_KEY);
+            location.href = '/auth';
+          });
+          $('#appealBtn').addEventListener('click', openAppeal);
+          $('#copyBtn').addEventListener('click', copyDetails);
+          $$('[data-copy]').forEach(button =>
+            button.addEventListener('click', () =>
+              copyText(button.dataset.copy, 'Ban reference copied'),
+            ),
+          );
+        }
 
-  function fallbackCopy(text, done) {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      textarea.remove();
-      done();
-    } catch (_) {
-      notify('Copy failed', 'Select the reference and copy it manually.', 'danger');
-    }
-  }
+        function startCountdown() {
+          stopCountdown();
+          updateCountdown();
+          countdownTimer = setInterval(updateCountdown, 1000);
+        }
 
-  function copyDetails() {
-    const entry = state.entry;
-    const lines = [
-      'SafeBeef Restriction Details',
-      `Reference: ${state.banId}`,
-      `Type: ${entry.permanent ? 'Permanent' : 'Temporary'}`,
-      state.mode === 'account' ? `Account: @${state.username}` : `IP address: ${entry.ip || '—'}`,
-      state.mode === 'account' || !entry.fingerprint ? '' : `Device ID: ${entry.fingerprint}`,
-      `Reason: ${entry.reason}`,
-      `Issued by: ${entry.bannedBy}`,
-      `Issued: ${fmtDate(entry.bannedAt)}`,
-      `Expires: ${entry.permanent ? 'Never' : fmtDate(entry.expiresAt)}`,
-    ];
-    copyText(lines.filter(Boolean).join('\n'), 'Restriction details copied');
-  }
+        function stopCountdown() {
+          if (countdownTimer) clearInterval(countdownTimer);
+          countdownTimer = null;
+        }
 
-  function closeAppeal() {
-    const overlay = document.getElementById('appealOverlay');
-    if (!overlay) return;
-    overlay.remove();
-    document.body.classList.remove('modal-open');
-    document.removeEventListener('keydown', trapModalFocus);
-    modalReturnFocus?.focus?.();
-    modalReturnFocus = null;
-  }
+        function updateCountdown() {
+          if (!state?.entry || state.entry.permanent) return;
+          const remaining = Math.max(0, state.entry.expiresAt - Date.now());
+          const total = Math.max(1, state.entry.expiresAt - state.entry.bannedAt);
+          const percent = Math.max(0, Math.min(100, (remaining / total) * 100));
+          const circumference = 2 * Math.PI * 52;
+          const values = {
+            cdDays: Math.floor(remaining / 86400000),
+            cdHours: Math.floor((remaining % 86400000) / 3600000),
+            cdMins: Math.floor((remaining % 3600000) / 60000),
+            cdSecs: Math.floor((remaining % 60000) / 1000),
+          };
+          Object.entries(values).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = String(value).padStart(2, '0');
+          });
+          const ring = document.getElementById('cdRing');
+          if (ring) {
+            ring.style.strokeDashoffset = (circumference * (1 - percent / 100)).toFixed(1);
+            ring.classList.toggle('critical', percent < 15);
+          }
+          const percentElement = document.getElementById('cdPct');
+          if (percentElement) percentElement.textContent = `${Math.round(percent)}%`;
+          if (remaining <= 0) refreshStatus();
+        }
 
-  function trapModalFocus(event) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closeAppeal();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const overlay = document.getElementById('appealOverlay');
-    const focusable = $$('button:not([disabled]), textarea:not([disabled]), a[href], input:not([disabled])', overlay);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  }
+        async function loadAppeals() {
+          if (!state || state.mode === 'restored' || !readSession(TOKEN_KEY)) return;
+          try {
+            const result = await API.getAppeals();
+            // Only show appeals tied to THIS specific restriction (ban_ref === current
+            // ban id). A stale approved/denied appeal from an earlier ban must never
+            // appear on a new restriction the user didn't appeal.
+            const currentBan = state.banId;
+            const viewer = String(state.username || '').toLowerCase();
+            state.appeals = (result.appeals || [])
+              .map(normalizeAppeal)
+              .filter(appeal => {
+                // Must be the viewer's own appeal (never a moderator's view of someone
+                // else's), tied to this exact restriction. This prevents a never-
+                // appealed account from ever seeing an "accepted" banner.
+                if (viewer && String(appeal.reporter || '').toLowerCase() !== viewer) return false;
+                return (
+                  appeal.target === targetForState() &&
+                  appeal.banRef &&
+                  appeal.banRef === currentBan
+                );
+              })
+              .sort((a, b) => b.createdAt - a.createdAt);
+            renderAppealStatus();
+          } catch (_) {}
+        }
 
-  function openAppeal() {
-    if (!state || !['account', 'ip'].includes(state.mode)) return;
-    if (!readSession(TOKEN_KEY)) {
-      notify('Sign in required', 'Sign in to submit and track an appeal.', 'info');
-      location.href = '/auth';
-      return;
-    }
-    const pending = state.appeals.find((appeal) => appeal.status === 'pending');
-    if (pending) { notify('Appeal pending', 'A moderator is already reviewing your appeal.', 'info'); return; }
-    const previous = state.appeals.find((appeal) => appeal.status === 'denied');
-    modalReturnFocus = document.activeElement;
-    const overlay = document.createElement('div');
-    overlay.className = 'appeal-overlay';
-    overlay.id = 'appealOverlay';
-    overlay.innerHTML = `<div class="appeal-modal" role="dialog" aria-modal="true" aria-labelledby="appealTitle" aria-describedby="appealDescription">
+        function renderAppealStatus() {
+          const banner = document.getElementById('appealBanner');
+          const button = document.getElementById('appealBtn');
+          if (!banner || !button) return;
+          const appeal = state.appeals[0];
+          if (!appeal) {
+            banner.hidden = true;
+            banner.innerHTML = '';
+            button.disabled = !readSession(TOKEN_KEY);
+            button.textContent = readSession(TOKEN_KEY) ? 'Submit Appeal' : 'Sign In to Appeal';
+            return;
+          }
+          banner.hidden = false;
+          if (appeal.status === 'pending') {
+            banner.className = 'appeal-banner pending visible';
+            banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">…</div><div class="appeal-banner-title">Appeal pending review</div><div class="appeal-banner-status">Pending</div></div><div class="appeal-banner-body">Submitted ${esc(fmtElapsed(Date.now() - appeal.createdAt))} ago. A moderator will review your case.</div><div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
+            button.disabled = true;
+            button.textContent = 'Appeal Pending';
+            return;
+          }
+          const approved = appeal.status === 'approved';
+          banner.className = `appeal-banner ${approved ? 'approved' : 'denied'} visible`;
+          banner.innerHTML = `<div class="appeal-banner-head"><div class="appeal-banner-ico" aria-hidden="true">${approved ? '✓' : '×'}</div><div class="appeal-banner-title">Appeal ${approved ? 'approved' : 'denied'}</div><div class="appeal-banner-status">${approved ? 'Approved' : 'Denied'}</div></div><div class="appeal-banner-body">${approved ? 'A moderator approved your appeal. Refresh your status to continue.' : `Reviewed by ${appeal.handledBy ? `@${esc(appeal.handledBy)}` : 'a moderator'} on ${esc(fmtDate(appeal.handledAt))}.`}</div>${appeal.decisionReason ? `<div class="appeal-banner-reason"><strong>Moderator message</strong><br>${esc(appeal.decisionReason)}</div>` : ''}<div class="appeal-banner-meta">Ref: ${esc(appeal.id)}</div>`;
+          button.disabled = approved || !readSession(TOKEN_KEY);
+          button.textContent = approved
+            ? 'Appeal Approved'
+            : readSession(TOKEN_KEY)
+              ? 'Submit Another Appeal'
+              : 'Sign In to Appeal';
+        }
+
+        async function refreshStatus() {
+          if (refreshing) return;
+          refreshing = true;
+          const button = document.getElementById('refreshBtn');
+          if (button) button.disabled = true;
+          try {
+            // Account ban — checked even while "restored" so a NEW ban is caught.
+            if (state.username && readSession(TOKEN_KEY)) {
+              const result = await API.getBan(state.username);
+              const entry = normalizeBan(result.ban);
+              if (isActive(entry)) {
+                const changed =
+                  state.mode !== 'account' ||
+                  !state.entry ||
+                  Number(state.entry.bannedAt) !== Number(entry.bannedAt);
+                state.user = state.user || sessionUser();
+                if (changed) renderRestriction('account', entry, state.user);
+                return;
+              }
+            }
+            // IP / device ban.
+            const ipResult = await API.checkSelfIP();
+            const ipEntry = normalizeBan(ipResult.entry || ipResult.ban);
+            if (isActive(ipEntry)) {
+              const changed =
+                state.mode !== 'ip' ||
+                !state.entry ||
+                Number(state.entry.bannedAt) !== Number(ipEntry.bannedAt);
+              if (changed) renderRestriction('ip', ipEntry, state.user);
+              return;
+            }
+            // Nothing active — show the restored screen only if we weren't already on it.
+            if (state.mode !== 'restored') renderRestored(state.mode === 'ip' ? 'ip' : 'account');
+          } catch (error) {
+            notify('Refresh failed', error.message || 'Please try again.', 'danger');
+          } finally {
+            refreshing = false;
+            const current = document.getElementById('refreshBtn');
+            if (current) current.disabled = false;
+          }
+        }
+
+        async function boot() {
+          if (refreshTimer) clearInterval(refreshTimer);
+          const session = sessionUser();
+          const token = readSession(TOKEN_KEY);
+          if (session?.username && token) API.setAuth(session.username, token);
+          setHero('Checking account status', 'Loading the latest restriction details…');
+          let accountEntry = null;
+          let user = session;
+          let ipEntry = null;
+          if (session?.username && token) {
+            try {
+              const me = await API.getMe();
+              user = me.user || session;
+              const result = await API.getBan(user.username);
+              accountEntry = normalizeBan(result.ban);
+            } catch (error) {
+              if (error.status === 401) {
+                removeSession(SESSION_KEY);
+                removeSession(TOKEN_KEY);
+                user = null;
+              }
+            }
+          }
+          try {
+            const result = await API.checkSelfIP();
+            ipEntry = normalizeBan(result.entry || result.ban);
+          } catch (_) {}
+          if (isActive(accountEntry)) {
+            renderRestriction('account', accountEntry, user);
+          } else if (isActive(ipEntry)) {
+            renderRestriction('ip', ipEntry, user);
+          } else {
+            // Not currently banned. Only show the "restored" screen to someone who
+            // actually had a ban (flag set while a restriction was active). Everyone
+            // else is bounced out — you can't view this page without a ban history.
+            if (!hadBan()) {
+              location.replace('/');
+              return;
+            }
+            renderRestored('account');
+          }
+          // Always keep polling — even on the "restored" screen — so a brand-new ban
+          // issued after a previous one was lifted is detected and shown immediately.
+          refreshTimer = setInterval(refreshStatus, 5000);
+        }
+
+        function copyText(text, message) {
+          const done = () => notify('Copied', message, 'success');
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard
+              .writeText(text)
+              .then(done)
+              .catch(() => fallbackCopy(text, done));
+          } else {
+            fallbackCopy(text, done);
+          }
+        }
+
+        function fallbackCopy(text, done) {
+          try {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            textarea.remove();
+            done();
+          } catch (_) {
+            notify('Copy failed', 'Select the reference and copy it manually.', 'danger');
+          }
+        }
+
+        function copyDetails() {
+          const entry = state.entry;
+          const lines = [
+            'SafeBeef Restriction Details',
+            `Reference: ${state.banId}`,
+            `Type: ${entry.permanent ? 'Permanent' : 'Temporary'}`,
+            state.mode === 'account'
+              ? `Account: @${state.username}`
+              : `IP address: ${entry.ip || '—'}`,
+            state.mode === 'account' || !entry.fingerprint ? '' : `Device ID: ${entry.fingerprint}`,
+            `Reason: ${entry.reason}`,
+            `Issued by: ${entry.bannedBy}`,
+            `Issued: ${fmtDate(entry.bannedAt)}`,
+            `Expires: ${entry.permanent ? 'Never' : fmtDate(entry.expiresAt)}`,
+          ];
+          copyText(lines.filter(Boolean).join('\n'), 'Restriction details copied');
+        }
+
+        function closeAppeal() {
+          const overlay = document.getElementById('appealOverlay');
+          if (!overlay) return;
+          overlay.remove();
+          document.body.classList.remove('modal-open');
+          document.removeEventListener('keydown', trapModalFocus);
+          modalReturnFocus?.focus?.();
+          modalReturnFocus = null;
+        }
+
+        function trapModalFocus(event) {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            closeAppeal();
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const overlay = document.getElementById('appealOverlay');
+          const focusable = $$(
+            'button:not([disabled]), textarea:not([disabled]), a[href], input:not([disabled])',
+            overlay,
+          );
+          if (!focusable.length) return;
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
+
+        function openAppeal() {
+          if (!state || !['account', 'ip'].includes(state.mode)) return;
+          if (!readSession(TOKEN_KEY)) {
+            notify('Sign in required', 'Sign in to submit and track an appeal.', 'info');
+            location.href = '/auth';
+            return;
+          }
+          const pending = state.appeals.find(appeal => appeal.status === 'pending');
+          if (pending) {
+            notify('Appeal pending', 'A moderator is already reviewing your appeal.', 'info');
+            return;
+          }
+          const previous = state.appeals.find(appeal => appeal.status === 'denied');
+          modalReturnFocus = document.activeElement;
+          const overlay = document.createElement('div');
+          overlay.className = 'appeal-overlay';
+          overlay.id = 'appealOverlay';
+          overlay.innerHTML = `<div class="appeal-modal" role="dialog" aria-modal="true" aria-labelledby="appealTitle" aria-describedby="appealDescription">
       <div class="appeal-modal-head"><div class="appeal-modal-ico" aria-hidden="true">!</div><div class="appeal-modal-titles"><h3 id="appealTitle">Submit an appeal</h3><div class="appeal-modal-sub">A moderator will review your case and reply</div></div><button class="appeal-modal-close" type="button" aria-label="Close appeal dialog">×</button></div>
       <div class="appeal-modal-body"><p id="appealDescription">Explain why this restriction should be lifted. Be specific and honest.</p>${previous?.decisionReason ? `<div class="appeal-prev-note"><strong>Previous appeal was denied</strong><br>${esc(previous.decisionReason)}<br><span>Address this message in your new appeal.</span></div>` : ''}<div><label for="appealText">Your appeal</label><textarea id="appealText" class="appeal-textarea" maxlength="1000" placeholder="I believe this restriction was issued in error because…" aria-describedby="appealCount appealHint"></textarea><div class="appeal-char-count" id="appealCount">0 / 1000</div></div><p id="appealHint" style="font-size:11px;color:var(--color-text-muted);margin:0">Appeals must contain at least 10 characters.</p><div id="appealError" class="alert alert-danger" role="alert" hidden></div></div>
       <div class="appeal-modal-foot"><button class="btn btn-secondary" id="appealCancel" type="button">Cancel</button><button class="btn btn-primary" id="appealSubmit" type="button" disabled>Submit Appeal</button></div>
     </div>`;
-    document.body.appendChild(overlay);
-    document.body.classList.add('modal-open');
-    document.addEventListener('keydown', trapModalFocus);
-    const textarea = overlay.querySelector('#appealText');
-    const count = overlay.querySelector('#appealCount');
-    const submit = overlay.querySelector('#appealSubmit');
-    const errorBox = overlay.querySelector('#appealError');
-    const update = () => {
-      count.textContent = `${textarea.value.length} / 1000`;
-      count.classList.toggle('over', textarea.value.length > 1000);
-      submit.disabled = textarea.value.trim().length < 10;
-      errorBox.hidden = true;
-    };
-    textarea.addEventListener('input', update);
-    overlay.addEventListener('click', (event) => { if (event.target === overlay) closeAppeal(); });
-    overlay.querySelector('.appeal-modal-close').addEventListener('click', closeAppeal);
-    overlay.querySelector('#appealCancel').addEventListener('click', closeAppeal);
-    submit.addEventListener('click', async () => {
-      const reason = textarea.value.trim();
-      if (reason.length < 10) { textarea.focus(); return; }
-      submit.disabled = true;
-      submit.textContent = 'Submitting…';
-      errorBox.hidden = true;
-      try {
-        await API.createAppeal({ target: targetForState(), reason, banRef: state.banId });
-        closeAppeal();
-        await loadAppeals();
-        notify('Appeal submitted', 'A moderator will review your case.', 'success');
-      } catch (error) {
-        errorBox.textContent = error.message || 'Failed to submit appeal';
-        errorBox.hidden = false;
-        submit.disabled = false;
-        submit.textContent = 'Submit Appeal';
-      }
-    });
-    update();
-    setTimeout(() => textarea.focus(), 0);
-  }
+          document.body.appendChild(overlay);
+          document.body.classList.add('modal-open');
+          document.addEventListener('keydown', trapModalFocus);
+          const textarea = overlay.querySelector('#appealText');
+          const count = overlay.querySelector('#appealCount');
+          const submit = overlay.querySelector('#appealSubmit');
+          const errorBox = overlay.querySelector('#appealError');
+          const update = () => {
+            count.textContent = `${textarea.value.length} / 1000`;
+            count.classList.toggle('over', textarea.value.length > 1000);
+            submit.disabled = textarea.value.trim().length < 10;
+            errorBox.hidden = true;
+          };
+          textarea.addEventListener('input', update);
+          overlay.addEventListener('click', event => {
+            if (event.target === overlay) closeAppeal();
+          });
+          overlay.querySelector('.appeal-modal-close').addEventListener('click', closeAppeal);
+          overlay.querySelector('#appealCancel').addEventListener('click', closeAppeal);
+          submit.addEventListener('click', async () => {
+            const reason = textarea.value.trim();
+            if (reason.length < 10) {
+              textarea.focus();
+              return;
+            }
+            submit.disabled = true;
+            submit.textContent = 'Submitting…';
+            errorBox.hidden = true;
+            try {
+              await API.createAppeal({ target: targetForState(), reason, banRef: state.banId });
+              closeAppeal();
+              await loadAppeals();
+              notify('Appeal submitted', 'A moderator will review your case.', 'success');
+            } catch (error) {
+              errorBox.textContent = error.message || 'Failed to submit appeal';
+              errorBox.hidden = false;
+              submit.disabled = false;
+              submit.textContent = 'Submit Appeal';
+            }
+          });
+          update();
+          setTimeout(() => textarea.focus(), 0);
+        }
 
-  function $$(selector, root = document) { return Array.from(root.querySelectorAll(selector)); }
+        function $$(selector, root = document) {
+          return Array.from(root.querySelectorAll(selector));
+        }
 
-  $('#currentYear').textContent = String(new Date().getFullYear());
-  window.addEventListener('beforeunload', () => { stopCountdown(); if (refreshTimer) clearInterval(refreshTimer); closeAppeal(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStatus(); });
-  boot();
-})();
-</script>
-</body>
+        $('#currentYear').textContent = String(new Date().getFullYear());
+        window.addEventListener('beforeunload', () => {
+          stopCountdown();
+          if (refreshTimer) clearInterval(refreshTimer);
+          closeAppeal();
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) refreshStatus();
+        });
+        boot();
+      })();
+    </script>
+  </body>
 </html>

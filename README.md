@@ -16,21 +16,21 @@ npm run dev        # dev mode (auto-restarts on file changes via nodemon, no cac
 
 Then open the URL printed in the terminal:
 
-- **Local:**  `http://localhost:5173`
+- **Local:** `http://localhost:5173`
 - **Network:** `http://127.0.0.1:5173`
-- **Health:**  `http://localhost:5173/__sb__/health`
+- **Health:** `http://localhost:5173/__sb__/health`
 
 Change the port with `PORT=3000 npm start` or `PORT=3000 npm run dev`.
 
 ## What changed
 
-| Area | Before | After |
-|------|--------|-------|
-| Localhost | No server — had to open `file://` | Express server on `http://localhost:5173` |
-| Caching | N/A | Dev: no-cache (refresh = latest); Prod: 7-day cache + gzip |
-| Modern browser features | Restricted on `file://` | Work on `http://localhost` (BroadcastChannel, Service Workers, notifications, camera/mic) |
-| Console noise | `app.js` threw `Error('Not logged in')` after redirect | Removed the throw — clean redirect to `auth.html` |
-| Legal pages | `openLegalPage` referenced undefined `window.Router` | Falls back to navigating directly to `about.html`, `terms.html`, `privacy.html`, `help.html` |
+| Area                    | Before                                                 | After                                                                                        |
+| ----------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Localhost               | No server — had to open `file://`                      | Express server on `http://localhost:5173`                                                    |
+| Caching                 | N/A                                                    | Dev: no-cache (refresh = latest); Prod: 7-day cache + gzip                                   |
+| Modern browser features | Restricted on `file://`                                | Work on `http://localhost` (BroadcastChannel, Service Workers, notifications, camera/mic)    |
+| Console noise           | `app.js` threw `Error('Not logged in')` after redirect | Removed the throw — clean redirect to `auth.html`                                            |
+| Legal pages             | `openLegalPage` referenced undefined `window.Router`   | Falls back to navigating directly to `about.html`, `terms.html`, `privacy.html`, `help.html` |
 
 ## Scripts
 

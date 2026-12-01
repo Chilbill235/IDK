@@ -13,7 +13,9 @@
     try {
       const res = await API.getBlockedList(blocker);
       return (res && res.blocked) || [];
-    } catch (e) { return []; }
+    } catch (e) {
+      return [];
+    }
   }
 
   async function isBlocked(blocker, blocked) {

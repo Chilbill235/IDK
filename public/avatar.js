@@ -2,11 +2,56 @@
 'use strict';
 (function () {
   const EMOJIS = [
-    '🦊', '🐼', '🐸', '🐯', '🦁', '🐨', '🐵', '🐙', '🦄', '🐳',
-    '🦉', '🐝', '🦋', '🐢', '🦖', '🐧', '🦈', '🐺', '🐻', '🐰',
-    '😎', '🤖', '👾', '🎃', '👻', '🔥', '⚡', '🌙', '🌟', '🍀',
-    '🍉', '🍕', '🎧', '🎮', '🚀', '🛸', '🎯', '🧿', '💎', '🪐',
-    '🌵', '🍄', '❄️', '🌈', '🦴', '🧠', '🕶️', '🥷', '🧙', '🦾'
+    '🦊',
+    '🐼',
+    '🐸',
+    '🐯',
+    '🦁',
+    '🐨',
+    '🐵',
+    '🐙',
+    '🦄',
+    '🐳',
+    '🦉',
+    '🐝',
+    '🦋',
+    '🐢',
+    '🦖',
+    '🐧',
+    '🦈',
+    '🐺',
+    '🐻',
+    '🐰',
+    '😎',
+    '🤖',
+    '👾',
+    '🎃',
+    '👻',
+    '🔥',
+    '⚡',
+    '🌙',
+    '🌟',
+    '🍀',
+    '🍉',
+    '🍕',
+    '🎧',
+    '🎮',
+    '🚀',
+    '🛸',
+    '🎯',
+    '🧿',
+    '💎',
+    '🪐',
+    '🌵',
+    '🍄',
+    '❄️',
+    '🌈',
+    '🦴',
+    '🧠',
+    '🕶️',
+    '🥷',
+    '🧙',
+    '🦾',
   ];
 
   function hashName(name) {
@@ -47,7 +92,10 @@
       const src = image.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       return `<img class="sb-avatar-img" src="${src}" alt=""${extraAttrs ? ' ' + extraAttrs : ''}>`;
     }
-    return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return text.replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
   }
 
   function paint(el, user) {
@@ -75,7 +123,8 @@
   function fileToDataUrl(file, size) {
     const dim = size || 256;
     return new Promise((resolve, reject) => {
-      if (!file || !/^image\//.test(file.type || '')) return reject(new Error('Choose an image file'));
+      if (!file || !/^image\//.test(file.type || ''))
+        return reject(new Error('Choose an image file'));
       if (file.size > 12 * 1024 * 1024) return reject(new Error('Image is larger than 12 MB'));
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read that file'));
@@ -95,7 +144,9 @@
             let out = canvas.toDataURL('image/webp', 0.86);
             if (!/^data:image\/webp/.test(out)) out = canvas.toDataURL('image/jpeg', 0.86);
             resolve(out);
-          } catch (e) { reject(e); }
+          } catch (e) {
+            reject(e);
+          }
         };
         img.src = reader.result;
       };

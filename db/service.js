@@ -8,7 +8,10 @@ const { getSql, isDbAvailable } = require('./client.js');
 const crypto = require('crypto');
 
 function hashPassword(password) {
-  return crypto.createHash('sha256').update(password + 'safebeef-salt').digest('hex');
+  return crypto
+    .createHash('sha256')
+    .update(password + 'safebeef-salt')
+    .digest('hex');
 }
 
 function verifyPassword(password, hash) {
@@ -26,19 +29,29 @@ function requireDb() {
   return getSql();
 }
 
-async function query(sql, params) {
-  const db = getSql();
-  if (!db) return null;
-  try {
-    return await db(sql, params);
-  } catch (e) {
-    console.error('[db] Query failed:', e.message);
-    return null;
-  }
-}
-
 // ==================== USERS ====================
-async function createUser({ username, displayName, email, password, avatar, color, nameColor, avatarShape, fontStyle, bannerPattern, profileEffect, presence, statusText, statusExpires, bio, pronouns, bioVisibility, showOnline, showLastSeen, allowModDms }) {
+async function createUser({
+  username,
+  displayName,
+  email,
+  password,
+  avatar,
+  color,
+  nameColor,
+  avatarShape,
+  fontStyle,
+  bannerPattern,
+  profileEffect,
+  presence,
+  statusText,
+  statusExpires,
+  bio,
+  pronouns,
+  bioVisibility,
+  showOnline,
+  showLastSeen,
+  allowModDms,
+}) {
   const passwordHash = hashPassword(password);
   let role = 'user';
   const db = requireDb();
@@ -70,7 +83,7 @@ async function createUser({ username, displayName, email, password, avatar, colo
     show_last_seen: showLastSeen !== false,
     allow_mod_dms: allowModDms !== false,
     created_at: now(),
-    updated_at: now()
+    updated_at: now(),
   };
 
   try {
@@ -105,7 +118,13 @@ async function createUser({ username, displayName, email, password, avatar, colo
     console.error('[db] createUser failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'users', op: 'create', recordId: user.username, username: user.username, meta: { role: user.role, display_name: user.display_name } });
+  await recordChange({
+    table: 'users',
+    op: 'create',
+    recordId: user.username,
+    username: user.username,
+    meta: { role: user.role, display_name: user.display_name },
+  });
   return user;
 }
 
@@ -222,7 +241,7 @@ async function getAllUsers() {
 
 // ==================== BANS ====================
 async function banUser({ username, reason, bannedBy, durationMs, isPermanent }) {
-  const expiresAt = isPermanent ? null : (now() + (durationMs || 0));
+  const expiresAt = isPermanent ? null : now() + (durationMs || 0);
   const ban = {
     username: username.toLowerCase(),
     reason,
@@ -231,7 +250,7 @@ async function banUser({ username, reason, bannedBy, durationMs, isPermanent }) 
     expires_at: expiresAt,
     created_at: now(),
     is_permanent: isPermanent || false,
-    is_active: true
+    is_active: true,
   };
 
   const db = requireDb();
@@ -244,7 +263,13 @@ async function banUser({ username, reason, bannedBy, durationMs, isPermanent }) 
     console.error('[db] banUser failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'bans', op: 'create', recordId: ban.username, username: ban.username, meta: { reason: ban.reason, banned_by: ban.banned_by, is_permanent: ban.is_permanent } });
+  await recordChange({
+    table: 'bans',
+    op: 'create',
+    recordId: ban.username,
+    username: ban.username,
+    meta: { reason: ban.reason, banned_by: ban.banned_by, is_permanent: ban.is_permanent },
+  });
   return ban;
 }
 
@@ -257,14 +282,21 @@ async function unbanUser(username) {
     console.error('[db] unbanUser failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'bans', op: 'delete', recordId: key, username: key, meta: { action: 'unban' } });
+  await recordChange({
+    table: 'bans',
+    op: 'delete',
+    recordId: key,
+    username: key,
+    meta: { action: 'unban' },
+  });
 }
 
 async function getActiveBan(username) {
   const key = username.toLowerCase();
   const db = requireDb();
   try {
-    const rows = await db`SELECT * FROM bans WHERE username = ${key} AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
+    const rows =
+      await db`SELECT * FROM bans WHERE username = ${key} AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
     return rows[0] || null;
   } catch (e) {
     console.error('[db] getActiveBan failed:', e.message);
@@ -284,7 +316,7 @@ async function getAllBans() {
 
 // ==================== IP BANS ====================
 async function banIP({ ip, fingerprint, reason, bannedBy, durationMs, isPermanent }) {
-  const expiresAt = isPermanent ? null : (now() + (durationMs || 0));
+  const expiresAt = isPermanent ? null : now() + (durationMs || 0);
   const ban = {
     ip,
     fingerprint,
@@ -294,7 +326,7 @@ async function banIP({ ip, fingerprint, reason, bannedBy, durationMs, isPermanen
     expires_at: expiresAt,
     created_at: now(),
     is_permanent: isPermanent || false,
-    is_active: true
+    is_active: true,
   };
 
   const db = requireDb();
@@ -323,7 +355,8 @@ async function unbanIP(ip) {
 async function checkIPBan(ip, fingerprint) {
   const db = requireDb();
   try {
-    const rows = await db`SELECT * FROM ip_bans WHERE (ip = ${ip} OR fingerprint = ${fingerprint}) AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
+    const rows =
+      await db`SELECT * FROM ip_bans WHERE (ip = ${ip} OR fingerprint = ${fingerprint}) AND is_active = true AND (is_permanent = true OR expires_at > ${now()}) ORDER BY created_at DESC LIMIT 1`;
     return rows[0] || null;
   } catch (e) {
     console.error('[db] checkIPBan failed:', e.message);
@@ -349,7 +382,7 @@ async function savePushSubscription({ endpoint, keys, username }) {
     auth: keys.auth,
     username: username.toLowerCase(),
     created_at: now(),
-    last_used_at: now()
+    last_used_at: now(),
   };
 
   const db = requireDb();
@@ -410,7 +443,7 @@ async function addWarning({ username, reason, warnedBy, expiresAt }) {
     reason,
     warned_by: warnedBy,
     created_at: now(),
-    expires_at: expiresAt
+    expires_at: expiresAt,
   };
 
   const db = requireDb();
@@ -423,7 +456,13 @@ async function addWarning({ username, reason, warnedBy, expiresAt }) {
     console.error('[db] addWarning failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'warnings', op: 'create', recordId: warning.username, username: warning.username, meta: { reason: warning.reason, warned_by: warning.warned_by } });
+  await recordChange({
+    table: 'warnings',
+    op: 'create',
+    recordId: warning.username,
+    username: warning.username,
+    meta: { reason: warning.reason, warned_by: warning.warned_by },
+  });
   return warning;
 }
 
@@ -447,7 +486,13 @@ async function clearWarnings(username) {
     console.error('[db] clearWarnings failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'warnings', op: 'delete', recordId: key, username: key, meta: { action: 'clear_warnings' } });
+  await recordChange({
+    table: 'warnings',
+    op: 'delete',
+    recordId: key,
+    username: key,
+    meta: { action: 'clear_warnings' },
+  });
 }
 
 // ==================== FROZEN USERS ====================
@@ -456,7 +501,7 @@ async function freezeUser({ username, frozenBy, reason }) {
     username: username.toLowerCase(),
     frozen_by: frozenBy,
     reason,
-    created_at: now()
+    created_at: now(),
   };
 
   const db = requireDb();
@@ -470,7 +515,13 @@ async function freezeUser({ username, frozenBy, reason }) {
     console.error('[db] freezeUser failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'frozen_users', op: 'create', recordId: frozen.username, username: frozen.username, meta: { reason: frozen.reason, frozen_by: frozen.frozen_by } });
+  await recordChange({
+    table: 'frozen_users',
+    op: 'create',
+    recordId: frozen.username,
+    username: frozen.username,
+    meta: { reason: frozen.reason, frozen_by: frozen.frozen_by },
+  });
   return frozen;
 }
 
@@ -483,7 +534,13 @@ async function unfreezeUser(username) {
     console.error('[db] unfreezeUser failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'frozen_users', op: 'delete', recordId: key, username: key, meta: { action: 'unfreeze' } });
+  await recordChange({
+    table: 'frozen_users',
+    op: 'delete',
+    recordId: key,
+    username: key,
+    meta: { action: 'unfreeze' },
+  });
 }
 
 async function isFrozen(username) {
@@ -521,7 +578,7 @@ async function getMaintenanceState() {
         message: rows[0].message || '',
         enabled_by: rows[0].enabled_by || '',
         enabled_at: rows[0].enabled_at || 0,
-        until: rows[0].until || 0
+        until: rows[0].until || 0,
       };
     }
   } catch (e) {
@@ -537,7 +594,7 @@ async function setMaintenanceState({ enabled, message, enabledBy, until }) {
     message: message || '',
     enabled_by: enabledBy || '',
     enabled_at: enabled ? now() : 0,
-    until: until || 0
+    until: until || 0,
   };
 
   const db = requireDb();
@@ -556,7 +613,13 @@ async function setMaintenanceState({ enabled, message, enabledBy, until }) {
     console.error('[db] setMaintenanceState failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'maintenance_state', op: 'update', recordId: '1', username: state.enabled_by, meta: { enabled: state.enabled, message: state.message } });
+  await recordChange({
+    table: 'maintenance_state',
+    op: 'update',
+    recordId: '1',
+    username: state.enabled_by,
+    meta: { enabled: state.enabled, message: state.message },
+  });
   return state;
 }
 
@@ -568,7 +631,7 @@ async function setSlowMode({ username, seconds, setBy }) {
     seconds,
     since: now(),
     set_by: setBy,
-    created_at: now()
+    created_at: now(),
   };
 
   const db = requireDb();
@@ -582,7 +645,13 @@ async function setSlowMode({ username, seconds, setBy }) {
     console.error('[db] setSlowMode failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'slow_mode', op: 'create', recordId: slow.username, username: slow.username, meta: { seconds: slow.seconds, set_by: slow.set_by } });
+  await recordChange({
+    table: 'slow_mode',
+    op: 'create',
+    recordId: slow.username,
+    username: slow.username,
+    meta: { seconds: slow.seconds, set_by: slow.set_by },
+  });
   return slow;
 }
 
@@ -644,7 +713,15 @@ async function getAllMutes() {
 }
 
 // ==================== CHAT MESSAGES ====================
-async function saveChatMessage({ messageId, fromUsername, toUsername, messageType, text, data, sentAt }) {
+async function saveChatMessage({
+  messageId,
+  fromUsername,
+  toUsername,
+  messageType,
+  text,
+  data,
+  sentAt,
+}) {
   const msg = {
     message_id: messageId,
     from_username: fromUsername.toLowerCase(),
@@ -656,7 +733,7 @@ async function saveChatMessage({ messageId, fromUsername, toUsername, messageTyp
     delivered_at: null,
     read_at: null,
     edited_at: null,
-    deleted: false
+    deleted: false,
   };
 
   const db = requireDb();
@@ -676,7 +753,13 @@ async function saveChatMessage({ messageId, fromUsername, toUsername, messageTyp
     console.error('[db] saveChatMessage failed:', e.message);
     throw e;
   }
-  await recordChange({ table: 'chat_messages', op: 'create', recordId: msg.message_id, username: msg.from_username, meta: { to_username: msg.to_username, message_type: msg.message_type } });
+  await recordChange({
+    table: 'chat_messages',
+    op: 'create',
+    recordId: msg.message_id,
+    username: msg.from_username,
+    meta: { to_username: msg.to_username, message_type: msg.message_type },
+  });
   return msg;
 }
 
@@ -770,14 +853,13 @@ async function isBlocked(blocker, blocked) {
 }
 
 async function isBlockedEither(user1, user2) {
-  return await isBlocked(user1, user2) || await isBlocked(user2, user1);
+  return (await isBlocked(user1, user2)) || (await isBlocked(user2, user1));
 }
 
 // ==================== PINNED MESSAGES ====================
 async function pinMessage({ user1, user2, messageId, text, fromUsername, pinnedBy }) {
   const u1 = user1.toLowerCase();
   const u2 = user2.toLowerCase();
-  const key = [u1, u2].sort().join('|');
 
   const pin = {
     user1: u1,
@@ -786,7 +868,7 @@ async function pinMessage({ user1, user2, messageId, text, fromUsername, pinnedB
     text,
     from_username: fromUsername.toLowerCase(),
     pinned_by: pinnedBy.toLowerCase(),
-    pinned_at: now()
+    pinned_at: now(),
   };
 
   const db = requireDb();
@@ -867,7 +949,7 @@ async function createReport({ reporter, reported, reason, messageId }) {
     status: 'pending',
     handled_by: null,
     handled_at: null,
-    created_at: now()
+    created_at: now(),
   };
 
   const db = requireDb();
@@ -892,24 +974,6 @@ async function getReports(status = null) {
     return await db`SELECT * FROM reports ORDER BY created_at DESC`;
   } catch (e) {
     console.error('[db] getReports failed:', e.message);
-    throw e;
-  }
-}
-
-async function updateReport(reportId, updates) {
-  const db = requireDb();
-  try {
-    for (const [k, v] of Object.entries(updates)) {
-      if (k === 'status') {
-        await db`UPDATE reports SET status = ${v} WHERE id = ${reportId}`;
-      } else if (k === 'handled_by') {
-        await db`UPDATE reports SET handled_by = ${v} WHERE id = ${reportId}`;
-      } else if (k === 'handled_at') {
-        await db`UPDATE reports SET handled_at = ${v} WHERE id = ${reportId}`;
-      }
-    }
-  } catch (e) {
-    console.error('[db] updateReport failed:', e.message);
     throw e;
   }
 }
@@ -968,7 +1032,13 @@ async function touchPresence(username) {
           updated_at = ${now()}
       WHERE username = ${key}
     `;
-    await recordChange({ table: 'users', op: 'presence', recordId: key, username: key, meta: { at: now() } });
+    await recordChange({
+      table: 'users',
+      op: 'presence',
+      recordId: key,
+      username: key,
+      meta: { at: now() },
+    });
   } catch (e) {
     console.error('[db] touchPresence failed:', e.message);
   }
@@ -1001,7 +1071,8 @@ async function markMessageRead(messageId, username) {
 async function editChatMessage(messageId, username, text) {
   const db = requireDb();
   try {
-    const rows = await db`UPDATE chat_messages SET text = ${text}, edited_at = ${now()} WHERE message_id = ${messageId} AND from_username = ${username.toLowerCase()} RETURNING *`;
+    const rows =
+      await db`UPDATE chat_messages SET text = ${text}, edited_at = ${now()} WHERE message_id = ${messageId} AND from_username = ${username.toLowerCase()} RETURNING *`;
     return rows[0];
   } catch (e) {
     console.error('[db] editChatMessage failed:', e.message);
@@ -1022,7 +1093,8 @@ async function deleteChatMessage(messageId, username) {
 async function resolveReport(reportId, action) {
   const db = requireDb();
   try {
-    const rows = await db`UPDATE reports SET status = ${action}, handled_at = ${now()} WHERE id = ${reportId} RETURNING *`;
+    const rows =
+      await db`UPDATE reports SET status = ${action}, handled_at = ${now()} WHERE id = ${reportId} RETURNING *`;
     return rows[0];
   } catch (e) {
     console.error('[db] resolveReport failed:', e.message);
@@ -1034,7 +1106,7 @@ async function resolveReport(reportId, action) {
 async function getHookLogs(username, before, limit = 100) {
   const db = requireDb();
   try {
-    let query = db`SELECT * FROM hook_logs WHERE username = ${username.toLowerCase()} AND (${before || 0} = 0 OR ts < ${before || 0}) ORDER BY ts DESC LIMIT ${limit}`;
+    const query = db`SELECT * FROM hook_logs WHERE username = ${username.toLowerCase()} AND (${before || 0} = 0 OR ts < ${before || 0}) ORDER BY ts DESC LIMIT ${limit}`;
     return await query;
   } catch (e) {
     console.error('[db] getHookLogs failed:', e.message);
@@ -1086,7 +1158,8 @@ async function saveUserPrefs(username, prefs) {
 async function getPaneSettings(username) {
   const db = requireDb();
   try {
-    const rows = await db`SELECT settings FROM pane_settings WHERE username = ${username.toLowerCase()}`;
+    const rows =
+      await db`SELECT settings FROM pane_settings WHERE username = ${username.toLowerCase()}`;
     return rows[0]?.settings || {};
   } catch (e) {
     console.error('[db] getPaneSettings failed:', e.message);
@@ -1111,11 +1184,12 @@ async function savePaneSettings(username, settings) {
 async function getBalance(username) {
   const db = requireDb();
   try {
-    const rows = await db`SELECT balance FROM user_balance WHERE username = ${username.toLowerCase()}`;
-    return rows[0]?.balance ?? 1250.00;
+    const rows =
+      await db`SELECT balance FROM user_balance WHERE username = ${username.toLowerCase()}`;
+    return rows[0]?.balance ?? 1250.0;
   } catch (e) {
     console.error('[db] getBalance failed:', e.message);
-    return 1250.00;
+    return 1250.0;
   }
 }
 

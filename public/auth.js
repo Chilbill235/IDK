@@ -7,19 +7,12 @@ window.Auth = (function () {
   const LOCK_PREFIX = 'sb26_lock_';
   const INVALIDATED_KEY = 'sb26_session_invalidated';
   const HEARTBEAT_MS = 3000;
-  const STALE_MS = 8000;
   const ROLES = { OWNER: 'owner', MOD: 'mod', USER: 'user' };
   const usersCache = new Map();
   const moderationCache = { bans: {}, frozen: {}, mutes: {}, slowmode: {} };
   const lastMessageSent = new Map();
 
   /* ---------- Helpers ---------- */
-  function hashPassword(password, salt) { return hash(salt + '::' + password + '::sb44'); }
-  async function hash(s) {
-    const enc = new TextEncoder().encode(s);
-    const buf = await crypto.subtle.digest('SHA-256', enc);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-  }
 
   /* ---------- Session (persisted so reloads and new tabs stay signed in) ---------- */
   function getStored(key) {
@@ -27,17 +20,29 @@ window.Auth = (function () {
       const value = localStorage.getItem(key);
       if (value) return value;
     } catch (e) {}
-    try { return sessionStorage.getItem(key); } catch (e) { return null; }
+    try {
+      return sessionStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
   }
 
   function setStored(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) {}
-    try { sessionStorage.setItem(key, value); } catch (e) {}
+    try {
+      localStorage.setItem(key, value);
+    } catch (e) {}
+    try {
+      sessionStorage.setItem(key, value);
+    } catch (e) {}
   }
 
   function removeStored(key) {
-    try { localStorage.removeItem(key); } catch (e) {}
-    try { sessionStorage.removeItem(key); } catch (e) {}
+    try {
+      localStorage.removeItem(key);
+    } catch (e) {}
+    try {
+      sessionStorage.removeItem(key);
+    } catch (e) {}
   }
 
   function sessionUser() {
@@ -57,7 +62,9 @@ window.Auth = (function () {
       } catch (e) {
         return { username: raw, display: raw };
       }
-    } catch (e) { return null; }
+    } catch (e) {
+      return null;
+    }
   }
 
   function rememberSession(user) {
@@ -71,11 +78,16 @@ window.Auth = (function () {
     removeStored('sb26_token');
   }
 
-  function current() { return sessionUser(); }
+  function current() {
+    return sessionUser();
+  }
 
   function getTabId() {
     let tid = sessionStorage.getItem('sb26_tabid');
-    if (!tid) { tid = 'TAB-' + Math.random().toString(36).slice(2, 10).toUpperCase(); sessionStorage.setItem('sb26_tabid', tid); }
+    if (!tid) {
+      tid = 'TAB-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+      sessionStorage.setItem('sb26_tabid', tid);
+    }
     return tid;
   }
 
@@ -85,7 +97,9 @@ window.Auth = (function () {
       const res = await API.getUsers();
       const users = res.users || [];
       usersCache.clear();
-      users.forEach(user => { if (user?.username) usersCache.set(user.username, user); });
+      users.forEach(user => {
+        if (user?.username) usersCache.set(user.username, user);
+      });
       return users;
     } catch (e) {
       console.error('[auth] fetchUsers failed:', e);
@@ -93,7 +107,9 @@ window.Auth = (function () {
     }
   }
 
-  function getUsers() { return Object.fromEntries(usersCache); }
+  function getUsers() {
+    return Object.fromEntries(usersCache);
+  }
 
   async function saveUsers(users) {
     const list = Array.isArray(users) ? users : Object.values(users || {});
@@ -101,20 +117,28 @@ window.Auth = (function () {
     for (const user of list) {
       if (!user?.username) continue;
       try {
-        const res = await API.updateMe({
-          display_name: user.display_name || user.display,
-          avatar: user.avatar,
-          avatar_image: user.avatar_image || user.avatarImage || null,
-          color: user.color,
-          bio: user.bio,
-          pronouns: user.pronouns,
-          bio_visibility: user.bio_visibility,
-          show_online: user.show_online,
-          show_last_seen: user.show_last_seen,
-          allow_mod_dms: user.allow_mod_dms,
-        }, user.username);
-        if (res.user) { usersCache.set(user.username, res.user); saved.push(res.user); }
-      } catch (e) { console.error('[auth] saveUsers failed:', e); }
+        const res = await API.updateMe(
+          {
+            display_name: user.display_name || user.display,
+            avatar: user.avatar,
+            avatar_image: user.avatar_image || user.avatarImage || null,
+            color: user.color,
+            bio: user.bio,
+            pronouns: user.pronouns,
+            bio_visibility: user.bio_visibility,
+            show_online: user.show_online,
+            show_last_seen: user.show_last_seen,
+            allow_mod_dms: user.allow_mod_dms,
+          },
+          user.username,
+        );
+        if (res.user) {
+          usersCache.set(user.username, res.user);
+          saved.push(res.user);
+        }
+      } catch (e) {
+        console.error('[auth] saveUsers failed:', e);
+      }
     }
     return saved;
   }
@@ -138,10 +162,17 @@ window.Auth = (function () {
   function isMod(username) {
     if (!username) return false;
     const u = username.toLowerCase();
-    return u === 'owner' || u === 'mod' || u === 'admin' || [ROLES.OWNER, ROLES.MOD].includes(usersCache.get(username)?.role);
+    return (
+      u === 'owner' ||
+      u === 'mod' ||
+      u === 'admin' ||
+      [ROLES.OWNER, ROLES.MOD].includes(usersCache.get(username)?.role)
+    );
   }
 
-  function isPrivileged(username) { return isOwner(username) || isMod(username); }
+  function isPrivileged(username) {
+    return isOwner(username) || isMod(username);
+  }
 
   /* ---------- Bans (server only) ---------- */
   async function banUser(username, reason, durationKey, opts) {
@@ -276,7 +307,7 @@ window.Auth = (function () {
   }
 
   /* ---------- Frozen (server only) ---------- */
-  async function freezeUser(username, reason, frozenBy) {
+  async function freezeUser(username, reason, _frozenBy) {
     return API.freezeUser(username, reason);
   }
 
@@ -300,7 +331,12 @@ window.Auth = (function () {
       const frozen = {};
       if (res.frozen) {
         for (const f of res.frozen) {
-          frozen[f.username] = { username: f.username, reason: f.reason, frozenBy: f.frozen_by, frozenAt: f.created_at };
+          frozen[f.username] = {
+            username: f.username,
+            reason: f.reason,
+            frozenBy: f.frozen_by,
+            frozenAt: f.created_at,
+          };
         }
       }
       moderationCache.frozen = frozen;
@@ -336,7 +372,12 @@ window.Auth = (function () {
       const slow = {};
       if (res.slowmode) {
         for (const s of res.slowmode) {
-          slow[s.username] = { username: s.username, seconds: s.seconds, since: s.since, setBy: s.set_by };
+          slow[s.username] = {
+            username: s.username,
+            seconds: s.seconds,
+            since: s.since,
+            setBy: s.set_by,
+          };
         }
       }
       moderationCache.slowmode = slow;
@@ -362,15 +403,34 @@ window.Auth = (function () {
   function canSendMessages(username) {
     const ban = moderationCache.bans[username];
     if (ban && ban.isActive !== false && (!ban.expiresAt || Number(ban.expiresAt) > Date.now())) {
-      return { reason: 'banned', label: 'Account banned', detail: ban?.reason || 'Your account cannot send messages', permanent: ban?.isPermanent, until: ban?.expiresAt || null, remainingLabel: ban?.expiresAt ? formatDuration(Number(ban.expiresAt) - Date.now()) : '' };
+      return {
+        reason: 'banned',
+        label: 'Account banned',
+        detail: ban?.reason || 'Your account cannot send messages',
+        permanent: ban?.isPermanent,
+        until: ban?.expiresAt || null,
+        remainingLabel: ban?.expiresAt ? formatDuration(Number(ban.expiresAt) - Date.now()) : '',
+      };
     }
     const frozen = moderationCache.frozen[username];
     if (frozen) {
-      return { reason: 'frozen', label: 'Account frozen', detail: frozen.reason || 'A moderator froze your account', permanent: true };
+      return {
+        reason: 'frozen',
+        label: 'Account frozen',
+        detail: frozen.reason || 'A moderator froze your account',
+        permanent: true,
+      };
     }
     const mute = moderationCache.mutes[username];
     if (mute && (!mute.until || Number(mute.until) > Date.now())) {
-      return { reason: 'muted', label: 'Muted', detail: mute.reason || 'A moderator muted your account', permanent: !mute.until, until: mute.until || null, remainingLabel: mute.until ? formatDuration(Number(mute.until) - Date.now()) : '' };
+      return {
+        reason: 'muted',
+        label: 'Muted',
+        detail: mute.reason || 'A moderator muted your account',
+        permanent: !mute.until,
+        until: mute.until || null,
+        remainingLabel: mute.until ? formatDuration(Number(mute.until) - Date.now()) : '',
+      };
     }
     return null;
   }
@@ -391,7 +451,12 @@ window.Auth = (function () {
     if (!username) return { banned: false };
     const info = await getBanInfo(username);
     if (info && (!info.expires_at || Number(info.expires_at) > Date.now())) {
-      moderationCache.bans[username] = { ...info, expiresAt: info.expires_at, isPermanent: info.is_permanent, isActive: info.is_active };
+      moderationCache.bans[username] = {
+        ...info,
+        expiresAt: info.expires_at,
+        isPermanent: info.is_permanent,
+        isActive: info.is_active,
+      };
       return { banned: true, type: 'account', username, info };
     }
     try {
@@ -409,28 +474,44 @@ window.Auth = (function () {
       const last = lastMessageSent.get(username) || 0;
       const remaining = Math.max(0, interval - (Date.now() - last));
       return { ok: remaining <= 0, remaining, seconds: slow.seconds };
-    } catch (e) { return { ok: true }; }
+    } catch (e) {
+      return { ok: true };
+    }
   }
 
-  function markMessageSent(username) { lastMessageSent.set(username, Date.now()); }
+  function markMessageSent(username) {
+    lastMessageSent.set(username, Date.now());
+  }
 
   /* ---------- Locks (sessionStorage only) ---------- */
   function getLock(username) {
-    try { const raw = sessionStorage.getItem(LOCK_PREFIX + username); if (!raw) return null; return JSON.parse(raw); } catch (e) { return null; }
+    try {
+      const raw = sessionStorage.getItem(LOCK_PREFIX + username);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
   }
   function setLock(username, tabId) {
     const payload = { tabId, ts: Date.now() };
-    try { sessionStorage.setItem(LOCK_PREFIX + username, JSON.stringify(payload)); } catch (e) {}
+    try {
+      sessionStorage.setItem(LOCK_PREFIX + username, JSON.stringify(payload));
+    } catch (e) {}
     return payload;
   }
-  function clearLock(username) { sessionStorage.removeItem(LOCK_PREFIX + username); }
+  function clearLock(username) {
+    sessionStorage.removeItem(LOCK_PREFIX + username);
+  }
 
   /* ---------- Session invalidation (sessionStorage only) ---------- */
   function isSessionInvalidated(username) {
     try {
       const inv = JSON.parse(sessionStorage.getItem(INVALIDATED_KEY) || '{}');
       return !!inv[username];
-    } catch (e) { return false; }
+    } catch (e) {
+      return false;
+    }
   }
 
   function invalidateSession(username) {
@@ -450,15 +531,28 @@ window.Auth = (function () {
   }
 
   /* ---------- Remember me (localStorage) ---------- */
-  function rememberedUsername() { try { return localStorage.getItem(REMEMBER_KEY); } catch (e) { return null; } }
+  function rememberedUsername() {
+    try {
+      return localStorage.getItem(REMEMBER_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
 
   /* ---------- User registration/login ---------- */
   async function register(data) {
     const res = await API.register(data);
     if (res.user) {
-      const user = { ...res.user, username: res.user.username || data.username, display: res.user.display_name || res.user.display || data.username };
+      const user = {
+        ...res.user,
+        username: res.user.username || data.username,
+        display: res.user.display_name || res.user.display || data.username,
+      };
       rememberSession(user);
-      API.setAuth(user.username, res.token || res.session?.token || res.session?.access_token || '');
+      API.setAuth(
+        user.username,
+        res.token || res.session?.token || res.session?.access_token || '',
+      );
       if (data.remember) localStorage.setItem(REMEMBER_KEY, user.username);
       return { user };
     }
@@ -468,9 +562,16 @@ window.Auth = (function () {
   async function login(identifier, password, remember) {
     const res = await API.login(identifier, password, remember);
     if (res.user) {
-      const user = { ...res.user, username: res.user.username || identifier, display: res.user.display_name || res.user.display || identifier };
+      const user = {
+        ...res.user,
+        username: res.user.username || identifier,
+        display: res.user.display_name || res.user.display || identifier,
+      };
       rememberSession(user);
-      API.setAuth(user.username, res.token || res.session?.token || res.session?.access_token || '');
+      API.setAuth(
+        user.username,
+        res.token || res.session?.token || res.session?.access_token || '',
+      );
       if (remember) localStorage.setItem(REMEMBER_KEY, user.username);
       else localStorage.removeItem(REMEMBER_KEY);
       return { user };
@@ -490,21 +591,31 @@ window.Auth = (function () {
       }
       sessionStorage.setItem('sb26_banned_preview', name);
       if (ban) {
-        sessionStorage.setItem('sb26_banned_info', JSON.stringify({
-          username: name,
-          display: user?.display_name || user?.display || name,
-          avatar: user?.avatar,
-          color: user?.color,
-          info: ban,
-        }));
+        sessionStorage.setItem(
+          'sb26_banned_info',
+          JSON.stringify({
+            username: name,
+            display: user?.display_name || user?.display || name,
+            avatar: user?.avatar,
+            color: user?.color,
+            info: ban,
+          }),
+        );
       }
     } catch (_) {}
-    window.showToast?.({ title: 'Account restricted', msg: 'Taking you to your restriction details…', type: 'error', dur: 2600 });
+    window.showToast?.({
+      title: 'Account restricted',
+      msg: 'Taking you to your restriction details…',
+      type: 'error',
+      dur: 2600,
+    });
     setTimeout(() => location.replace('/banned'), 220);
   }
 
   async function logout() {
-    try { await API.logout(); } catch (_) {}
+    try {
+      await API.logout();
+    } catch (_) {}
     forgetSession();
     localStorage.removeItem(REMEMBER_KEY);
     window.location.replace('/auth');
@@ -518,7 +629,9 @@ window.Auth = (function () {
       if (remembered && loginUser && !loginUser.value) loginUser.value = remembered;
       const rememberCb = document.getElementById('rememberMe');
       if (rememberCb && remembered) rememberCb.checked = true;
-    } catch (e) { console.warn('[auth] prefill failed:', e); }
+    } catch (e) {
+      console.warn('[auth] prefill failed:', e);
+    }
 
     const tabs = Array.from(document.querySelectorAll('.auth-tab'));
     const tablist = document.querySelector('.auth-tabs');
@@ -533,9 +646,15 @@ window.Auth = (function () {
         ? 'Sign in to continue to the pentest simulator.'
         : 'Create your operator account to enter the simulator.';
       if (heroSub.textContent === text) return;
-      if (reduceMotion()) { heroSub.textContent = text; return; }
+      if (reduceMotion()) {
+        heroSub.textContent = text;
+        return;
+      }
       heroSub.classList.add('is-swap');
-      setTimeout(() => { heroSub.textContent = text; heroSub.classList.remove('is-swap'); }, 150);
+      setTimeout(() => {
+        heroSub.textContent = text;
+        heroSub.classList.remove('is-swap');
+      }, 150);
     }
 
     function morphForms(nextForm, from) {
@@ -616,7 +735,10 @@ window.Auth = (function () {
         else if (event.key === 'ArrowLeft') next = tabs[(index - 1 + tabs.length) % tabs.length];
         else if (event.key === 'Home') next = tabs[0];
         else if (event.key === 'End') next = tabs[tabs.length - 1];
-        if (next) { event.preventDefault(); activateTab(next, true); }
+        if (next) {
+          event.preventDefault();
+          activateTab(next, true);
+        }
       });
     });
 
@@ -634,7 +756,7 @@ window.Auth = (function () {
 
     const loginForm = document.getElementById('loginForm');
     if (loginForm) {
-      loginForm.addEventListener('submit', async (e) => {
+      loginForm.addEventListener('submit', async e => {
         e.preventDefault();
         const btn = document.getElementById('loginBtn');
         const errorEl = document.getElementById('loginError');
@@ -647,16 +769,33 @@ window.Auth = (function () {
         clearFieldErrors(loginForm);
         clearFieldError(errorEl);
         let firstInvalid = null;
-        if (!username) { setFieldError(loginInput, 'Enter your username or email'); firstInvalid = firstInvalid || loginInput; }
-        if (!password) { setFieldError(passInput, 'Enter your password'); firstInvalid = firstInvalid || passInput; }
-        if (firstInvalid) { shakeForm(loginForm); firstInvalid.focus(); return; }
+        if (!username) {
+          setFieldError(loginInput, 'Enter your username or email');
+          firstInvalid = firstInvalid || loginInput;
+        }
+        if (!password) {
+          setFieldError(passInput, 'Enter your password');
+          firstInvalid = firstInvalid || passInput;
+        }
+        if (firstInvalid) {
+          shakeForm(loginForm);
+          firstInvalid.focus();
+          return;
+        }
         setLoading(btn, true);
         try {
           const res = await login(username, password, remember);
           if (res.user) {
             markSuccess(btn, 'Signed in');
-            window.showToast?.({ title: 'Welcome back', msg: `Signed in as @${res.user.username || username}`, type: 'success', dur: 2500 });
-            setTimeout(() => { location.replace('/'); }, 1050);
+            window.showToast?.({
+              title: 'Welcome back',
+              msg: `Signed in as @${res.user.username || username}`,
+              type: 'success',
+              dur: 2500,
+            });
+            setTimeout(() => {
+              location.replace('/');
+            }, 1050);
           } else {
             showFieldError(errorEl, res.error || 'Login failed');
             setLoading(btn, false);
@@ -686,7 +825,7 @@ window.Auth = (function () {
 
     const registerForm = document.getElementById('registerForm');
     if (registerForm) {
-      registerForm.addEventListener('submit', async (e) => {
+      registerForm.addEventListener('submit', async e => {
         e.preventDefault();
         const btn = document.getElementById('registerBtn');
         const errorEl = document.getElementById('registerError');
@@ -721,12 +860,19 @@ window.Auth = (function () {
           setFieldError(passInput, 'Use at least 6 characters');
           firstInvalid = firstInvalid || passInput;
         }
-        if (firstInvalid) { shakeForm(registerForm); firstInvalid.focus(); return; }
+        if (firstInvalid) {
+          shakeForm(registerForm);
+          firstInvalid.focus();
+          return;
+        }
         if (window.LegalConsent && !window.LegalConsent.isComplete()) {
           const readBoth = window.LegalConsent.allRead();
-          showFieldError(errorEl, readBoth
-            ? 'Tick the box to accept the Terms of Service and Privacy Policy.'
-            : 'Read both the Terms of Service and Privacy Policy, then tick the box to accept.');
+          showFieldError(
+            errorEl,
+            readBoth
+              ? 'Tick the box to accept the Terms of Service and Privacy Policy.'
+              : 'Read both the Terms of Service and Privacy Policy, then tick the box to accept.',
+          );
           window.LegalConsent.prompt();
           return;
         }
@@ -735,8 +881,15 @@ window.Auth = (function () {
           const res = await register({ username, email, password, remember: false });
           if (res.user) {
             markSuccess(btn, 'Account created');
-            window.showToast?.({ title: 'Account created', msg: `Welcome, @${res.user.username || username}!`, type: 'success', dur: 2500 });
-            setTimeout(() => { location.replace('/'); }, 1150);
+            window.showToast?.({
+              title: 'Account created',
+              msg: `Welcome, @${res.user.username || username}!`,
+              type: 'success',
+              dur: 2500,
+            });
+            setTimeout(() => {
+              location.replace('/');
+            }, 1150);
           } else {
             showFieldError(errorEl, res.error || 'Registration failed');
             setLoading(btn, false);
@@ -765,20 +918,30 @@ window.Auth = (function () {
     initCapsLock();
     initCardSpotlight(authCard);
 
-    try { startHeartbeat(); } catch (e) { console.warn('[auth] heartbeat start failed:', e); }
+    try {
+      startHeartbeat();
+    } catch (e) {
+      console.warn('[auth] heartbeat start failed:', e);
+    }
   }
 
   function initCapsLock() {
-    [['loginPass', 'loginCaps'], ['regPass', 'regCaps']].forEach(([passId, hintId]) => {
+    [
+      ['loginPass', 'loginCaps'],
+      ['regPass', 'regCaps'],
+    ].forEach(([passId, hintId]) => {
       const input = document.getElementById(passId);
       const hint = document.getElementById(hintId);
       if (!input || !hint) return;
       const sync = event => {
-        if (typeof event.getModifierState === 'function') hint.hidden = !event.getModifierState('CapsLock');
+        if (typeof event.getModifierState === 'function')
+          hint.hidden = !event.getModifierState('CapsLock');
       };
       input.addEventListener('keydown', sync);
       input.addEventListener('keyup', sync);
-      input.addEventListener('blur', () => { hint.hidden = true; });
+      input.addEventListener('blur', () => {
+        hint.hidden = true;
+      });
     });
   }
 
@@ -843,7 +1006,9 @@ window.Auth = (function () {
     }
     el.textContent = msg;
     el.hidden = false;
-    const described = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+    const described = new Set(
+      (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean),
+    );
     described.add(el.id);
     input.setAttribute('aria-describedby', Array.from(described).join(' '));
   }
@@ -852,15 +1017,23 @@ window.Auth = (function () {
     if (!input) return;
     input.setAttribute('aria-invalid', 'false');
     const el = input.closest('.auth-input-wrap')?.parentElement.querySelector('.auth-field-error');
-    if (el) { el.hidden = true; el.textContent = ''; }
+    if (el) {
+      el.hidden = true;
+      el.textContent = '';
+    }
   }
 
   function clearFieldErrors(form) {
     if (!form) return;
     form.querySelectorAll('.auth-input').forEach(input => {
       input.setAttribute('aria-invalid', 'false');
-      const el = input.closest('.auth-input-wrap')?.parentElement.querySelector('.auth-field-error');
-      if (el) { el.hidden = true; el.textContent = ''; }
+      const el = input
+        .closest('.auth-input-wrap')
+        ?.parentElement.querySelector('.auth-field-error');
+      if (el) {
+        el.hidden = true;
+        el.textContent = '';
+      }
     });
   }
 
@@ -940,18 +1113,27 @@ window.Auth = (function () {
   }
 
   /* ---------- Heartbeat ---------- */
-  function touchOnline(u) { try { API.touchPresence(u); } catch (_) {} }
+  function touchOnline(u) {
+    try {
+      API.touchPresence(u);
+    } catch (_) {}
+  }
   function touchOffline(u) {
     if (!u) return;
     // Best-effort beacon so it still sends while the page is unloading.
     try {
       const body = JSON.stringify({ offline: true });
       if (navigator.sendBeacon) {
-        navigator.sendBeacon('/__sb__/presence/touch', new Blob([body], { type: 'application/json' }));
+        navigator.sendBeacon(
+          '/__sb__/presence/touch',
+          new Blob([body], { type: 'application/json' }),
+        );
         return;
       }
     } catch (_) {}
-    try { API.touchPresence(u, { offline: true }); } catch (_) {}
+    try {
+      API.touchPresence(u, { offline: true });
+    } catch (_) {}
   }
 
   function startHeartbeat() {
@@ -975,7 +1157,13 @@ window.Auth = (function () {
       if (document.hidden) return;
       if (await isUserBanned(u)) {
         const banInfo = await getBanInfo(u);
-        try { sessionStorage.setItem('sb26_banned_preview', u); sessionStorage.setItem('sb26_banned_info', JSON.stringify({ username: u, info: banInfo })); } catch (e) {}
+        try {
+          sessionStorage.setItem('sb26_banned_preview', u);
+          sessionStorage.setItem(
+            'sb26_banned_info',
+            JSON.stringify({ username: u, info: banInfo }),
+          );
+        } catch (e) {}
         // Keep the session: /banned needs it to identify the user and show the
         // actual restriction. Clearing it here made the page lose the username
         // and falsely render "Restriction lifted" (and log the user out).

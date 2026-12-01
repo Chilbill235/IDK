@@ -1,11 +1,49 @@
-/* push.js v84 — Push notifications client (Neon DB + VAPID) */
+/* push.js v85 — Push notifications client (Neon DB + VAPID) */
 'use strict';
 (function () {
   const PUSH_SETTING_KEY = 'sb26_push_enabled';
-  const PUSH_SUB_ENDPOINT_KEY = 'sb26_push_endpoint';
+  const TOKEN_KEY = 'sb26_token';
+  const IDB_NAME = 'safebeef';
+  const IDB_STORE = 'kv';
+
+  /* Mirror the auth token into IndexedDB so the service worker can register
+     rotated push subscriptions while the app is closed. */
+  function idbOpen() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function mirrorToken() {
+    let token = null;
+    try {
+      token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+    } catch (_) {}
+    try {
+      const db = await idbOpen();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        if (token) store.put(token, 'token');
+        else store.delete('token');
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
 
   async function getSubscription() {
-    try { return await API.getSubscriptions(); } catch (e) { return []; }
+    try {
+      return await API.getSubscriptions();
+    } catch (e) {
+      return [];
+    }
   }
 
   async function subscribePush(sub) {
@@ -50,7 +88,7 @@
 
   /* Convert VAPID public key base64 to Uint8Array for subscribe() */
   function urlBase64ToUint8Array(base64String) {
-    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
     const raw = atob(base64);
     const bytes = new Uint8Array(raw.length);
@@ -58,12 +96,36 @@
     return bytes;
   }
 
+  function keyBytes(value) {
+    if (!value) return null;
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value))
+      return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    return null;
+  }
+
+  /* A subscription bound to a different VAPID key can never receive our pushes,
+     so treat it as invalid and resubscribe. */
+  function sameServerKey(subscriptionKey, applicationServerKey) {
+    const a = keyBytes(subscriptionKey);
+    if (!a) return true;
+    const b = keyBytes(applicationServerKey);
+    if (!b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
   /* Initialize push notifications for the current user.
      Call after sign-in. Returns { subscribed, enabled, error }. */
   async function initPush() {
     if (!window.ME?.username) return { subscribed: false, enabled: false, error: 'Not signed in' };
-    if (!('PushManager' in window)) return { subscribed: false, enabled: false, error: 'Push not supported' };
-    if (!('serviceWorker' in navigator)) return { subscribed: false, enabled: false, error: 'ServiceWorker not supported' };
+    if (!('PushManager' in window))
+      return { subscribed: false, enabled: false, error: 'Push not supported' };
+    if (!('serviceWorker' in navigator))
+      return { subscribed: false, enabled: false, error: 'ServiceWorker not supported' };
+
+    mirrorToken();
 
     try {
       const keyRes = await getVapidKey();
@@ -72,24 +134,66 @@
       }
 
       const swReg = await navigator.serviceWorker.ready;
-      const existing = await swReg.pushManager.getSubscription();
+      const applicationServerKey = urlBase64ToUint8Array(keyRes.publicKey);
+      let existing = await swReg.pushManager.getSubscription();
+      if (
+        existing &&
+        !sameServerKey(
+          existing.options && existing.options.applicationServerKey,
+          applicationServerKey,
+        )
+      ) {
+        try {
+          await existing.unsubscribe();
+        } catch (_) {}
+        existing = null;
+      }
       if (existing) {
-        try { await subscribePush({ endpoint: existing.endpoint, keys: { p256dh: existing.keys.p256dh, auth: existing.keys.auth } }); } catch (e) {}
+        try {
+          await subscribePush({
+            endpoint: existing.endpoint,
+            keys: { p256dh: existing.keys.p256dh, auth: existing.keys.auth },
+          });
+        } catch (e) {}
         return { subscribed: true, enabled: true };
       }
 
-      const applicationServerKey = urlBase64ToUint8Array(keyRes.publicKey);
-      const subscription = await swReg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey,
-      });
-      try { await subscribePush({ endpoint: subscription.endpoint, keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth } }); } catch (e) {}
-      try { localStorage.setItem(PUSH_SETTING_KEY, '1'); } catch (_) {}
+      let subscription;
+      try {
+        subscription = await swReg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey,
+        });
+      } catch (e) {
+        // Some browsers refuse to subscribe while a stale one is bound to an
+        // old key; drop it and try once more.
+        if (e.name === 'InvalidStateError') {
+          const stale = await swReg.pushManager.getSubscription();
+          if (stale) await stale.unsubscribe();
+          subscription = await swReg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey,
+          });
+        } else {
+          throw e;
+        }
+      }
+      try {
+        await subscribePush({
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
+        });
+      } catch (e) {}
+      try {
+        localStorage.setItem(PUSH_SETTING_KEY, '1');
+      } catch (_) {}
       return { subscribed: true, enabled: true };
     } catch (e) {
       const msg = e.message || e.name || 'Push init failed';
       if (msg.includes('NotAllowed') || msg.includes('denied')) {
-        try { localStorage.setItem(PUSH_SETTING_KEY, '0'); } catch (_) {}
+        try {
+          localStorage.setItem(PUSH_SETTING_KEY, '0');
+        } catch (_) {}
         return { subscribed: false, enabled: false, error: 'Push permission denied' };
       }
       return { subscribed: false, enabled: false, error: msg };
@@ -101,18 +205,43 @@
   }
 
   async function disablePush(endpoint) {
-    try { await unsubscribePush(endpoint); } catch (e) {}
+    try {
+      await unsubscribePush(endpoint);
+    } catch (e) {}
     try {
       const swReg = await navigator.serviceWorker.ready;
       const sub = await swReg.pushManager.getSubscription();
       if (sub) await sub.unsubscribe();
     } catch (e) {}
-    try { localStorage.setItem(PUSH_SETTING_KEY, '0'); } catch (_) {}
+    try {
+      localStorage.setItem(PUSH_SETTING_KEY, '0');
+    } catch (_) {}
   }
 
   async function isPushEnabled() {
-    try { return localStorage.getItem(PUSH_SETTING_KEY) === '1'; } catch (_) { return false; }
+    try {
+      return localStorage.getItem(PUSH_SETTING_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
   }
+
+  /* Re-sync on focus/online. Browsers can rotate or drop endpoints while the
+     app is closed; re-running init recovers those without another prompt. */
+  async function resyncPush() {
+    if (!window.ME?.username) return;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!(await isPushEnabled())) return;
+    try {
+      await initPush();
+    } catch (_) {}
+  }
+
+  window.addEventListener('online', () => resyncPush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') resyncPush();
+  });
 
   window.pushToUser = pushToUser;
   window.getPushSubscription = getSubscription;
@@ -125,4 +254,5 @@
   window.enablePush = enablePush;
   window.disablePush = disablePush;
   window.isPushEnabled = isPushEnabled;
+  window.resyncPush = resyncPush;
 })();

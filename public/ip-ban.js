@@ -2,7 +2,12 @@
 'use strict';
 (function () {
   async function list() {
-    try { const res = await API.listIPBans(); return res.bans || []; } catch (e) { return []; }
+    try {
+      const res = await API.listIPBans();
+      return res.bans || [];
+    } catch (e) {
+      return [];
+    }
   }
 
   async function ban(data) {
@@ -13,8 +18,13 @@
     return API.ipUnban(data);
   }
 
-  async function checkSelf(fingerprint) {
-    try { const res = await API.checkSelfIP(); return res.entry; } catch (e) { return null; }
+  async function checkSelf(_fingerprint) {
+    try {
+      const res = await API.checkSelfIP();
+      return res.entry;
+    } catch (e) {
+      return null;
+    }
   }
 
   window.IPBan = { list, ban, unban, checkSelf, listHardwareBans: () => [] };

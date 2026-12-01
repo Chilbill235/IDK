@@ -1,228 +1,302 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en" data-theme="dark" data-motion="auto" class="is-standalone-page">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#04060a">
-<title>Maintenance — SafeBeef</title>
-<link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="pages.css">
-</head>
-<body class="standalone-page standalone-centered">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#04060a" />
+    <title>Maintenance — SafeBeef</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="pages.css" />
+  </head>
+  <body class="standalone-page standalone-centered">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
 
-<a href="#main-content" class="skip-link">Skip to main content</a>
+    <main class="page-content page-content-centered" id="main-content" role="main" tabindex="-1">
+      <section class="card maintenance-card" aria-labelledby="maintenanceTitle">
+        <div class="card-body">
+          <div class="maintenance-icon" id="sbMaintIcon" aria-hidden="true">🛠️</div>
+          <span class="maintenance-eyebrow">SafeBeef status</span>
+          <h1 class="maintenance-title" id="maintenanceTitle">We'll be right back</h1>
+          <p class="maintenance-message" id="sbMaintMessage">
+            SafeBeef is getting an upgrade. Hang tight.
+          </p>
 
-<main class="page-content page-content-centered" id="main-content" role="main" tabindex="-1">
-  <section class="card maintenance-card" aria-labelledby="maintenanceTitle">
-    <div class="card-body">
-      <div class="maintenance-icon" id="sbMaintIcon" aria-hidden="true">🛠️</div>
-      <span class="maintenance-eyebrow">SafeBeef status</span>
-      <h1 class="maintenance-title" id="maintenanceTitle">We'll be right back</h1>
-      <p class="maintenance-message" id="sbMaintMessage">SafeBeef is getting an upgrade. Hang tight.</p>
+          <div class="maintenance-timer" id="sbMaintTimer" hidden aria-live="polite">
+            <div class="maintenance-timer-cell">
+              <strong id="sbMaintHours">00</strong><span>hrs</span>
+            </div>
+            <div class="maintenance-timer-sep" aria-hidden="true">:</div>
+            <div class="maintenance-timer-cell">
+              <strong id="sbMaintMinutes">00</strong><span>min</span>
+            </div>
+            <div class="maintenance-timer-sep" aria-hidden="true">:</div>
+            <div class="maintenance-timer-cell">
+              <strong id="sbMaintSeconds">00</strong><span>sec</span>
+            </div>
+          </div>
+          <div class="maintenance-progress" id="sbMaintProgress" hidden>
+            <span id="sbMaintProgressBar"></span>
+          </div>
 
-      <div class="maintenance-timer" id="sbMaintTimer" hidden aria-live="polite">
-        <div class="maintenance-timer-cell"><strong id="sbMaintHours">00</strong><span>hrs</span></div>
-        <div class="maintenance-timer-sep" aria-hidden="true">:</div>
-        <div class="maintenance-timer-cell"><strong id="sbMaintMinutes">00</strong><span>min</span></div>
-        <div class="maintenance-timer-sep" aria-hidden="true">:</div>
-        <div class="maintenance-timer-cell"><strong id="sbMaintSeconds">00</strong><span>sec</span></div>
-      </div>
-      <div class="maintenance-progress" id="sbMaintProgress" hidden><span id="sbMaintProgressBar"></span></div>
+          <div class="maintenance-status">
+            <div class="maintenance-row">
+              <span>Status</span
+              ><span
+                ><span class="status-dot" aria-hidden="true"></span
+                ><span id="sbMaintStatusText">Under maintenance</span></span
+              >
+            </div>
+            <div class="maintenance-row" id="sbMaintStarted" hidden>
+              <span>Started</span><span class="mono" id="sbMaintStartedValue"></span>
+            </div>
+            <div class="maintenance-row" id="sbMaintETA" hidden>
+              <span>Estimated return</span><span class="mono" id="sbMaintETAValue"></span>
+            </div>
+            <div class="maintenance-row" id="sbMaintBy" hidden>
+              <span>Announced by</span><span class="mono" id="sbMaintByValue"></span>
+            </div>
+            <div class="maintenance-row" id="sbMaintIp" hidden>
+              <span>Your address</span><span class="mono" id="sbMaintIpValue"></span>
+            </div>
+          </div>
 
-      <div class="maintenance-status">
-        <div class="maintenance-row"><span>Status</span><span><span class="status-dot" aria-hidden="true"></span><span id="sbMaintStatusText">Under maintenance</span></span></div>
-        <div class="maintenance-row" id="sbMaintStarted" hidden><span>Started</span><span class="mono" id="sbMaintStartedValue"></span></div>
-        <div class="maintenance-row" id="sbMaintETA" hidden><span>Estimated return</span><span class="mono" id="sbMaintETAValue"></span></div>
-        <div class="maintenance-row" id="sbMaintBy" hidden><span>Announced by</span><span class="mono" id="sbMaintByValue"></span></div>
-        <div class="maintenance-row" id="sbMaintIp" hidden><span>Your address</span><span class="mono" id="sbMaintIpValue"></span></div>
-      </div>
+          <div class="maintenance-auto">
+            <span class="spinner" aria-hidden="true"></span
+            ><span
+              >Checking again every 5 seconds — you'll be redirected the moment we're back.</span
+            >
+          </div>
 
-      <div class="maintenance-auto"><span class="spinner" aria-hidden="true"></span><span>Checking again every 5 seconds — you'll be redirected the moment we're back.</span></div>
+          <div class="button-group">
+            <button class="btn btn-primary" id="sbMaintRetry" type="button">
+              <span aria-hidden="true">↻</span> Check again
+            </button>
+            <button class="btn btn-secondary" id="sbMaintSignOut" type="button">
+              <span aria-hidden="true">🚪</span> Sign out
+            </button>
+            <button class="btn btn-danger" id="sbMaintDisable" type="button" hidden>
+              <span aria-hidden="true">⏹</span> Disable maintenance
+            </button>
+          </div>
+        </div>
+      </section>
+      <p class="maintenance-footer">SafeBeef · Educational pentest simulator</p>
+    </main>
 
-      <div class="button-group">
-        <button class="btn btn-primary" id="sbMaintRetry" type="button"><span aria-hidden="true">↻</span> Check again</button>
-        <button class="btn btn-secondary" id="sbMaintSignOut" type="button"><span aria-hidden="true">🚪</span> Sign out</button>
-        <button class="btn btn-danger" id="sbMaintDisable" type="button" hidden><span aria-hidden="true">⏹</span> Disable maintenance</button>
-      </div>
-    </div>
-  </section>
-  <p class="maintenance-footer">SafeBeef · Educational pentest simulator</p>
-</main>
+    <script src="api-client.js"></script>
+    <script src="auth.js"></script>
+    <script src="maintenance.js"></script>
+    <script>
+      (function () {
+        const $ = id => document.getElementById(id);
+        const icon = $('sbMaintIcon');
+        const message = $('sbMaintMessage');
+        const timer = $('sbMaintTimer');
+        const hoursEl = $('sbMaintHours');
+        const minutesEl = $('sbMaintMinutes');
+        const secondsEl = $('sbMaintSeconds');
+        const progress = $('sbMaintProgress');
+        const progressBar = $('sbMaintProgressBar');
+        const etaRow = $('sbMaintETA');
+        const etaValue = $('sbMaintETAValue');
+        const startedRow = $('sbMaintStarted');
+        const startedValue = $('sbMaintStartedValue');
+        const byRow = $('sbMaintBy');
+        const byValue = $('sbMaintByValue');
+        const ipRow = $('sbMaintIp');
+        const ipValue = $('sbMaintIpValue');
+        const statusText = $('sbMaintStatusText');
+        const retry = $('sbMaintRetry');
+        const disableBtn = $('sbMaintDisable');
 
-<script src="api-client.js"></script>
-<script src="auth.js"></script>
-<script src="maintenance.js"></script>
-<script>
-(function () {
-  const $ = id => document.getElementById(id);
-  const icon = $('sbMaintIcon');
-  const message = $('sbMaintMessage');
-  const timer = $('sbMaintTimer');
-  const hoursEl = $('sbMaintHours');
-  const minutesEl = $('sbMaintMinutes');
-  const secondsEl = $('sbMaintSeconds');
-  const progress = $('sbMaintProgress');
-  const progressBar = $('sbMaintProgressBar');
-  const etaRow = $('sbMaintETA');
-  const etaValue = $('sbMaintETAValue');
-  const startedRow = $('sbMaintStarted');
-  const startedValue = $('sbMaintStartedValue');
-  const byRow = $('sbMaintBy');
-  const byValue = $('sbMaintByValue');
-  const ipRow = $('sbMaintIp');
-  const ipValue = $('sbMaintIpValue');
-  const statusText = $('sbMaintStatusText');
-  const retry = $('sbMaintRetry');
-  const disableBtn = $('sbMaintDisable');
+        let state = { enabled: true };
+        let clockOffset = 0;
+        let ticker = null;
+        let checking = false;
+        let leaving = false;
+        let isAdmin = false;
 
-  let state = { enabled: true };
-  let clockOffset = 0;
-  let ticker = null;
-  let checking = false;
-  let leaving = false;
-  let isAdmin = false;
+        async function detectPrivilege() {
+          try {
+            if (window.SB_Maintenance && typeof SB_Maintenance.isPrivilegedNow === 'function') {
+              isAdmin = await SB_Maintenance.isPrivilegedNow();
+              if (isAdmin) return;
+            }
+            const me =
+              (window.Auth && typeof Auth.current === 'function' ? Auth.current() : window.ME) ||
+              null;
+            const username = me && me.username;
+            if (!username) return;
+            if (
+              window.Auth &&
+              typeof Auth.isPrivileged === 'function' &&
+              Auth.isPrivileged(username)
+            ) {
+              isAdmin = true;
+              return;
+            }
+            if (window.AM_OWNER || window.AM_MOD) {
+              isAdmin = true;
+              return;
+            }
+            const role = String(me.role || '').toLowerCase();
+            if (role === 'owner' || role === 'mod' || role === 'admin') {
+              isAdmin = true;
+              return;
+            }
+            const res = await API.getMe();
+            const fetched = String((res && res.user && res.user.role) || '').toLowerCase();
+            isAdmin = ['owner', 'mod', 'admin'].includes(fetched);
+          } catch (e) {}
+        }
 
-  async function detectPrivilege() {
-    try {
-      if (window.SB_Maintenance && typeof SB_Maintenance.isPrivilegedNow === 'function') {
-        isAdmin = await SB_Maintenance.isPrivilegedNow();
-        if (isAdmin) return;
-      }
-      const me = (window.Auth && typeof Auth.current === 'function' ? Auth.current() : window.ME) || null;
-      const username = me && me.username;
-      if (!username) return;
-      if (window.Auth && typeof Auth.isPrivileged === 'function' && Auth.isPrivileged(username)) {
-        isAdmin = true;
-        return;
-      }
-      if (window.AM_OWNER || window.AM_MOD) { isAdmin = true; return; }
-      const role = String(me.role || '').toLowerCase();
-      if (role === 'owner' || role === 'mod' || role === 'admin') { isAdmin = true; return; }
-      const res = await API.getMe();
-      const fetched = String((res && res.user && res.user.role) || '').toLowerCase();
-      isAdmin = ['owner', 'mod', 'admin'].includes(fetched);
-    } catch (e) {}
-  }
+        const pad = n => String(Math.max(0, n)).padStart(2, '0');
+        const fmt = ms => {
+          try {
+            return new Date(ms).toLocaleString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+          } catch (e) {
+            return '—';
+          }
+        };
 
-  const pad = n => String(Math.max(0, n)).padStart(2, '0');
-  const fmt = ms => {
-    try { return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-    catch (e) { return '—'; }
-  };
+        function renderTimer() {
+          if (!state.until) {
+            timer.hidden = true;
+            progress.hidden = true;
+            return;
+          }
+          const now = Date.now() + clockOffset;
+          const end = Number(state.until);
+          const start = Number(state.startedAt || state.enabled_at || 0);
+          const diff = Math.max(0, end - now);
+          const total = Math.max(1, end - (start || now));
+          timer.hidden = diff <= 0;
+          progress.hidden = diff <= 0;
+          const totalSec = Math.ceil(diff / 1000);
+          hoursEl.textContent = pad(Math.floor(totalSec / 3600));
+          minutesEl.textContent = pad(Math.floor((totalSec % 3600) / 60));
+          secondsEl.textContent = pad(totalSec % 60);
+          progressBar.style.width =
+            Math.min(100, Math.max(0, ((total - diff) / total) * 100)) + '%';
+        }
 
-  function renderTimer() {
-    if (!state.until) { timer.hidden = true; progress.hidden = true; return; }
-    const now = Date.now() + clockOffset;
-    const end = Number(state.until);
-    const start = Number(state.startedAt || state.enabled_at || 0);
-    const diff = Math.max(0, end - now);
-    const total = Math.max(1, end - (start || now));
-    timer.hidden = diff <= 0;
-    progress.hidden = diff <= 0;
-    const totalSec = Math.ceil(diff / 1000);
-    hoursEl.textContent = pad(Math.floor(totalSec / 3600));
-    minutesEl.textContent = pad(Math.floor((totalSec % 3600) / 60));
-    secondsEl.textContent = pad(totalSec % 60);
-    progressBar.style.width = Math.min(100, Math.max(0, ((total - diff) / total) * 100)) + '%';
-  }
+        function render() {
+          const on = state.enabled !== false;
+          icon.textContent = on ? '🛠️' : '✅';
+          icon.classList.toggle('is-live', !on);
+          message.textContent =
+            state.message ||
+            (on ? 'SafeBeef is getting an upgrade. Hang tight.' : 'We are back online.');
+          statusText.textContent = on ? 'Under maintenance' : 'Operational';
+          icon.classList.toggle('is-live', !on);
+          if (state.enabled_by || state.by) {
+            byValue.textContent = '@' + (state.enabled_by || state.by);
+            byRow.hidden = false;
+          } else byRow.hidden = true;
+          const started = Number(state.startedAt || state.enabled_at || 0);
+          if (on && started > 0) {
+            startedValue.textContent = fmt(started);
+            startedRow.hidden = false;
+          } else startedRow.hidden = true;
+          if (on && state.until && Number(state.until) > Date.now() + clockOffset) {
+            etaValue.textContent = fmt(Number(state.until));
+            etaRow.hidden = false;
+          } else etaRow.hidden = true;
+          renderTimer();
 
-  function render() {
-    const on = state.enabled !== false;
-    icon.textContent = on ? '🛠️' : '✅';
-    icon.classList.toggle('is-live', !on);
-    message.textContent = state.message || (on ? 'SafeBeef is getting an upgrade. Hang tight.' : 'We are back online.');
-    statusText.textContent = on ? 'Under maintenance' : 'Operational';
-    icon.classList.toggle('is-live', !on);
-    if (state.enabled_by || state.by) {
-      byValue.textContent = '@' + (state.enabled_by || state.by);
-      byRow.hidden = false;
-    } else byRow.hidden = true;
-    const started = Number(state.startedAt || state.enabled_at || 0);
-    if (on && started > 0) {
-      startedValue.textContent = fmt(started);
-      startedRow.hidden = false;
-    } else startedRow.hidden = true;
-    if (on && state.until && Number(state.until) > Date.now() + clockOffset) {
-      etaValue.textContent = fmt(Number(state.until));
-      etaRow.hidden = false;
-    } else etaRow.hidden = true;
-    renderTimer();
+          let privileged = isAdmin;
+          if (!privileged) {
+            try {
+              const me =
+                window.Auth && typeof Auth.current === 'function' ? Auth.current() : window.ME;
+              const name = me && me.username;
+              privileged = !!(
+                name &&
+                ((window.Auth && Auth.isPrivileged && Auth.isPrivileged(name)) ||
+                  window.AM_PRIVILEGED)
+              );
+            } catch (e) {}
+          }
+          disableBtn.hidden = !(on && privileged);
+        }
 
-    let privileged = isAdmin;
-    if (!privileged) {
-      try {
-        const me = window.Auth && typeof Auth.current === 'function' ? Auth.current() : window.ME;
-        const name = me && me.username;
-        privileged = !!(name && ((window.Auth && Auth.isPrivileged && Auth.isPrivileged(name)) || window.AM_PRIVILEGED));
-      } catch (e) {}
-    }
-    disableBtn.hidden = !(on && privileged);
-  }
+        function startTicker() {
+          if (ticker) clearInterval(ticker);
+          ticker = setInterval(() => {
+            if (!state.enabled) return;
+            renderTimer();
+            if (state.until && Number(state.until) <= Date.now() + clockOffset) refresh();
+          }, 1000);
+        }
 
-  function startTicker() {
-    if (ticker) clearInterval(ticker);
-    ticker = setInterval(() => {
-      if (!state.enabled) return;
-      renderTimer();
-      if (state.until && Number(state.until) <= Date.now() + clockOffset) refresh();
-    }, 1000);
-  }
+        async function refresh() {
+          if (checking || leaving) return;
+          checking = true;
+          try {
+            const res = await API.getMaintenanceState();
+            state = (res && res.state) || { enabled: false };
+            if (res && res.serverTime) clockOffset = Number(res.serverTime) - Date.now();
+            render();
+            if (!state.enabled) {
+              leaving = true;
+              statusText.textContent = 'Back online — redirecting…';
+              retry.disabled = true;
+              retry.innerHTML = '<span aria-hidden="true">✓</span> Back online';
+              setTimeout(() => location.replace('/'), 900);
+              return;
+            }
+          } catch (e) {
+            statusText.textContent = 'Status check failed — retrying…';
+          } finally {
+            checking = false;
+          }
+          retry.disabled = false;
+          retry.innerHTML = '<span aria-hidden="true">↻</span> Check again';
+        }
 
-  async function refresh() {
-    if (checking || leaving) return;
-    checking = true;
-    try {
-      const res = await API.getMaintenanceState();
-      state = (res && res.state) || { enabled: false };
-      if (res && res.serverTime) clockOffset = Number(res.serverTime) - Date.now();
-      render();
-      if (!state.enabled) {
-        leaving = true;
-        statusText.textContent = 'Back online — redirecting…';
-        retry.disabled = true;
-        retry.innerHTML = '<span aria-hidden="true">✓</span> Back online';
-        setTimeout(() => location.replace('/'), 900);
-        return;
-      }
-    } catch (e) {
-      statusText.textContent = 'Status check failed — retrying…';
-    } finally {
-      checking = false;
-    }
-    retry.disabled = false;
-    retry.innerHTML = '<span aria-hidden="true">↻</span> Check again';
-  }
+        retry.addEventListener('click', refresh);
+        $('sbMaintSignOut').addEventListener('click', async () => {
+          if (window.Auth && typeof Auth.logout === 'function') {
+            await Auth.logout();
+            return;
+          }
+          try {
+            sessionStorage.removeItem('sb26_session');
+          } catch (e) {}
+          location.replace('/auth');
+        });
+        disableBtn.addEventListener('click', async () => {
+          disableBtn.disabled = true;
+          disableBtn.textContent = 'Disabling…';
+          try {
+            await API.setMaintenanceState({ enabled: false });
+            await refresh();
+          } catch (e) {
+            disableBtn.disabled = false;
+            disableBtn.textContent = 'Disable maintenance';
+            statusText.textContent = 'Could not disable — try again';
+          }
+        });
 
-  retry.addEventListener('click', refresh);
-  $('sbMaintSignOut').addEventListener('click', async () => {
-    if (window.Auth && typeof Auth.logout === 'function') { await Auth.logout(); return; }
-    try { sessionStorage.removeItem('sb26_session'); } catch (e) {}
-    location.replace('/auth');
-  });
-  disableBtn.addEventListener('click', async () => {
-    disableBtn.disabled = true;
-    disableBtn.textContent = 'Disabling…';
-    try {
-      await API.setMaintenanceState({ enabled: false });
-      await refresh();
-    } catch (e) {
-      disableBtn.disabled = false;
-      disableBtn.textContent = 'Disable maintenance';
-      statusText.textContent = 'Could not disable — try again';
-    }
-  });
-
-  (async () => {
-    await detectPrivilege();
-    try {
-      const self = await API.checkSelfIP();
-      if (self && self.ip) { ipValue.textContent = self.ip; ipRow.hidden = false; }
-    } catch (e) {}
-    await refresh();
-    startTicker();
-    setInterval(refresh, 5000);
-  })();
-})();
-</script>
-</body>
+        (async () => {
+          await detectPrivilege();
+          try {
+            const self = await API.checkSelfIP();
+            if (self && self.ip) {
+              ipValue.textContent = self.ip;
+              ipRow.hidden = false;
+            }
+          } catch (e) {}
+          await refresh();
+          startTicker();
+          setInterval(refresh, 5000);
+        })();
+      })();
+    </script>
+  </body>
 </html>

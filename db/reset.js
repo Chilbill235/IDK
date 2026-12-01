@@ -20,18 +20,26 @@ const path = require('path');
       if (eq === -1) continue;
       const key = trimmed.slice(0, eq).trim();
       let val = trimmed.slice(eq + 1).trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
         val = val.slice(1, -1);
       }
       if (key && process.env[key] === undefined) process.env[key] = val;
     }
-  } catch (e) { /* .env absent or unreadable; rely on process environment */ }
+  } catch (e) {
+    /* .env absent or unreadable; rely on process environment */
+  }
 })();
 
 const { reset, isDbAvailable } = require('./service.js');
 
 (async () => {
-  console.log('[reset] DATABASE_URL:', isDbAvailable() ? 'set (truncating SQL tables)' : 'not set (clearing in-memory store only)');
+  console.log(
+    '[reset] DATABASE_URL:',
+    isDbAvailable() ? 'set (truncating SQL tables)' : 'not set (clearing in-memory store only)',
+  );
   try {
     const result = await reset();
     console.log('[reset] Done:', JSON.stringify(result));

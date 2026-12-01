@@ -1,7 +1,11 @@
 /* SafeBeef v84 — stats dialog */
 'use strict';
 (function () {
-  const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const esc = value =>
+    String(value == null ? '' : value).replace(
+      /[&<>"']/g,
+      char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
+    );
 
   function fmtBytes(bytes) {
     const value = Number(bytes);
@@ -27,12 +31,17 @@
     let messages = 0;
     let chats = 0;
     try {
-      Object.keys(localStorage).filter((key) => key.startsWith('sb26_chat_')).forEach((key) => {
-        try {
-          const list = JSON.parse(localStorage.getItem(key) || '[]');
-          if (Array.isArray(list)) { messages += list.length; chats += 1; }
-        } catch (e) {}
-      });
+      Object.keys(localStorage)
+        .filter(key => key.startsWith('sb26_chat_'))
+        .forEach(key => {
+          try {
+            const list = JSON.parse(localStorage.getItem(key) || '[]');
+            if (Array.isArray(list)) {
+              messages += list.length;
+              chats += 1;
+            }
+          } catch (e) {}
+        });
     } catch (e) {}
     return { messages, chats };
   }
@@ -85,20 +94,34 @@
       document.removeEventListener('keydown', onKey);
       clearInterval(clockTimer);
     };
-    const onKey = (event) => { if (event.key === 'Escape') close(); };
+    const onKey = event => {
+      if (event.key === 'Escape') close();
+    };
     document.addEventListener('keydown', onKey);
-    overlay.addEventListener('click', (event) => { if (event.target === overlay) close(); });
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay) close();
+    });
     overlay.querySelector('.modal-close').onclick = close;
 
     const clock = overlay.querySelector('[data-stats-clock]');
     const clockTimer = setInterval(() => {
-      if (!clock || !clock.isConnected) { clearInterval(clockTimer); return; }
-      clock.textContent = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      if (!clock || !clock.isConnected) {
+        clearInterval(clockTimer);
+        return;
+      }
+      clock.textContent = new Date().toLocaleTimeString(undefined, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
     }, 1000);
-    clock.textContent = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    clock.textContent = new Date().toLocaleTimeString(undefined, {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
 
     const state = window.state || {};
-    const users = (window.Auth && Auth.getUsers) ? Auth.getUsers() : {};
+    const users = window.Auth && Auth.getUsers ? Auth.getUsers() : {};
     const fresh = users[username] || me;
     const joinedRaw = fresh.created_at || fresh.createdAt || me.createdAt || 0;
     const joined = Number(joinedRaw) || null;
@@ -113,8 +136,17 @@
     const accountGrid = overlay.querySelector('[data-stats-account]');
     if (accountGrid) {
       accountGrid.innerHTML = [
-        tile('Account age', ageDays == null ? '—' : `${ageDays}`, ageDays == null ? '' : 'days', ageDays != null && ageDays < 7 ? 'accent' : ''),
-        tile('Local messages', String(local.messages), `${local.chats} chat${local.chats === 1 ? '' : 's'}`),
+        tile(
+          'Account age',
+          ageDays == null ? '—' : `${ageDays}`,
+          ageDays == null ? '' : 'days',
+          ageDays != null && ageDays < 7 ? 'accent' : '',
+        ),
+        tile(
+          'Local messages',
+          String(local.messages),
+          `${local.chats} chat${local.chats === 1 ? '' : 's'}`,
+        ),
         tile('Hook events', '…'),
         tile('Warnings', '…'),
       ].join('');
@@ -124,51 +156,87 @@
       sessionGrid.innerHTML = [
         tile('Keys pressed', String(sessionKeys), '', 'accent'),
         tile('Clicks', String(sessionClicks)),
-        tile('Modules used', String(recentModules.length), `of ${(window.MODULE_REGISTRY || []).length}`),
+        tile(
+          'Modules used',
+          String(recentModules.length),
+          `of ${(window.MODULE_REGISTRY || []).length}`,
+        ),
         tile('Uptime', fmtDuration(Date.now() - startAt)),
       ].join('');
     }
 
-    const accountRole = (window.Auth && Auth.isOwner && Auth.isOwner(username)) ? 'Owner' : (window.Auth && Auth.isMod && Auth.isMod(username)) ? 'Moderator' : 'Member';
-    const online = Array.isArray(state.zombies) ? state.zombies.filter((z) => !z.isMe && z.visible !== false).length : 0;
+    const accountRole =
+      window.Auth && Auth.isOwner && Auth.isOwner(username)
+        ? 'Owner'
+        : window.Auth && Auth.isMod && Auth.isMod(username)
+          ? 'Moderator'
+          : 'Member';
+    const online = Array.isArray(state.zombies)
+      ? state.zombies.filter(z => !z.isMe && z.visible !== false).length
+      : 0;
     const workspace = overlay.querySelector('[data-stats-workspace]');
     if (workspace) {
       workspace.innerHTML = [
         line('Role', accountRole),
         line('Online now', `${online} user${online === 1 ? '' : 's'}`),
         line('Modules available', String((window.MODULE_REGISTRY || []).length)),
-        line('Joined', joined ? new Date(joined).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'),
+        line(
+          'Joined',
+          joined
+            ? new Date(joined).toLocaleDateString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : '—',
+        ),
       ].join('');
     }
 
     const fp = String(window.SB_DEVICE_FP || '');
     const device = overlay.querySelector('[data-stats-device]');
     if (device) {
-      const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+      const conn =
+        navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
       device.innerHTML = [
         `<div class="stx-line"><span>Device ID</span><strong><span class="dev-chip"><code title="${esc(fp)}">${esc(fp ? fp.slice(0, 12) + '…' : 'unavailable')}</code><button type="button" class="btn btn-secondary btn-sm" data-stats-copy style="padding:1px 6px">Copy</button></span></strong></div>`,
         line('Platform', navigator.platform || '—'),
-        line('Screen', `${window.screen?.width || 0}×${window.screen?.height || 0} @${window.devicePixelRatio || 1}x`),
+        line(
+          'Screen',
+          `${window.screen?.width || 0}×${window.screen?.height || 0} @${window.devicePixelRatio || 1}x`,
+        ),
         line('Timezone', Intl.DateTimeFormat().resolvedOptions().timeZone || '—'),
-        line('Network', conn.effectiveType ? `${conn.effectiveType}${conn.downlink ? ` · ${conn.downlink} Mbps` : ''}` : (navigator.onLine ? 'online' : 'offline')),
+        line(
+          'Network',
+          conn.effectiveType
+            ? `${conn.effectiveType}${conn.downlink ? ` · ${conn.downlink} Mbps` : ''}`
+            : navigator.onLine
+              ? 'online'
+              : 'offline',
+        ),
         line('Language', navigator.language || '—'),
       ].join('');
       const copyBtn = device.querySelector('[data-stats-copy]');
-      if (copyBtn) copyBtn.onclick = async () => {
-        try {
-          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(fp);
-          else {
-            const area = document.createElement('textarea');
-            area.value = fp;
-            document.body.appendChild(area);
-            area.select();
-            document.execCommand('copy');
-            area.remove();
+      if (copyBtn)
+        copyBtn.onclick = async () => {
+          try {
+            if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(fp);
+            else {
+              const area = document.createElement('textarea');
+              area.value = fp;
+              document.body.appendChild(area);
+              area.select();
+              document.execCommand('copy');
+              area.remove();
+            }
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => {
+              if (copyBtn.isConnected) copyBtn.textContent = 'Copy';
+            }, 1400);
+          } catch (e) {
+            copyBtn.textContent = 'Failed';
           }
-          copyBtn.textContent = 'Copied';
-          setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1400);
-        } catch (e) { copyBtn.textContent = 'Failed'; }
-      };
+        };
     }
 
     const chips = overlay.querySelector('[data-stats-chips]');
@@ -198,41 +266,80 @@
     } catch (e) {}
 
     Promise.all([
-      (window.API?.getWarnings ? API.getWarnings(username).catch(() => null) : Promise.resolve(null)),
-      (window.API?.getHookLogs ? API.getHookLogs(username, null, 200).catch(() => null) : Promise.resolve(null)),
-      (window.API?.getPresence ? API.getPresence().catch(() => null) : Promise.resolve(null)),
-      (window.API?.getUsers ? API.getUsers().catch(() => null) : Promise.resolve(null)),
+      window.API?.getWarnings ? API.getWarnings(username).catch(() => null) : Promise.resolve(null),
+      window.API?.getHookLogs
+        ? API.getHookLogs(username, null, 200).catch(() => null)
+        : Promise.resolve(null),
+      window.API?.getPresence ? API.getPresence().catch(() => null) : Promise.resolve(null),
+      window.API?.getUsers ? API.getUsers().catch(() => null) : Promise.resolve(null),
     ]).then(([warnRes, hookRes, presenceRes, usersRes]) => {
       if (!overlay.isConnected) return;
-      const warnings = Array.isArray(warnRes?.warnings) ? warnRes.warnings.filter((w) => !w.expires_at || Number(w.expires_at) > Date.now()) : [];
+      const warnings = Array.isArray(warnRes?.warnings)
+        ? warnRes.warnings.filter(w => !w.expires_at || Number(w.expires_at) > Date.now())
+        : [];
       const hooks = Array.isArray(hookRes?.logs) ? hookRes.logs.length : 0;
       if (accountGrid) {
         accountGrid.innerHTML = [
-          tile('Account age', ageDays == null ? '—' : `${ageDays}`, ageDays == null ? '' : 'days', ageDays != null && ageDays < 7 ? 'accent' : ''),
-          tile('Local messages', String(local.messages), `${local.chats} chat${local.chats === 1 ? '' : 's'}`),
+          tile(
+            'Account age',
+            ageDays == null ? '—' : `${ageDays}`,
+            ageDays == null ? '' : 'days',
+            ageDays != null && ageDays < 7 ? 'accent' : '',
+          ),
+          tile(
+            'Local messages',
+            String(local.messages),
+            `${local.chats} chat${local.chats === 1 ? '' : 's'}`,
+          ),
           tile('Hook events', hooks >= 200 ? '200+' : String(hooks)),
-          tile('Warnings', String(warnings.length), warnings.length ? 'active' : 'clean', warnings.length ? 'warn' : 'success'),
+          tile(
+            'Warnings',
+            String(warnings.length),
+            warnings.length ? 'active' : 'clean',
+            warnings.length ? 'warn' : 'success',
+          ),
         ].join('');
       }
       const badges = overlay.querySelector('[data-stats-badges]');
       if (badges) {
         badges.innerHTML = [
-          accountRole === 'Owner' ? '<span class="badge badge-warning">OWNER</span>' : accountRole === 'Moderator' ? '<span class="badge badge-purple">MOD</span>' : '<span class="badge">MEMBER</span>',
-          warnings.length ? `<span class="badge badge-warning">⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}</span>` : '<span class="badge badge-success">✓ Good standing</span>',
-          navigator.onLine === false ? '<span class="badge badge-danger">Offline</span>' : '<span class="badge badge-success">Online</span>',
+          accountRole === 'Owner'
+            ? '<span class="badge badge-warning">OWNER</span>'
+            : accountRole === 'Moderator'
+              ? '<span class="badge badge-purple">MOD</span>'
+              : '<span class="badge">MEMBER</span>',
+          warnings.length
+            ? `<span class="badge badge-warning">⚠ ${warnings.length} warning${warnings.length === 1 ? '' : 's'}</span>`
+            : '<span class="badge badge-success">✓ Good standing</span>',
+          navigator.onLine === false
+            ? '<span class="badge badge-danger">Offline</span>'
+            : '<span class="badge badge-success">Online</span>',
         ].join('');
       }
       if (workspace) {
         const onlineNow = Array.isArray(presenceRes?.users)
-          ? presenceRes.users.filter((u) => String(u.username).toLowerCase() !== username.toLowerCase()).length
+          ? presenceRes.users.filter(
+              u => String(u.username).toLowerCase() !== username.toLowerCase(),
+            ).length
           : online;
-        const totalAccounts = Array.isArray(usersRes?.users) ? usersRes.users.length : Object.keys(users || {}).length;
+        const totalAccounts = Array.isArray(usersRes?.users)
+          ? usersRes.users.length
+          : Object.keys(users || {}).length;
         workspace.innerHTML = [
           line('Role', accountRole),
           line('Online now', `${onlineNow} user${onlineNow === 1 ? '' : 's'}`),
           line('Total accounts', String(totalAccounts || 0)),
           line('Modules available', String((window.MODULE_REGISTRY || []).length)),
-          line('Joined', joined ? new Date(joined).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'),
+          line(
+            'Joined',
+            joined
+              ? new Date(joined).toLocaleDateString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })
+              : '—',
+          ),
         ].join('');
       }
     });

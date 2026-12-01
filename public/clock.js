@@ -2,7 +2,9 @@
 (function () {
   'use strict';
 
-  function pad(n) { return String(n).padStart(2, '0'); }
+  function pad(n) {
+    return String(n).padStart(2, '0');
+  }
 
   function getPeriod(h) {
     if (h >= 5 && h < 12) return { key: 'morning', icon: '🌅', greet: 'Good morning' };
@@ -21,7 +23,11 @@
     const h12 = h % 12 === 0 ? 12 : h % 12;
     const ampm = h < 12 ? 'AM' : 'PM';
     const timeStr = `${h12}:${pad(m)}:${pad(s)} ${ampm}`;
-    const dateStr = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    const dateStr = now.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
 
     host.dataset.period = period.key;
     host.innerHTML = `
@@ -51,7 +57,7 @@
     rafId = requestAnimationFrame(loop);
 
     // Cleanup when removed from DOM
-    const observer = new MutationObserver((mutations) => {
+    const observer = new MutationObserver(mutations => {
       for (const m of mutations) {
         for (const node of m.removedNodes) {
           if (node === host || node.contains?.(host)) {
@@ -90,7 +96,10 @@
     const parentsSeen = new Set();
     document.querySelectorAll('[data-sb-clock]').forEach(el => {
       const parent = el.parentElement;
-      if (parentsSeen.has(parent)) { el.remove(); return; }
+      if (parentsSeen.has(parent)) {
+        el.remove();
+        return;
+      }
       parentsSeen.add(parent);
       if (el.dataset.clockInit !== '1') initClock(el);
     });

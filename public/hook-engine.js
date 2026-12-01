@@ -6,9 +6,13 @@
 
   const state = () => window.SafeBeef?.state || {};
   const toast = (t, m, ty, d) => window.showToast?.(t, m, ty, d);
-  const log = (html) => window.SafeBeef?.log?.(html);
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const face = user => window.SBAvatar ? SBAvatar.html(user) : esc(user.avatar || '?');
+  const log = html => window.SafeBeef?.log?.(html);
+  const esc = s =>
+    String(s == null ? '' : s).replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
+  const face = user => (window.SBAvatar ? SBAvatar.html(user) : esc(user.avatar || '?'));
 
   window.hookTarget = function (username) {
     const s = state();
@@ -39,7 +43,9 @@
       tabId: zombie ? zombie.tabId : null,
     };
 
-    try { sessionStorage.setItem('sb26_hooked', JSON.stringify(s.hooked)); } catch (e) {}
+    try {
+      sessionStorage.setItem('sb26_hooked', JSON.stringify(s.hooked));
+    } catch (e) {}
     log(`<span style="color:var(--amber-2)">HOOK</span> @${username}`);
     toast('Target hooked', '@' + username, 'success', 2200);
     // Flash the row and badge for instant feedback
@@ -48,10 +54,18 @@
       if (row) {
         row.classList.add('hooked');
         row.style.transform = 'scale(1.03)';
-        setTimeout(() => { row.style.transform = ''; }, 200);
+        setTimeout(() => {
+          row.style.transform = '';
+        }, 200);
       }
       const badge = document.getElementById('hookedBadge');
-      if (badge) { badge.style.transform = 'scale(1.3)'; badge.style.color = 'var(--color-amber-2)'; setTimeout(() => { badge.style.transform = ''; }, 300); }
+      if (badge) {
+        badge.style.transform = 'scale(1.3)';
+        badge.style.color = 'var(--color-amber-2)';
+        setTimeout(() => {
+          badge.style.transform = '';
+        }, 300);
+      }
     } catch (e) {}
     renderHookPanel();
     addHookLogEntry({
@@ -68,19 +82,37 @@
     const prev = s.hooked?.username;
     const me = window.Auth?.current();
     s.hooked = null;
-    try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
+    try {
+      sessionStorage.removeItem('sb26_hooked');
+    } catch (e) {}
     log('<span style="color:var(--muted)">HOOK</span> target cleared');
     toast('Unhooked', 'No active target', 'warn', 1800);
     // Flash the badge for instant feedback
     try {
       const badge = document.getElementById('hookedBadge');
-      if (badge) { badge.style.transform = 'scale(1.3)'; setTimeout(() => { badge.style.transform = ''; }, 300); }
+      if (badge) {
+        badge.style.transform = 'scale(1.3)';
+        setTimeout(() => {
+          badge.style.transform = '';
+        }, 300);
+      }
       const chip = document.getElementById('hookedChip');
-      if (chip) { chip.style.transform = 'scale(1.05)'; setTimeout(() => { chip.style.transform = ''; }, 300); }
+      if (chip) {
+        chip.style.transform = 'scale(1.05)';
+        setTimeout(() => {
+          chip.style.transform = '';
+        }, 300);
+      }
     } catch (e) {}
     renderHookPanel();
     if (prev && me) {
-      addHookLogEntry({ type: 'unhook', text: `Unhooked @${prev}`, target: prev, from: me.username, to: prev });
+      addHookLogEntry({
+        type: 'unhook',
+        text: `Unhooked @${prev}`,
+        target: prev,
+        from: me.username,
+        to: prev,
+      });
     }
   };
 
@@ -98,7 +130,9 @@
     const hookedName = s.hooked ? s.hooked.username : null;
     if (hookedName !== __lastHookedForModules) {
       __lastHookedForModules = hookedName;
-      try { window.renderModules?.(); } catch (e) {}
+      try {
+        window.renderModules?.();
+      } catch (e) {}
     }
   }
 
@@ -111,12 +145,13 @@
     }
     const chip = document.getElementById('hookedChip');
     if (chip) chip.title = s.hooked ? `Hooked: @${s.hooked.username}` : 'Hooked target: none';
-    const meName = String((window.Auth?.current()?.username) || '').toLowerCase();
+    const meName = String(window.Auth?.current()?.username || '').toLowerCase();
     const names = new Set();
-    for (const z of (s.zombies || [])) {
-      if (!z.isMe && z.hookable !== false && z.username) names.add(String(z.username).toLowerCase());
+    for (const z of s.zombies || []) {
+      if (!z.isMe && z.hookable !== false && z.username)
+        names.add(String(z.username).toLowerCase());
     }
-    for (const key of ((s.onlineProfiles || new Map()).keys())) {
+    for (const key of (s.onlineProfiles || new Map()).keys()) {
       if (key !== meName) names.add(key);
     }
     const count = names.size;
@@ -126,7 +161,9 @@
     });
   }
 
-  window.renderHookListV28 = function () { renderHookPanel(); };
+  window.renderHookListV28 = function () {
+    renderHookPanel();
+  };
 
   function moduleMatrixHTML(h) {
     const reg = window.MODULE_REGISTRY || [];
@@ -136,9 +173,10 @@
       if (window.isModuleLocalOnly && window.isModuleLocalOnly(m)) cant.push(m);
       else can.push(m);
     }
-    const chip = (m, sendable) => sendable
-      ? `<button type="button" class="hook-mod-chip" data-mod="${esc(m.id)}" title="Send ${esc(m.name)} to @${esc(h.username)}"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></button>`
-      : `<span class="hook-mod-chip is-local" title="${esc(m.name)} runs on your device only — it can't be sent"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></span>`;
+    const chip = (m, sendable) =>
+      sendable
+        ? `<button type="button" class="hook-mod-chip" data-mod="${esc(m.id)}" title="Send ${esc(m.name)} to @${esc(h.username)}"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></button>`
+        : `<span class="hook-mod-chip is-local" title="${esc(m.name)} runs on your device only — it can't be sent"><span class="hook-mod-ico">${esc(m.ico || '🧩')}</span><span class="hook-mod-name">${esc(m.name)}</span></span>`;
     const group = (cls, title, dot, list) => `
       <div class="hook-mod-group ${cls}">
         <div class="hook-mod-head"><span class="hook-mod-dot"></span><span class="hook-mod-title">${title}</span><span class="hook-mod-count">${list.length}</span></div>
@@ -186,13 +224,18 @@
     const chip = document.getElementById('stickyChip');
     if (!chip) return;
     const s = state();
-    if (!s.hooked) { chip.style.display = 'none'; return; }
+    if (!s.hooked) {
+      chip.style.display = 'none';
+      return;
+    }
     chip.style.display = 'inline-flex';
     chip.innerHTML = `<span class="hook-mini-avatar" style="width:24px;height:24px;font-size:12px;background:${esc(s.hooked.color)}">${face(s.hooked)}</span> <strong>${esc(s.hooked.display || s.hooked.username)}</strong> <span class="badge badge-amber">HOOKED</span> <button class="icon-btn" onclick="window.unhookTarget()" aria-label="Unhook">✕</button>`;
   }
 
   function renderOnlineList() {
-    const lists = ['hookOnlineList', 'hookOnlineListM'].map(id => document.getElementById(id)).filter(Boolean);
+    const lists = ['hookOnlineList', 'hookOnlineListM']
+      .map(id => document.getElementById(id))
+      .filter(Boolean);
     if (!lists.length) return;
     const s = state();
     const zombies = s.zombies || [];
@@ -206,14 +249,18 @@
       if (z.isMe || z.hookable === false || !z.username) continue;
       byName.set(String(z.username).toLowerCase(), z);
     }
-    for (const [key, p] of (s.onlineProfiles || new Map())) {
+    for (const [key, p] of s.onlineProfiles || new Map()) {
       if (key === meName || byName.has(key)) continue;
       byName.set(key, p);
     }
-    const hookable = Array.from(byName.values()).filter(z => String(z.username).toLowerCase() !== meName && z.hookable !== false);
+    const hookable = Array.from(byName.values()).filter(
+      z => String(z.username).toLowerCase() !== meName && z.hookable !== false,
+    );
     const html = !hookable.length
       ? `<div class="hook-list-empty">No hookable users online</div>`
-      : hookable.map(z => `
+      : hookable
+          .map(
+            z => `
         <div class="hook-user-row ${z.username === hooked ? 'hooked' : ''}" data-username="${esc(z.username)}">
           <div class="hook-user-avatar online-ring" style="background:${esc(z.color)}">${face(z)}</div>
           <div class="hook-user-info">
@@ -221,7 +268,9 @@
             <div class="hook-user-uname">@${esc(z.username)}</div>
           </div>
           ${z.username === hooked ? '<span class="hook-tag">HOOKED</span>' : '<span class="hook-target-hint">Click to hook</span>'}
-        </div>`).join('');
+        </div>`,
+          )
+          .join('');
     lists.forEach(list => {
       list.innerHTML = html;
       list.querySelectorAll('.hook-user-row').forEach(row => {
@@ -246,19 +295,35 @@
     const me = window.Auth?.current();
     if (!me) return;
     const h = state().hooked;
-    if (!h) { el.innerHTML = ''; el.style.display = 'none'; return; }
+    if (!h) {
+      el.innerHTML = '';
+      el.style.display = 'none';
+      return;
+    }
 
     loadHookLog(h.username).then(all => {
-      const attacks = all.filter(e => e.type === 'attack').slice(-3).reverse();
-      if (!attacks.length) { el.innerHTML = ''; el.style.display = 'none'; return; }
+      const attacks = all
+        .filter(e => e.type === 'attack')
+        .slice(-3)
+        .reverse();
+      if (!attacks.length) {
+        el.innerHTML = '';
+        el.style.display = 'none';
+        return;
+      }
       el.style.display = 'block';
-      el.innerHTML = `<div class="hook-list-label">Recent attacks</div>` +
-        attacks.map(a => `
+      el.innerHTML =
+        `<div class="hook-list-label">Recent attacks</div>` +
+        attacks
+          .map(
+            a => `
           <div class="hook-recent-item">
             <span class="hook-recent-ico">⚡</span>
             <span class="hook-recent-name">${esc(a.moduleName || a.moduleId || 'Module')}</span>
             <span class="hook-recent-time">${new Date(a.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-          </div>`).join('');
+          </div>`,
+          )
+          .join('');
     });
   }
 
@@ -267,7 +332,7 @@
     const s = state();
     const zs = s.zombies || [];
     const profiles = s.onlineProfiles || new Map();
-    const stillOnline = (username) => {
+    const stillOnline = username => {
       const key = String(username).toLowerCase();
       if (zs.some(z => z.username === username && !z.isMe && z.hookable !== false)) return true;
       const p = profiles.get(key);
@@ -277,25 +342,38 @@
       if (!stillOnline(s.hooked.username)) {
         const name = s.hooked.username;
         s.hooked = null;
-        try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
+        try {
+          sessionStorage.removeItem('sb26_hooked');
+        } catch (e) {}
         toast('Target went offline', '@' + name + ' disconnected', 'warn', 2600);
         renderHookPanel();
       }
       return;
     }
     let stored = null;
-    try { stored = JSON.parse(sessionStorage.getItem('sb26_hooked') || 'null'); } catch (e) {}
+    try {
+      stored = JSON.parse(sessionStorage.getItem('sb26_hooked') || 'null');
+    } catch (e) {}
     if (!stored || !stored.username) return;
     const z = zs.find(x => x.username === stored.username && !x.isMe && x.hookable !== false);
     const p = profiles.get(String(stored.username).toLowerCase());
     const src = z || p;
     if (src) {
-      s.hooked = { username: src.username, display: src.display, avatar: src.avatar, avatarImage: src.avatarImage || '', color: src.color, tabId: z ? z.tabId : null };
+      s.hooked = {
+        username: src.username,
+        display: src.display,
+        avatar: src.avatar,
+        avatarImage: src.avatarImage || '',
+        color: src.color,
+        tabId: z ? z.tabId : null,
+      };
       renderHookPanel();
       toast('Hook restored', '@' + src.username, 'success', 2000);
     } else if (zs.length || profiles.size) {
       // We have presence data and the user is in neither list — truly gone.
-      try { sessionStorage.removeItem('sb26_hooked'); } catch (e) {}
+      try {
+        sessionStorage.removeItem('sb26_hooked');
+      } catch (e) {}
     }
   }
   setTimeout(recheckHook, 1800);
@@ -327,7 +405,9 @@
 
     try {
       await API.addHookLog(logEntry);
-    } catch (e) { console.warn(e); }
+    } catch (e) {
+      console.warn(e);
+    }
 
     window.SafeBeef?.appChannel?.postMessage({ type: 'hook-log', data: logEntry });
 
@@ -349,7 +429,10 @@
       return false;
     }
     const mod = (window.MODULE_REGISTRY || []).find(m => m.id === moduleId);
-    if (!mod) { toast('Module not found', moduleId, 'error'); return false; }
+    if (!mod) {
+      toast('Module not found', moduleId, 'error');
+      return false;
+    }
     const sender = window.Auth.current();
     const localTarget = s.hooked.tabId
       ? (s.zombies || []).find(z => z.tabId === s.hooked.tabId && !z.isMe)
@@ -385,7 +468,16 @@
     }
 
     toast('Module sent', mod.name + ' → @' + s.hooked.username, 'success', 2000);
-    addHookLogEntry({ type: 'attack', text: `Launched ${mod.name}`, target: s.hooked.username, moduleId, moduleName: mod.name, config, from: sender?.username, to: s.hooked.username });
+    addHookLogEntry({
+      type: 'attack',
+      text: `Launched ${mod.name}`,
+      target: s.hooked.username,
+      moduleId,
+      moduleName: mod.name,
+      config,
+      from: sender?.username,
+      to: s.hooked.username,
+    });
     return true;
   };
 
@@ -397,10 +489,14 @@
     const msgs = await loadHookLog(s.hooked.username);
     const chat = document.getElementById('imsgMessages');
     if (!chat) return;
-    chat.innerHTML = msgs.map(m => `
+    chat.innerHTML = msgs
+      .map(
+        m => `
       <div class="imsg-msg them group-start group-end" data-id="${esc(m.id)}">
         <div class="imsg-msg-bubble">${esc(m.text || '')}</div>
         <div class="imsg-msg-meta"><span>${new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span></div>
-      </div>`).join('');
+      </div>`,
+      )
+      .join('');
   };
 })();

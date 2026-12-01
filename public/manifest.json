@@ -29,14 +29,24 @@
       "short_name": "Hook",
       "description": "Quick access to hook controls",
       "url": "./?view=hook",
-      "icons": [{ "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5CxPC90ZXh0Pjwvc3ZnPg==", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5CxPC90ZXh0Pjwvc3ZnPg==",
+          "sizes": "192x192"
+        }
+      ]
     },
     {
       "name": "Messages",
       "short_name": "Messages",
       "description": "Open direct messages",
       "url": "./?view=chat",
-      "icons": [{ "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5CxPC90ZXh0Pjwvc3ZnPg==", "sizes": "192x192" }]
+      "icons": [
+        {
+          "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48dGV4dCB5PSIuOWVtIiBmb250LXNpemU9IjkwIj7wn5CxPC90ZXh0Pjwvc3ZnPg==",
+          "sizes": "192x192"
+        }
+      ]
     }
   ]
 }

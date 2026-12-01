@@ -7,7 +7,6 @@
 const { neon } = require('@neondatabase/serverless');
 
 let sql = null;
-let isConnected = false;
 
 function getSql() {
   if (!sql) {
@@ -17,7 +16,6 @@ function getSql() {
       return null;
     }
     sql = neon(databaseUrl);
-    isConnected = true;
   }
   return sql;
 }

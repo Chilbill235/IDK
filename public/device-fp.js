@@ -38,7 +38,9 @@
       if (!gl) return 'no-webgl';
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       const vendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-      const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      const renderer = ext
+        ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
       return String(vendor) + '|' + String(renderer);
     } catch (e) {
       return 'webgl-error';
@@ -46,14 +48,18 @@
   }
 
   function safe(fn) {
-    try { return String(fn()); } catch (e) { return ''; }
+    try {
+      return String(fn());
+    } catch (e) {
+      return '';
+    }
   }
 
   function buildComponents() {
     const nav = window.navigator || {};
     const screenInfo = window.screen || {};
     const tz = safe(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-    const langs = Array.isArray(nav.languages) ? nav.languages.join(',') : (nav.language || '');
+    const langs = Array.isArray(nav.languages) ? nav.languages.join(',') : nav.language || '';
     const uaData = nav.userAgentData || {};
     return [
       nav.userAgent || '',
@@ -98,7 +104,7 @@
     h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
     h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
     h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
-    const part = (value) => (value >>> 0).toString(16).padStart(8, '0');
+    const part = value => (value >>> 0).toString(16).padStart(8, '0');
     return part(h1) + part(h2) + part(h3) + part(h4);
   }
 
@@ -109,23 +115,50 @@
   // so the id survives a storage clear. Only recompute from traits if we have
   // never issued an id before.
   const KEY = 'sb26_device_id';
-  function readLocal() { try { return (localStorage.getItem(KEY) || '').trim(); } catch (e) { return ''; } }
+  function readLocal() {
+    try {
+      return (localStorage.getItem(KEY) || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
   function readCookie() {
     try {
-      const m = document.cookie.match(new RegExp('(?:^|; )' + KEY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]+)'));
+      const m = document.cookie.match(
+        new RegExp('(?:^|; )' + KEY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=([^;]+)'),
+      );
       return m ? decodeURIComponent(m[1]).trim() : '';
-    } catch (e) { return ''; }
+    } catch (e) {
+      return '';
+    }
   }
   function persist(v) {
-    try { localStorage.setItem(KEY, v); } catch (e) {}
-    try { document.cookie = KEY + '=' + encodeURIComponent(v) + '; max-age=31536000; path=/; SameSite=Lax'; } catch (e) {}
+    try {
+      localStorage.setItem(KEY, v);
+    } catch (e) {}
+    try {
+      document.cookie =
+        KEY + '=' + encodeURIComponent(v) + '; max-age=31536000; path=/; SameSite=Lax';
+    } catch (e) {}
   }
-  try { id = readLocal() || readCookie(); } catch (e) { id = ''; }
-  if (!id) { try { id = hash128(buildComponents()); } catch (e) { id = ''; } }
+  try {
+    id = readLocal() || readCookie();
+  } catch (e) {
+    id = '';
+  }
+  if (!id) {
+    try {
+      id = hash128(buildComponents());
+    } catch (e) {
+      id = '';
+    }
+  }
   if (id) persist(id);
 
   window.SB_DEVICE_FP = id;
-  window.getDeviceFingerprint = function () { return id; };
+  window.getDeviceFingerprint = function () {
+    return id;
+  };
   window.getDeviceFingerprintShort = function () {
     if (!id) return 'unknown';
     return id.slice(0, 4) + '-' + id.slice(4, 8) + '-' + id.slice(8, 12);

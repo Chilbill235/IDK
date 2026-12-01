@@ -4,7 +4,11 @@
 (function () {
   'use strict';
 
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = s =>
+    String(s == null ? '' : s).replace(
+      /[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
   window._sbEsc = esc;
 
   const mpMountDialog = window.mpMountDialog;
@@ -26,16 +30,24 @@
       return window.toast(opts);
     }
     if (typeof window.sbAlert === 'function') {
-      return window.sbAlert({ title: opts.title || 'Notice', message: opts.msg || '', icon: opts.type === 'error' ? '⚠' : 'ℹ️' });
+      return window.sbAlert({
+        title: opts.title || 'Notice',
+        message: opts.msg || '',
+        icon: opts.type === 'error' ? '⚠' : 'ℹ️',
+      });
     }
-    if (typeof window.alert === 'function') window.alert([opts.title, opts.msg].filter(Boolean).join('\n'));
+    if (typeof window.alert === 'function')
+      window.alert([opts.title, opts.msg].filter(Boolean).join('\n'));
   }
 
   function errorText(error) {
     if (!error) return 'Unknown error';
     if (typeof error === 'string') return error;
     const message = error.message || error.error || '';
-    if (error.status === 0 || /failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+    if (
+      error.status === 0 ||
+      /failed to fetch|networkerror|load failed|network request failed/i.test(message)
+    ) {
       return 'The server did not respond. Check your connection and try again.';
     }
     return message || 'Request failed';
@@ -44,7 +56,11 @@
   function apiMethod(name) {
     const api = window.API;
     if (!api || typeof api[name] !== 'function') {
-      notify({ title: 'Unavailable', msg: `This client does not provide API.${name}.`, type: 'error' });
+      notify({
+        title: 'Unavailable',
+        msg: `This client does not provide API.${name}.`,
+        type: 'error',
+      });
       return null;
     }
     return api[name].bind(api);
@@ -53,7 +69,9 @@
   function currentUsername() {
     if (window.ME && window.ME.username) return String(window.ME.username);
     if (window.API && typeof window.API.getAuth === 'function') {
-      try { return String(window.API.getAuth() || ''); } catch (e) {}
+      try {
+        return String(window.API.getAuth() || '');
+      } catch (e) {}
     }
     return '';
   }
@@ -68,19 +86,27 @@
 
   async function complete(onDone, result) {
     try {
-      if (window.Live && typeof window.Live.notifyModFull === 'function') window.Live.notifyModFull();
+      if (window.Live && typeof window.Live.notifyModFull === 'function')
+        window.Live.notifyModFull();
       else window.Live?.emit?.('modPanel');
     } catch (e) {}
-    try { window.SafeBeef?.refresh?.(); } catch (e) {}
+    try {
+      window.SafeBeef?.refresh?.();
+    } catch (e) {}
     if (typeof onDone === 'function') {
-      try { await onDone(result); } catch (e) { console.warn('[mod-panel-dialogs] callback failed', e); }
+      try {
+        await onDone(result);
+      } catch (e) {
+        console.warn('[mod-panel-dialogs] callback failed', e);
+      }
     }
     return result;
   }
 
   function requireUsername(username) {
     const name = String(username == null ? '' : username).trim();
-    if (!name) notify({ title: 'Username required', msg: 'Enter a username to continue.', type: 'warn' });
+    if (!name)
+      notify({ title: 'Username required', msg: 'Enter a username to continue.', type: 'warn' });
     return name;
   }
 
@@ -95,7 +121,9 @@
     const fn = apiMethod('getUsers');
     if (!fn) return [];
     const res = await fn();
-    const users = Array.isArray(res && res.users) ? res.users : Object.values((res && res.users) || {});
+    const users = Array.isArray(res && res.users)
+      ? res.users
+      : Object.values((res && res.users) || {});
     return users.filter(user => user && user.username);
   }
 
@@ -115,13 +143,22 @@
 
   async function appealAt(appealRef) {
     const appeals = await loadAppeals('pending');
-    const report = appeals.find(item => String(item.id) === String(appealRef)) || appeals[Number(appealRef)];
+    const report =
+      appeals.find(item => String(item.id) === String(appealRef)) || appeals[Number(appealRef)];
     if (!report) {
-      notify({ title: 'Not found', msg: 'This appeal is no longer pending. Refresh and try again.', type: 'warn' });
+      notify({
+        title: 'Not found',
+        msg: 'This appeal is no longer pending. Refresh and try again.',
+        type: 'warn',
+      });
       return null;
     }
     if (report.message_id !== 'appeal') {
-      notify({ title: 'Legacy appeal', msg: 'This older appeal requires a manual restriction review.', type: 'warn' });
+      notify({
+        title: 'Legacy appeal',
+        msg: 'This older appeal requires a manual restriction review.',
+        type: 'warn',
+      });
       return null;
     }
     return report;
@@ -130,13 +167,21 @@
   async function reportAt(reportIdx) {
     const idx = Number(reportIdx);
     if (!Number.isInteger(idx) || idx < 0) {
-      notify({ title: 'Invalid report', msg: 'The selected report index is invalid.', type: 'warn' });
+      notify({
+        title: 'Invalid report',
+        msg: 'The selected report index is invalid.',
+        type: 'warn',
+      });
       return null;
     }
     const reports = await loadReports();
     const report = reports[idx];
     if (!report) {
-      notify({ title: 'Not found', msg: 'This report no longer exists. Refresh and try again.', type: 'warn' });
+      notify({
+        title: 'Not found',
+        msg: 'This report no longer exists. Refresh and try again.',
+        type: 'warn',
+      });
       return null;
     }
     if (report.status && report.status !== 'pending') {
@@ -156,13 +201,25 @@
     }
     const user = await loadUser(name);
     if (!user) {
-      notify({ title: 'User not found', msg: `@${name} no longer exists. Refresh and try again.`, type: 'error' });
+      notify({
+        title: 'User not found',
+        msg: `@${name} no longer exists. Refresh and try again.`,
+        type: 'error',
+      });
       return null;
     }
     const role = String(user.role || 'user').toLowerCase();
-    const protectedTarget = role === 'owner' || role === 'admin' || name.toLowerCase() === 'owner' || name.toLowerCase() === 'admin';
+    const protectedTarget =
+      role === 'owner' ||
+      role === 'admin' ||
+      name.toLowerCase() === 'owner' ||
+      name.toLowerCase() === 'admin';
     if (protectedTarget && !actorIsOwner()) {
-      notify({ title: 'Forbidden', msg: 'Only the owner can take this action against this account.', type: 'error' });
+      notify({
+        title: 'Forbidden',
+        msg: 'Only the owner can take this action against this account.',
+        type: 'error',
+      });
       return null;
     }
     return user;
@@ -175,9 +232,14 @@
     if (typeof result === 'object') {
       if (result.cancelled || result.canceled || result.ok === false) return null;
       for (const key of ['value', 'text', 'reason', 'msg']) {
-        if (typeof result[key] === 'string' || typeof result[key] === 'number') return String(result[key]);
+        if (typeof result[key] === 'string' || typeof result[key] === 'number')
+          return String(result[key]);
       }
-      try { return JSON.stringify(result); } catch (e) { return null; }
+      try {
+        return JSON.stringify(result);
+      } catch (e) {
+        return null;
+      }
     }
     return String(result);
   }
@@ -187,8 +249,9 @@
       notify({ title: 'Unavailable', msg: 'The prompt helper is not loaded.', type: 'error' });
       return null;
     }
-    try { return sbText(await window.sbPrompt(opts)); }
-    catch (e) {
+    try {
+      return sbText(await window.sbPrompt(opts));
+    } catch (e) {
       notify({ title: 'Prompt failed', msg: errorText(e), type: 'error' });
       return null;
     }
@@ -199,8 +262,9 @@
       notify({ title: 'Unavailable', msg: 'The choice helper is not loaded.', type: 'error' });
       return null;
     }
-    try { return sbText(await window.sbChoose(opts)); }
-    catch (e) {
+    try {
+      return sbText(await window.sbChoose(opts));
+    } catch (e) {
       notify({ title: 'Chooser failed', msg: errorText(e), type: 'error' });
       return null;
     }
@@ -208,7 +272,8 @@
 
   async function confirmAction(opts) {
     if (typeof window.sbConfirm === 'function') return !!(await window.sbConfirm(opts));
-    if (typeof window.confirm === 'function') return !!window.confirm(opts.message || opts.title || 'Confirm?');
+    if (typeof window.confirm === 'function')
+      return !!window.confirm(opts.message || opts.title || 'Confirm?');
     notify({ title: 'Unavailable', msg: 'The confirmation helper is not loaded.', type: 'error' });
     return false;
   }
@@ -216,7 +281,11 @@
   function formatWhen(value) {
     const ts = Number(value);
     if (!Number.isFinite(ts) || ts <= 0) return '—';
-    try { return new Date(ts).toLocaleString(); } catch (e) { return '—'; }
+    try {
+      return new Date(ts).toLocaleString();
+    } catch (e) {
+      return '—';
+    }
   }
 
   function safeColor(value, fallback) {
@@ -226,24 +295,12 @@
     return /^#[0-9a-f]{3,8}$/i.test(backup) ? backup.toLowerCase() : '#4d9dff';
   }
 
-  function colorInputValue(value) {
-    const color = safeColor(value);
-    if (/^#[0-9a-f]{3}$/i.test(color)) return '#' + color.slice(1).split('').map(char => char + char).join('');
-    if (/^#[0-9a-f]{8}$/i.test(color)) return color.slice(0, 7);
-    return color;
-  }
-
-  function colorFieldValue(card, name, original) {
-    const input = card.querySelector(`[name="${name}"]`);
-    const value = safeColor(input?.value, original);
-    const saved = safeColor(original);
-    return colorInputValue(value) === colorInputValue(saved) ? saved : value;
-  }
-
   function durationLabel(ms, permanent) {
     if (permanent) return 'Permanent';
     if (typeof mpFmtDur === 'function') {
-      try { return String(mpFmtDur(ms)); } catch (e) {}
+      try {
+        return String(mpFmtDur(ms));
+      } catch (e) {}
     }
     return `${Math.round(Number(ms) / 60000)} minutes`;
   }
@@ -274,7 +331,11 @@
     }
     const ms = Number(value);
     if (!Number.isFinite(ms) || !Number.isInteger(ms) || ms <= 0) {
-      notify({ title: 'Invalid duration', msg: 'Choose a duration greater than zero.', type: 'warn' });
+      notify({
+        title: 'Invalid duration',
+        msg: 'Choose a duration greater than zero.',
+        type: 'warn',
+      });
       return null;
     }
     return { ms, isPermanent: false, label: durationLabel(ms, false) };
@@ -288,13 +349,18 @@
         icon: '⏱',
         title: kind === 'mute' ? 'Mute duration' : 'Ban duration',
         subtitle: 'Choose how long the restriction should last',
-        options: choices.map(choice => ({ label: choice.label, desc: choice.desc || '', value: choice.value })),
+        options: choices.map(choice => ({
+          label: choice.label,
+          desc: choice.desc || '',
+          value: choice.value,
+        })),
       });
     } else if (typeof mpDurationPicker === 'function') {
       // The current helper accepts a default and resolves to milliseconds.
       // It is only a fallback because it does not render duration choices.
-      try { picked = await mpDurationPicker(defaultMs); }
-      catch (e) {
+      try {
+        picked = await mpDurationPicker(defaultMs);
+      } catch (e) {
         notify({ title: 'Duration picker failed', msg: errorText(e), type: 'error' });
         return null;
       }
@@ -308,11 +374,17 @@
 
   function mountFormDialog(opts) {
     if (typeof mpMountDialog !== 'function') {
-      notify({ title: 'Unavailable', msg: 'The dialog mount helper is not loaded.', type: 'error' });
+      notify({
+        title: 'Unavailable',
+        msg: 'The dialog mount helper is not loaded.',
+        type: 'error',
+      });
       return null;
     }
     const titleId = `mp-dialog-title-${++dialogSeq}`;
-    const tone = { primary: 'primary', danger: 'danger', success: 'success', warning: 'warning' }[opts.tone] || 'primary';
+    const tone =
+      { primary: 'primary', danger: 'danger', success: 'success', warning: 'warning' }[opts.tone] ||
+      'primary';
     const mounted = mpMountDialog(`
       <div class="modal ${opts.wide ? 'modal-lg' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
         <div class="modal-header">
@@ -341,11 +413,16 @@
     const closeBtn = overlay.querySelector('.modal-close');
     const errorNode = overlay.querySelector('[data-mp-error]');
     const previousFocus = document.activeElement;
-    const background = Array.from(document.body.children).filter(element =>
-      element !== overlay && !element.classList.contains('modal-overlay') && !element.contains(overlay)
+    const background = Array.from(document.body.children).filter(
+      element =>
+        element !== overlay &&
+        !element.classList.contains('modal-overlay') &&
+        !element.contains(overlay),
     );
     const inertState = background.map(element => element.inert);
-    background.forEach(element => { element.inert = true; });
+    background.forEach(element => {
+      element.inert = true;
+    });
     document.body.classList.add('modal-open');
     if (window.innerWidth <= 820) document.body.classList.add('sb-panel-open');
     let closed = false;
@@ -355,8 +432,14 @@
       if (closed) return;
       closed = true;
       document.removeEventListener('keydown', onKey);
-      try { mounted.close(); } catch (e) { overlay.remove(); }
-      background.forEach((element, index) => { element.inert = inertState[index]; });
+      try {
+        mounted.close();
+      } catch (e) {
+        overlay.remove();
+      }
+      background.forEach((element, index) => {
+        element.inert = inertState[index];
+      });
       if (!document.querySelector('.modal-overlay:not(.hidden)')) {
         document.body.classList.remove('modal-open');
         document.body.classList.remove('sb-panel-open');
@@ -364,15 +447,31 @@
       if (previousFocus?.isConnected) previousFocus.focus();
     }
     function onKey(event) {
-      if (event.key === 'Escape' && !busy) { event.preventDefault(); close(); return; }
+      if (event.key === 'Escape' && !busy) {
+        event.preventDefault();
+        close();
+        return;
+      }
       if (event.key !== 'Tab') return;
-      const focusable = Array.from(card.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]'))
-        .filter(element => element.offsetParent !== null);
-      if (!focusable.length) { event.preventDefault(); card.focus(); return; }
+      const focusable = Array.from(
+        card.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]',
+        ),
+      ).filter(element => element.offsetParent !== null);
+      if (!focusable.length) {
+        event.preventDefault();
+        card.focus();
+        return;
+      }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     function showError(message) {
       if (!errorNode) return;
@@ -394,25 +493,31 @@
 
     if (closeBtn) closeBtn.onclick = close;
     if (cancelBtn) cancelBtn.onclick = close;
-    overlay.addEventListener('click', event => { if (event.target === overlay && !busy) close(); });
+    overlay.addEventListener('click', event => {
+      if (event.target === overlay && !busy) close();
+    });
     document.addEventListener('keydown', onKey);
 
-    if (confirmBtn) confirmBtn.onclick = async () => {
-      if (busy) return;
-      hideError();
-      setBusy(true);
-      try {
-        const keepOpen = await opts.onConfirm({ overlay, card, close, showError, setBusy });
-        if (keepOpen === true) setBusy(false);
-        else close();
-      } catch (error) {
-        showError(errorText(error));
-        setBusy(false);
-      }
-    };
+    if (confirmBtn)
+      confirmBtn.onclick = async () => {
+        if (busy) return;
+        hideError();
+        setBusy(true);
+        try {
+          const keepOpen = await opts.onConfirm({ overlay, card, close, showError, setBusy });
+          if (keepOpen === true) setBusy(false);
+          else close();
+        } catch (error) {
+          showError(errorText(error));
+          setBusy(false);
+        }
+      };
 
     setTimeout(() => {
-      const first = card.querySelector('input:not([type="checkbox"]):not([type="color"]), textarea, select') || closeBtn || confirmBtn;
+      const first =
+        card.querySelector('input:not([type="checkbox"]):not([type="color"]), textarea, select') ||
+        closeBtn ||
+        confirmBtn;
       if (first && !closed) first.focus();
     }, 60);
 
@@ -422,17 +527,12 @@
   function selectField(name, label, options, selected, hint) {
     return `<div class="pv2-group">
       <label class="label" for="${esc(name)}">${esc(label)}</label>
-      <select id="${esc(name)}" name="${esc(name)}" class="input select">${options.map(option =>
-        `<option value="${esc(option.value)}"${String(selected) === String(option.value) ? ' selected' : ''}>${esc(option.label)}</option>`
-      ).join('')}</select>
-      ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
-    </div>`;
-  }
-
-  function numberField(name, label, value, min, max, step, hint) {
-    return `<div class="pv2-group">
-      <label class="label" for="${esc(name)}">${esc(label)}</label>
-      <input id="${esc(name)}" name="${esc(name)}" class="input" type="number" value="${esc(value)}" min="${esc(min)}" max="${esc(max)}" step="${esc(step || 1)}">
+      <select id="${esc(name)}" name="${esc(name)}" class="input select">${options
+        .map(
+          option =>
+            `<option value="${esc(option.value)}"${String(selected) === String(option.value) ? ' selected' : ''}>${esc(option.label)}</option>`,
+        )
+        .join('')}</select>
       ${hint ? `<div class="hint">${esc(hint)}</div>` : ''}
     </div>`;
   }
@@ -464,11 +564,17 @@
   }
 
   function normalizeDecisionAction(action) {
-    const value = String(action || '').trim().toLowerCase();
-    if (['approve', 'approved', 'accept', 'accepted'].includes(value)) return { kind: 'approve', status: 'approved', unban: true };
-    if (['deny', 'denied', 'reject', 'rejected'].includes(value)) return { kind: 'deny', status: 'denied', unban: false };
-    if (['dismiss', 'dismissed', 'close', 'closed'].includes(value)) return { kind: 'dismiss', status: 'dismissed', unban: false };
-    if (['resolve', 'resolved'].includes(value)) return { kind: 'resolve', status: 'resolved', unban: false };
+    const value = String(action || '')
+      .trim()
+      .toLowerCase();
+    if (['approve', 'approved', 'accept', 'accepted'].includes(value))
+      return { kind: 'approve', status: 'approved', unban: true };
+    if (['deny', 'denied', 'reject', 'rejected'].includes(value))
+      return { kind: 'deny', status: 'denied', unban: false };
+    if (['dismiss', 'dismissed', 'close', 'closed'].includes(value))
+      return { kind: 'dismiss', status: 'dismissed', unban: false };
+    if (['resolve', 'resolved'].includes(value))
+      return { kind: 'resolve', status: 'resolved', unban: false };
     return null;
   }
 
@@ -476,7 +582,11 @@
   window.openAppealDecisionDialog = async function (appealIdx, action, onDone) {
     const decision = normalizeDecisionAction(action);
     if (!decision || !['approve', 'deny'].includes(decision.kind)) {
-      notify({ title: 'Unsupported decision', msg: 'Use approve or deny for an appeal.', type: 'warn' });
+      notify({
+        title: 'Unsupported decision',
+        msg: 'Use approve or deny for an appeal.',
+        type: 'warn',
+      });
       return null;
     }
     try {
@@ -484,7 +594,11 @@
       if (!report) return null;
       const target = String(report.reported || report.target || '').trim();
       if (!target || report.id == null) {
-        notify({ title: 'Incomplete report', msg: 'This record is missing its user or report ID.', type: 'error' });
+        notify({
+          title: 'Incomplete report',
+          msg: 'This record is missing its user or report ID.',
+          type: 'error',
+        });
         return null;
       }
       const isIp = target.startsWith('ip:');
@@ -508,13 +622,18 @@
       const resolve = apiMethod('resolveReport');
       if (!resolve) return null;
       let resolution;
-      try { resolution = await resolve(report.id, decision.status); }
-      catch (error) {
+      try {
+        resolution = await resolve(report.id, decision.status);
+      } catch (error) {
         notify({ title: 'Decision failed', msg: errorText(error), type: 'error' });
         return null;
       }
 
-      notify({ title: approve ? 'Appeal approved' : 'Appeal denied', msg: `@${target}`, type: approve ? 'success' : 'warn' });
+      notify({
+        title: approve ? 'Appeal approved' : 'Appeal denied',
+        msg: `@${target}`,
+        type: approve ? 'success' : 'warn',
+      });
       return complete(onDone, resolution);
     } catch (error) {
       notify({ title: 'Appeal error', msg: errorText(error), type: 'error' });
@@ -526,16 +645,29 @@
   // Promise-based chooser that actually closes the dialog when a button is
   // clicked (showDialog does not auto-close for function actions).
   function mp2Choice(opts) {
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       let handle = null;
-      const buttons = (opts.options || []).map((o) => ({
+      const buttons = (opts.options || []).map(o => ({
         label: o.label,
         class: o.class || 'secondary',
-        action: () => { try { if (handle && handle.close) handle.close(); } catch (e) {} resolve(o.value); },
+        action: () => {
+          try {
+            if (handle && handle.close) handle.close();
+          } catch (e) {}
+          resolve(o.value);
+        },
       }));
       try {
-        handle = window.showDialog({ title: opts.title, icon: opts.icon, subtitle: opts.subtitle, bodyHtml: opts.bodyHtml, buttons });
-      } catch (e) { resolve(null); }
+        handle = window.showDialog({
+          title: opts.title,
+          icon: opts.icon,
+          subtitle: opts.subtitle,
+          bodyHtml: opts.bodyHtml,
+          buttons,
+        });
+      } catch (e) {
+        resolve(null);
+      }
     });
   }
 
@@ -558,10 +690,15 @@
       // it or change its duration instead (the previous quick-action behaviour).
       if (!isSelf) {
         let existingBan = null;
-        try { const getBan = apiMethod('getBan'); if (getBan) existingBan = (await getBan(target))?.ban || null; } catch (e) {}
+        try {
+          const getBan = apiMethod('getBan');
+          if (getBan) existingBan = (await getBan(target))?.ban || null;
+        } catch (e) {}
         if (existingBan) {
           const choice = await mp2Choice({
-            title: 'Already banned', icon: '⛔', subtitle: '@' + target,
+            title: 'Already banned',
+            icon: '⛔',
+            subtitle: '@' + target,
             bodyHtml: `<div class="api-result">@${esc(target)} is already banned${existingBan.reason ? ': ' + esc(existingBan.reason) : ''}. What do you want to do?</div>`,
             options: [
               { label: 'Unban', class: 'success', value: 'unban' },
@@ -607,15 +744,24 @@
         });
         if (!understood) return null;
         const typed = await promptText({
-          icon: '🚫', title: 'Confirm self-ban', subtitle: `@${target}`,
+          icon: '🚫',
+          title: 'Confirm self-ban',
+          subtitle: `@${target}`,
           label: `Type your username to confirm`,
-          value: '', placeholder: target, required: true,
+          value: '',
+          placeholder: target,
+          required: true,
           hint: 'Exact username, case does not matter',
-          confirmText: 'Continue', confirmClass: 'danger',
+          confirmText: 'Continue',
+          confirmClass: 'danger',
         });
         if (typed == null) return null;
         if (typed.trim().toLowerCase() !== target.toLowerCase()) {
-          notify({ title: 'Confirmation failed', msg: 'The username did not match. Self-ban cancelled.', type: 'warn' });
+          notify({
+            title: 'Confirmation failed',
+            msg: 'The username did not match. Self-ban cancelled.',
+            type: 'warn',
+          });
           return null;
         }
       }
@@ -623,12 +769,19 @@
       const duration = await pickDuration('ban', 86400000);
       if (!duration) return null;
       const reason = await promptText({
-        icon: '🚫', title: isSelf ? 'Ban yourself' : 'Ban user', subtitle: `@${target}`,
+        icon: '🚫',
+        title: isSelf ? 'Ban yourself' : 'Ban user',
+        subtitle: `@${target}`,
         label: 'Reason (shown to the user)',
         value: isSelf ? 'Self-ban requested by owner' : 'Rule violation',
-        placeholder: isSelf ? 'Why are you banning your own account?' : 'Explain why this user is being banned',
-        multiline: true, rows: 4, required: true,
-        confirmText: isSelf ? 'Ban myself' : 'Ban user', confirmClass: 'danger',
+        placeholder: isSelf
+          ? 'Why are you banning your own account?'
+          : 'Explain why this user is being banned',
+        multiline: true,
+        rows: 4,
+        required: true,
+        confirmText: isSelf ? 'Ban myself' : 'Ban user',
+        confirmClass: 'danger',
       });
       if (reason == null) return null;
       const cleanReason = reason.trim();
@@ -645,13 +798,21 @@
       });
       notify({
         title: isSelf ? 'Account banned' : 'User banned',
-        msg: isSelf ? 'Clear bans in the Neon database to undo this.' : `@${target} · ${duration.label}`,
+        msg: isSelf
+          ? 'Clear bans in the Neon database to undo this.'
+          : `@${target} · ${duration.label}`,
         type: 'error',
         dur: isSelf ? 6000 : undefined,
       });
       if (isSelf) {
-        try { sessionStorage.setItem('sb26_banned_preview', target); } catch (e) {}
-        setTimeout(() => { try { location.replace('/banned'); } catch (e) {} }, 1200);
+        try {
+          sessionStorage.setItem('sb26_banned_preview', target);
+        } catch (e) {}
+        setTimeout(() => {
+          try {
+            location.replace('/banned');
+          } catch (e) {}
+        }, 1200);
       }
       return complete(onDone, result);
     } catch (error) {
@@ -667,8 +828,11 @@
     if (!target) return null;
     try {
       const confirmed = await confirmAction({
-        icon: '✓', title: 'Unban user', message: `Lift the active ban on @${target}?`,
-        confirmText: 'Unban', confirmClass: 'success',
+        icon: '✓',
+        title: 'Unban user',
+        message: `Lift the active ban on @${target}?`,
+        confirmText: 'Unban',
+        confirmClass: 'success',
       });
       if (!confirmed) return null;
       const unban = apiMethod('unbanUser');
@@ -698,12 +862,20 @@
           const r = await allMutes();
           const list = Array.isArray(r?.mutes) ? r.mutes : [];
           const low = target.toLowerCase();
-          existingMute = list.find(m => String(m.username || '').toLowerCase() === low && m.is_active !== false && (!m.expires_at || Number(m.expires_at) > Date.now())) || null;
+          existingMute =
+            list.find(
+              m =>
+                String(m.username || '').toLowerCase() === low &&
+                m.is_active !== false &&
+                (!m.expires_at || Number(m.expires_at) > Date.now()),
+            ) || null;
         }
       } catch (e) {}
       if (existingMute) {
         const choice = await mp2Choice({
-          title: 'Already muted', icon: '🔇', subtitle: '@' + target,
+          title: 'Already muted',
+          icon: '🔇',
+          subtitle: '@' + target,
           bodyHtml: `<div class="api-result">@${esc(target)} is already muted${existingMute.reason ? ': ' + esc(existingMute.reason) : ''}. What do you want to do?</div>`,
           options: [
             { label: 'Unmute', class: 'success', value: 'unmute' },
@@ -723,10 +895,17 @@
       const duration = await pickDuration('mute', 900000);
       if (!duration) return null;
       const reason = await promptText({
-        icon: '🔇', title: 'Mute user', subtitle: `@${target}`,
-        label: 'Reason (shown to the user)', value: 'Muted by moderator',
-        placeholder: 'Explain why this user is being muted', multiline: true, rows: 3, required: true,
-        confirmText: 'Mute user', confirmClass: 'primary',
+        icon: '🔇',
+        title: 'Mute user',
+        subtitle: `@${target}`,
+        label: 'Reason (shown to the user)',
+        value: 'Muted by moderator',
+        placeholder: 'Explain why this user is being muted',
+        multiline: true,
+        rows: 3,
+        required: true,
+        confirmText: 'Mute user',
+        confirmClass: 'primary',
       });
       if (reason == null) return null;
       const cleanReason = reason.trim();
@@ -752,8 +931,11 @@
     if (!target) return null;
     try {
       const confirmed = await confirmAction({
-        icon: '🔊', title: 'Unmute user', message: `Allow @${target} to send messages again?`,
-        confirmText: 'Unmute', confirmClass: 'success',
+        icon: '🔊',
+        title: 'Unmute user',
+        message: `Allow @${target} to send messages again?`,
+        confirmText: 'Unmute',
+        confirmClass: 'success',
       });
       if (!confirmed) return null;
       const unmute = apiMethod('unmuteUser');
@@ -776,20 +958,34 @@
       const user = await validateActionTarget(target, 'warn');
       if (!user) return null;
       const category = await chooseValue({
-        icon: '⚠', title: 'Warning category', subtitle: `@${target}`,
+        icon: '⚠',
+        title: 'Warning category',
+        subtitle: `@${target}`,
         options: [
           { label: 'Spam', desc: 'Unsolicited or repetitive content', value: 'spam', icon: '📢' },
-          { label: 'Harassment', desc: 'Abusive or targeted behavior', value: 'harassment', icon: '😠' },
+          {
+            label: 'Harassment',
+            desc: 'Abusive or targeted behavior',
+            value: 'harassment',
+            icon: '😠',
+          },
           { label: 'NSFW', desc: 'Inappropriate adult content', value: 'nsfw', icon: '🔞' },
           { label: 'Other', desc: 'Another rule violation', value: 'other', icon: '⚠' },
         ],
       });
       if (category == null) return null;
       const reason = await promptText({
-        icon: '⚠', title: 'Warn user', subtitle: `@${target} · ${category}`,
-        label: 'Warning message', value: 'Rule violation',
-        placeholder: 'Describe the behavior and expected correction', multiline: true, rows: 4, required: true,
-        confirmText: 'Send warning', confirmClass: 'warning',
+        icon: '⚠',
+        title: 'Warn user',
+        subtitle: `@${target} · ${category}`,
+        label: 'Warning message',
+        value: 'Rule violation',
+        placeholder: 'Describe the behavior and expected correction',
+        multiline: true,
+        rows: 4,
+        required: true,
+        confirmText: 'Send warning',
+        confirmClass: 'warning',
       });
       if (reason == null) return null;
       const cleanReason = reason.trim();
@@ -829,7 +1025,9 @@
       } catch (e) {}
       if (alreadyFrozen) {
         const choice = await mp2Choice({
-          title: 'Already frozen', icon: '🧊', subtitle: '@' + target,
+          title: 'Already frozen',
+          icon: '🧊',
+          subtitle: '@' + target,
           bodyHtml: `<div class="api-result">@${esc(target)} is already frozen. Unfreeze this account?</div>`,
           options: [
             { label: 'Unfreeze', class: 'success', value: 'unfreeze' },
@@ -846,10 +1044,17 @@
         }
       }
       const reason = await promptText({
-        icon: '🧊', title: 'Freeze user', subtitle: `@${target}`,
-        label: 'Reason (shown to the user)', value: 'Under investigation',
-        placeholder: 'Explain why this account is frozen', multiline: true, rows: 3, required: true,
-        confirmText: 'Freeze user', confirmClass: 'danger',
+        icon: '🧊',
+        title: 'Freeze user',
+        subtitle: `@${target}`,
+        label: 'Reason (shown to the user)',
+        value: 'Under investigation',
+        placeholder: 'Explain why this account is frozen',
+        multiline: true,
+        rows: 3,
+        required: true,
+        confirmText: 'Freeze user',
+        confirmClass: 'danger',
         hint: 'A frozen user cannot send messages or interact until unfrozen.',
       });
       if (reason == null) return null;
@@ -876,8 +1081,11 @@
     if (!target) return null;
     try {
       const confirmed = await confirmAction({
-        icon: '☀', title: 'Unfreeze user', message: `Restore full access for @${target}?`,
-        confirmText: 'Unfreeze', confirmClass: 'success',
+        icon: '☀',
+        title: 'Unfreeze user',
+        message: `Restore full access for @${target}?`,
+        confirmText: 'Unfreeze',
+        confirmClass: 'success',
       });
       if (!confirmed) return null;
       const unfreeze = apiMethod('unfreezeUser');
@@ -900,7 +1108,9 @@
       const user = await validateActionTarget(target, 'limit');
       if (!user) return null;
       const selected = await chooseValue({
-        icon: '🐢', title: 'Slow mode', subtitle: `@${target}`,
+        icon: '🐢',
+        title: 'Slow mode',
+        subtitle: `@${target}`,
         options: [
           { label: '5 seconds', value: '5' },
           { label: '10 seconds', value: '10' },
@@ -921,7 +1131,11 @@
       } else {
         const seconds = Number(selected);
         if (!Number.isInteger(seconds) || seconds <= 0) {
-          notify({ title: 'Invalid interval', msg: 'Choose a slow-mode interval greater than zero.', type: 'warn' });
+          notify({
+            title: 'Invalid interval',
+            msg: 'Choose a slow-mode interval greater than zero.',
+            type: 'warn',
+          });
           return null;
         }
         const set = apiMethod('setSlowMode');
@@ -942,20 +1156,31 @@
     try {
       const reporter = currentUsername();
       if (!reporter) {
-        notify({ title: 'Not signed in', msg: 'Sign in again before submitting a report.', type: 'error' });
+        notify({
+          title: 'Not signed in',
+          msg: 'Sign in again before submitting a report.',
+          type: 'error',
+        });
         return null;
       }
       let target = String(username == null ? '' : username).trim();
       if (!target) {
         const users = await loadUsers();
-        const others = users.filter(user => user.username.toLowerCase() !== reporter.toLowerCase())
+        const others = users
+          .filter(user => user.username.toLowerCase() !== reporter.toLowerCase())
           .sort((a, b) => String(a.username).localeCompare(String(b.username)));
         if (!others.length) {
-          notify({ title: 'No users to report', msg: 'There are no other users available.', type: 'warn' });
+          notify({
+            title: 'No users to report',
+            msg: 'There are no other users available.',
+            type: 'warn',
+          });
           return null;
         }
         target = await chooseValue({
-          icon: '🚩', title: 'Report a user', subtitle: 'Choose the account you want to report',
+          icon: '🚩',
+          title: 'Report a user',
+          subtitle: 'Choose the account you want to report',
           options: others.map(user => ({
             value: user.username,
             label: user.display_name || user.display || user.username,
@@ -976,22 +1201,39 @@
         return null;
       }
       const reason = await promptText({
-        icon: '🚩', title: 'Report user', subtitle: `@${target}`,
-        label: 'What happened?', placeholder: 'Describe the behavior and include relevant context',
-        multiline: true, rows: 5, required: true, confirmText: 'Submit report', confirmClass: 'danger',
+        icon: '🚩',
+        title: 'Report user',
+        subtitle: `@${target}`,
+        label: 'What happened?',
+        placeholder: 'Describe the behavior and include relevant context',
+        multiline: true,
+        rows: 5,
+        required: true,
+        confirmText: 'Submit report',
+        confirmClass: 'danger',
         hint: 'False or abusive reports may lead to action against your own account.',
       });
       if (reason == null) return null;
       const cleanReason = reason.trim();
       if (!cleanReason) {
-        notify({ title: 'Reason required', msg: 'Describe why you are reporting this user.', type: 'warn' });
+        notify({
+          title: 'Reason required',
+          msg: 'Describe why you are reporting this user.',
+          type: 'warn',
+        });
         return null;
       }
       const create = apiMethod('createReport');
       if (!create) return null;
       const result = await create({ reporter, reported: target, reason: cleanReason });
-      notify({ title: 'Report submitted', msg: `A moderator will review your report about @${target}.`, type: 'success' });
-      try { window.SafeBeef?.appChannel?.postMessage({ type: 'report-created' }); } catch (e) {}
+      notify({
+        title: 'Report submitted',
+        msg: `A moderator will review your report about @${target}.`,
+        type: 'success',
+      });
+      try {
+        window.SafeBeef?.appChannel?.postMessage({ type: 'report-created' });
+      } catch (e) {}
       return complete(onDone, result);
     } catch (error) {
       notify({ title: 'Report failed', msg: errorText(error), type: 'error' });
@@ -999,12 +1241,16 @@
     }
   };
 
-/* ============ SETTINGS ============ */
+  /* ============ SETTINGS ============ */
   window.openSettingsDialog = async function () {
     const onDone = arguments[0];
     const username = currentUsername();
     if (!username) {
-      notify({ title: 'Not signed in', msg: 'Sign in again before changing settings.', type: 'error' });
+      notify({
+        title: 'Not signed in',
+        msg: 'Sign in again before changing settings.',
+        type: 'error',
+      });
       return null;
     }
     const get = apiMethod('getSettings');
@@ -1033,7 +1279,11 @@
         </label>
       </div>`;
 
-      const segmented = (name, value, options) => `<div class="stg-seg" data-stg-seg="${esc(name)}" role="group">
+      const segmented = (
+        name,
+        value,
+        options,
+      ) => `<div class="stg-seg" data-stg-seg="${esc(name)}" role="group">
         ${options.map(option => `<button type="button" data-stg-value="${esc(option.value)}" class="${String(value) === String(option.value) ? 'active' : ''}">${esc(option.label)}</button>`).join('')}
       </div>
       <input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
@@ -1050,8 +1300,23 @@
             <div class="stg-sec-head"><div class="stg-sec-ico">🎨</div><div><h4>Appearance</h4><p>Theme, accent and density.</p></div></div>
             <div class="stg-body">
               <div class="stg-grid">
-                <div class="stg-field"><span class="stg-field-label">Theme</span>${segmented('mpTheme', current.theme || 'dark', [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'auto', label: 'System' }])}</div>
-                <div class="stg-field"><span class="stg-field-label">Motion</span>${segmented('mpMotion', current.motion || 'auto', [{ value: 'auto', label: 'Normal' }, { value: 'reduced', label: 'Reduced' }])}</div>
+                <div class="stg-field"><span class="stg-field-label">Theme</span>${segmented(
+                  'mpTheme',
+                  current.theme || 'dark',
+                  [
+                    { value: 'dark', label: 'Dark' },
+                    { value: 'light', label: 'Light' },
+                    { value: 'auto', label: 'System' },
+                  ],
+                )}</div>
+                <div class="stg-field"><span class="stg-field-label">Motion</span>${segmented(
+                  'mpMotion',
+                  current.motion || 'auto',
+                  [
+                    { value: 'auto', label: 'Normal' },
+                    { value: 'reduced', label: 'Reduced' },
+                  ],
+                )}</div>
                 <div class="stg-field">
                   <span class="stg-field-label">Accent color</span>
                   <div class="stg-swatches" data-stg-swatches>
@@ -1073,7 +1338,14 @@
             <div class="stg-sec-head"><div class="stg-sec-ico">🔔</div><div><h4>Sound &amp; notifications</h4><p>Controls what alerts you receive.</p></div></div>
             <div class="stg-body">
               <div class="stg-grid">
-                <div class="stg-field"><span class="stg-field-label">Notification level</span>${segmented('mpNotifications', current.notifications || 'all', [{ value: 'all', label: 'All alerts' }, { value: 'none', label: 'Silent' }])}</div>
+                <div class="stg-field"><span class="stg-field-label">Notification level</span>${segmented(
+                  'mpNotifications',
+                  current.notifications || 'all',
+                  [
+                    { value: 'all', label: 'All alerts' },
+                    { value: 'none', label: 'Silent' },
+                  ],
+                )}</div>
                 <div class="stg-field">
                   <span class="stg-field-label">Alert volume</span>
                   <div class="stg-range-wrap"><input class="stg-range" type="range" name="mpVolume" min="0" max="1" step="0.05" value="${esc(current.volume == null ? 1 : current.volume)}"><output class="stg-range-val" data-stg-out="mpVolume">${Math.round(Number(current.volume == null ? 1 : current.volume) * 100)}%</output></div>
@@ -1119,8 +1391,13 @@
       `;
 
       const dlg = mountFormDialog({
-        icon: '⚙️', title: 'Preferences', subtitle: `@${username}`, bodyHtml, wide: true,
-        confirmText: 'Save preferences', tone: 'primary',
+        icon: '⚙️',
+        title: 'Preferences',
+        subtitle: `@${username}`,
+        bodyHtml,
+        wide: true,
+        confirmText: 'Save preferences',
+        tone: 'primary',
         onConfirm: async ctx => {
           const next = {
             ...current,
@@ -1139,15 +1416,25 @@
             notifHooks: checkboxValue(ctx.card, 'mpNotifHooks', current.notifHooks),
             notifWarns: checkboxValue(ctx.card, 'mpNotifWarns', current.notifWarns),
             enterToSend: checkboxValue(ctx.card, 'mpEnterToSend', current.enterToSend),
-            typingIndicators: checkboxValue(ctx.card, 'mpTypingIndicators', current.typingIndicators),
+            typingIndicators: checkboxValue(
+              ctx.card,
+              'mpTypingIndicators',
+              current.typingIndicators,
+            ),
             readReceipts: checkboxValue(ctx.card, 'mpReadReceipts', current.readReceipts),
             effects: checkboxValue(ctx.card, 'mpEffects', current.effects),
             hideFromHooks: checkboxValue(ctx.card, 'mpHideFromHooks', current.hideFromHooks),
             compact: checkboxValue(ctx.card, 'mpCompact', current.compact),
             debugMode: checkboxValue(ctx.card, 'mpDebugMode', current.debugMode),
           };
-          if (next.desktopNotif && 'Notification' in window && Notification.permission === 'default') {
-            try { await Notification.requestPermission(); } catch (e) {}
+          if (
+            next.desktopNotif &&
+            'Notification' in window &&
+            Notification.permission === 'default'
+          ) {
+            try {
+              await Notification.requestPermission();
+            } catch (e) {}
           }
           const result = await save(next, username);
           window.settings = next;
@@ -1156,8 +1443,14 @@
             if (typeof window.updateSettings === 'function') window.updateSettings(next, false);
             else window.applySettings?.();
           } catch (e) {}
-          try { window.Live?.emit?.('settings'); } catch (e) {}
-          notify({ title: 'Preferences saved', msg: 'Your settings were updated.', type: 'success' });
+          try {
+            window.Live?.emit?.('settings');
+          } catch (e) {}
+          notify({
+            title: 'Preferences saved',
+            msg: 'Your settings were updated.',
+            type: 'success',
+          });
           await complete(onDone, result);
           return false;
         },
@@ -1169,7 +1462,10 @@
         const seg = card.querySelector(`[data-stg-seg="${name}"]`);
         const hidden = card.querySelector(`input[name="${name}"]`);
         if (hidden) hidden.value = value;
-        if (seg) seg.querySelectorAll('[data-stg-value]').forEach(btn => btn.classList.toggle('active', btn.dataset.stgValue === String(value)));
+        if (seg)
+          seg
+            .querySelectorAll('[data-stg-value]')
+            .forEach(btn => btn.classList.toggle('active', btn.dataset.stgValue === String(value)));
       }
 
       card.querySelectorAll('[data-stg-seg]').forEach(seg => {
@@ -1185,57 +1481,92 @@
         const color = safeColor(value, '#4d9dff');
         if (accentInput) accentInput.value = color;
         if (customAccent) customAccent.value = safeColor(color).slice(0, 7);
-        swatches.forEach(swatch => swatch.classList.toggle('active', swatch.dataset.stgAccent.toLowerCase() === color.toLowerCase()));
+        swatches.forEach(swatch =>
+          swatch.classList.toggle(
+            'active',
+            swatch.dataset.stgAccent.toLowerCase() === color.toLowerCase(),
+          ),
+        );
       }
-      swatches.forEach(swatch => { swatch.onclick = () => setAccent(swatch.dataset.stgAccent); });
+      swatches.forEach(swatch => {
+        swatch.onclick = () => setAccent(swatch.dataset.stgAccent);
+      });
       if (customAccent) customAccent.oninput = () => setAccent(customAccent.value);
 
       card.querySelectorAll('input[type="range"]').forEach(range => {
         const out = card.querySelector(`[data-stg-out="${range.name}"]`);
         const sync = () => {
           if (!out) return;
-          out.textContent = range.name === 'mpVolume' ? `${Math.round(Number(range.value) * 100)}%` : `${range.value}px`;
+          out.textContent =
+            range.name === 'mpVolume'
+              ? `${Math.round(Number(range.value) * 100)}%`
+              : `${range.value}px`;
         };
         range.addEventListener('input', sync);
       });
 
       const profileBtn = card.querySelector('[data-stg-profile]');
-      if (profileBtn) profileBtn.onclick = () => {
-        dlg.close();
-        setTimeout(() => { try { window.openProfile?.(); } catch (e) {} }, 40);
-      };
+      if (profileBtn)
+        profileBtn.onclick = () => {
+          dlg.close();
+          setTimeout(() => {
+            try {
+              window.openProfile?.();
+            } catch (e) {}
+          }, 40);
+        };
 
       const resetBtn = card.querySelector('[data-stg-reset]');
-      if (resetBtn) resetBtn.onclick = () => {
-        const reset = { ...defaults, messagePreview: true, notifHooks: true };
-        const fieldMap = {
-          mpTheme: reset.theme, mpMotion: reset.motion, mpNotifications: reset.notifications,
-          mpFontSize: reset.fontSize, mpVolume: reset.volume,
-          mpAutoLogoutMin: reset.autoLogoutMin, mpAutoDeleteDays: reset.autoDeleteDays,
+      if (resetBtn)
+        resetBtn.onclick = () => {
+          const reset = { ...defaults, messagePreview: true, notifHooks: true };
+          const fieldMap = {
+            mpTheme: reset.theme,
+            mpMotion: reset.motion,
+            mpNotifications: reset.notifications,
+            mpFontSize: reset.fontSize,
+            mpVolume: reset.volume,
+            mpAutoLogoutMin: reset.autoLogoutMin,
+            mpAutoDeleteDays: reset.autoDeleteDays,
+          };
+          Object.entries(fieldMap).forEach(([name, value]) => {
+            if (name === 'mpTheme' || name === 'mpMotion' || name === 'mpNotifications')
+              setSegmented(name, value);
+            else {
+              const input = card.querySelector(`[name="${name}"]`);
+              if (input) input.value = value;
+              const out = card.querySelector(`[data-stg-out="${name}"]`);
+              if (out)
+                out.textContent =
+                  name === 'mpVolume' ? `${Math.round(Number(value) * 100)}%` : `${value}px`;
+            }
+          });
+          const bools = {
+            mpCompact: reset.compact,
+            mpSound: reset.sound,
+            mpDesktopNotif: reset.desktopNotif,
+            mpMessagePreview: true,
+            mpNotifMessages: reset.notifMessages,
+            mpNotifHooks: true,
+            mpNotifWarns: reset.notifWarns,
+            mpEnterToSend: reset.enterToSend,
+            mpTypingIndicators: reset.typingIndicators,
+            mpReadReceipts: reset.readReceipts,
+            mpEffects: reset.effects,
+            mpHideFromHooks: reset.hideFromHooks,
+            mpDebugMode: reset.debugMode,
+          };
+          Object.entries(bools).forEach(([name, checked]) => {
+            const input = card.querySelector(`input[type="checkbox"][name="${name}"]`);
+            if (input) input.checked = !!checked;
+          });
+          setAccent(reset.accent);
+          notify({
+            title: 'Defaults restored',
+            msg: 'Review the values, then save.',
+            type: 'info',
+          });
         };
-        Object.entries(fieldMap).forEach(([name, value]) => {
-          if (name === 'mpTheme' || name === 'mpMotion' || name === 'mpNotifications') setSegmented(name, value);
-          else {
-            const input = card.querySelector(`[name="${name}"]`);
-            if (input) input.value = value;
-            const out = card.querySelector(`[data-stg-out="${name}"]`);
-            if (out) out.textContent = name === 'mpVolume' ? `${Math.round(Number(value) * 100)}%` : `${value}px`;
-          }
-        });
-        const bools = {
-          mpCompact: reset.compact, mpSound: reset.sound, mpDesktopNotif: reset.desktopNotif,
-          mpMessagePreview: true, mpNotifMessages: reset.notifMessages, mpNotifHooks: true,
-          mpNotifWarns: reset.notifWarns, mpEnterToSend: reset.enterToSend,
-          mpTypingIndicators: reset.typingIndicators, mpReadReceipts: reset.readReceipts,
-          mpEffects: reset.effects, mpHideFromHooks: reset.hideFromHooks, mpDebugMode: reset.debugMode,
-        };
-        Object.entries(bools).forEach(([name, checked]) => {
-          const input = card.querySelector(`input[type="checkbox"][name="${name}"]`);
-          if (input) input.checked = !!checked;
-        });
-        setAccent(reset.accent);
-        notify({ title: 'Defaults restored', msg: 'Review the values, then save.', type: 'info' });
-      };
 
       return dlg;
     } catch (error) {
@@ -1252,14 +1583,21 @@
       if (!report) return null;
       const target = String(report.reported || report.target || '').trim();
       if (!target || report.id == null) {
-        notify({ title: 'Incomplete report', msg: 'This record is missing its user or report ID.', type: 'error' });
+        notify({
+          title: 'Incomplete report',
+          msg: 'This record is missing its user or report ID.',
+          type: 'error',
+        });
         return null;
       }
-      const requested = String(action || '').trim().toLowerCase();
+      const requested = String(action || '')
+        .trim()
+        .toLowerCase();
       const decision = normalizeDecisionAction(requested);
       if (decision) {
         const confirmed = await confirmAction({
-          icon: '🚩', title: 'Resolve report',
+          icon: '🚩',
+          title: 'Resolve report',
           message: `Mark the report about @${target} as ${decision.status}?\n\nReason: ${report.reason || '—'}`,
           confirmText: decision.kind === 'dismiss' ? 'Dismiss report' : 'Resolve report',
           confirmClass: decision.kind === 'deny' ? 'danger' : 'primary',
@@ -1268,7 +1606,11 @@
         const resolve = apiMethod('resolveReport');
         if (!resolve) return null;
         const result = await resolve(report.id, decision.status);
-        notify({ title: 'Report resolved', msg: `@${target} · ${decision.status}`, type: 'success' });
+        notify({
+          title: 'Report resolved',
+          msg: `@${target} · ${decision.status}`,
+          type: 'success',
+        });
         return complete(onDone, result);
       }
 
@@ -1284,7 +1626,11 @@
       };
       const runAction = actions[requested];
       if (!runAction) {
-        notify({ title: 'Unsupported action', msg: 'Choose dismiss, resolve, ban, unban, mute, unmute, warn, freeze, unfreeze, or slowmode.', type: 'warn' });
+        notify({
+          title: 'Unsupported action',
+          msg: 'Choose dismiss, resolve, ban, unban, mute, unmute, warn, freeze, unfreeze, or slowmode.',
+          type: 'warn',
+        });
         return null;
       }
       const actionResult = await runAction();
@@ -1305,7 +1651,11 @@
     const onDone = arguments[1];
     const target = String(username == null ? '' : username).trim() || currentUsername();
     if (!target) {
-      notify({ title: 'Username required', msg: 'Choose a user whose profile you want to edit.', type: 'error' });
+      notify({
+        title: 'Username required',
+        msg: 'Choose a user whose profile you want to edit.',
+        type: 'error',
+      });
       return null;
     }
     const update = apiMethod('updateMe');
@@ -1316,7 +1666,9 @@
         notify({ title: 'User not found', msg: `@${target} no longer exists.`, type: 'error' });
         return null;
       }
-      const visibility = ['everyone', 'mods', 'nobody'].includes(user.bio_visibility) ? user.bio_visibility : 'everyone';
+      const visibility = ['everyone', 'mods', 'nobody'].includes(user.bio_visibility)
+        ? user.bio_visibility
+        : 'everyone';
       const bodyHtml = `
         <div class="grid grid-2">
           <div class="pv2-group">
@@ -1342,18 +1694,34 @@
           <textarea id="mpBio" name="mpBio" class="textarea" maxlength="160" rows="4">${esc(user.bio || '')}</textarea>
           <div class="hint">Up to 160 characters</div>
         </div>
-        ${selectField('mpBioVisibility', 'Who can see the bio', [{ value: 'everyone', label: 'Everyone' }, { value: 'mods', label: 'Moderators only' }, { value: 'nobody', label: 'Nobody' }], visibility)}
+        ${selectField(
+          'mpBioVisibility',
+          'Who can see the bio',
+          [
+            { value: 'everyone', label: 'Everyone' },
+            { value: 'mods', label: 'Moderators only' },
+            { value: 'nobody', label: 'Nobody' },
+          ],
+          visibility,
+        )}
         <div class="divider"></div>
         ${checkboxField('mpShowOnline', 'Show online status', user.show_online !== false, 'Let other users see when this user is online')}
         ${checkboxField('mpShowLastSeen', 'Show last seen', user.show_last_seen !== false, 'Expose the last-seen time')}
         ${checkboxField('mpAllowModDMs', 'Allow moderator DMs', user.allow_mod_dms !== false, 'Allow moderators to send direct messages')}
       `;
       const dlg = mountFormDialog({
-        icon: '👤', title: 'Edit profile', subtitle: `@${target}`, bodyHtml, wide: true,
-        confirmText: 'Save profile', tone: 'primary',
+        icon: '👤',
+        title: 'Edit profile',
+        subtitle: `@${target}`,
+        bodyHtml,
+        wide: true,
+        confirmText: 'Save profile',
+        tone: 'primary',
         onConfirm: async ctx => {
           const displayName = fieldValue(ctx.card, 'mpDisplayName').trim().slice(0, 24) || target;
-          const avatar = fieldValue(ctx.card, 'mpAvatar').trim().toUpperCase().slice(0, 2) || target.slice(0, 2).toUpperCase();
+          const avatar =
+            fieldValue(ctx.card, 'mpAvatar').trim().toUpperCase().slice(0, 2) ||
+            target.slice(0, 2).toUpperCase();
           const patch = {
             display_name: displayName,
             avatar,
@@ -1382,15 +1750,24 @@
           }
           try {
             window.SafeBeef?.appChannel?.postMessage({
-              type: 'profile-updated', username: target,
+              type: 'profile-updated',
+              username: target,
               patch: {
-                display: displayName, avatar, color: patch.color, bio: patch.bio, pronouns: patch.pronouns,
-                bioVisibility: patch.bio_visibility, showOnline: patch.show_online,
-                showLastSeen: patch.show_last_seen, allowModDMs: patch.allow_mod_dms,
+                display: displayName,
+                avatar,
+                color: patch.color,
+                bio: patch.bio,
+                pronouns: patch.pronouns,
+                bioVisibility: patch.bio_visibility,
+                showOnline: patch.show_online,
+                showLastSeen: patch.show_last_seen,
+                allowModDMs: patch.allow_mod_dms,
               },
             });
           } catch (e) {}
-          try { window.Live?.emit?.('profile'); } catch (e) {}
+          try {
+            window.Live?.emit?.('profile');
+          } catch (e) {}
           notify({ title: 'Profile saved', msg: `@${target}`, type: 'success' });
           await complete(onDone, result);
           return false;
@@ -1403,14 +1780,18 @@
     }
   };
 
-/* ============ IP BAN ============ */
+  /* ============ IP BAN ============ */
   function isValidIp(value) {
     const ip = String(value || '').trim();
     if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip)) {
       return ip.split('.').every(part => Number(part) >= 0 && Number(part) <= 255);
     }
     if (ip.includes(':')) {
-      try { return !!new URL(`http://[${ip}]/`).hostname; } catch (e) { return false; }
+      try {
+        return !!new URL(`http://[${ip}]/`).hostname;
+      } catch (e) {
+        return false;
+      }
     }
     return false;
   }
@@ -1431,7 +1812,9 @@
         selfFp = String((self && self.fingerprint) || selfFp || '');
       }
     } catch (e) {}
-    const selfFpLabel = selfFp ? `${selfFp.slice(0, 4)}-${selfFp.slice(4, 8)}-${selfFp.slice(8, 12)}…` : 'unavailable';
+    const selfFpLabel = selfFp
+      ? `${selfFp.slice(0, 4)}-${selfFp.slice(4, 8)}-${selfFp.slice(8, 12)}…`
+      : 'unavailable';
     const bodyHtml = `
       <div class="stg-wrap">
         <div class="stg-intro">
@@ -1496,8 +1879,13 @@
       </div>
     `;
     const dlg = mountFormDialog({
-      icon: '🌐', title: 'IP & device bans', subtitle: 'Network and hardware restrictions', bodyHtml, wide: true,
-      confirmText: 'Apply ban', tone: 'danger',
+      icon: '🌐',
+      title: 'IP & device bans',
+      subtitle: 'Network and hardware restrictions',
+      bodyHtml,
+      wide: true,
+      confirmText: 'Apply ban',
+      tone: 'danger',
       onConfirm: async ctx => {
         const mode = fieldValue(ctx.card, 'mpBanMode') || 'ip';
         const ip = fieldValue(ctx.card, 'mpIpAddress').trim();
@@ -1513,7 +1901,9 @@
           return true;
         }
         if (fingerprint && !isValidDeviceId(fingerprint)) {
-          ctx.showError('Device IDs are 16–128 hex characters. Use “Load” to pull a user’s device signature.');
+          ctx.showError(
+            'Device IDs are 16–128 hex characters. Use “Load” to pull a user’s device signature.',
+          );
           return true;
         }
         if ((mode === 'device' || mode === 'both') && !fingerprint && !username) {
@@ -1530,11 +1920,21 @@
         const ipActive = mode === 'ip' || mode === 'both';
         const deviceActive = mode === 'device' || mode === 'both';
         const selfIpMatch = !!(ipActive && ip && selfIp && ip === selfIp);
-        const selfFpMatch = !!(deviceActive && fingerprint && selfFp && fingerprint === selfFp.toLowerCase());
+        const selfFpMatch = !!(
+          deviceActive &&
+          fingerprint &&
+          selfFp &&
+          fingerprint === selfFp.toLowerCase()
+        );
         const selfUserMatch = !!(username && me && username.toLowerCase() === me.toLowerCase());
         const isSelf = selfIpMatch || selfFpMatch || selfUserMatch;
         if (isSelf) {
-          const what = selfFpMatch && !selfIpMatch ? 'this device' : selfIpMatch && !selfFpMatch ? 'this IP address' : 'this device and network';
+          const what =
+            selfFpMatch && !selfIpMatch
+              ? 'this device'
+              : selfIpMatch && !selfFpMatch
+                ? 'this IP address'
+                : 'this device and network';
           const understood = await confirmAction({
             icon: '⚠️',
             title: 'Ban your own device?',
@@ -1558,11 +1958,16 @@
           });
           if (!understood) return true;
           const typed = await promptText({
-            icon: '🌐', title: 'Confirm self IP ban', subtitle: what,
+            icon: '🌐',
+            title: 'Confirm self IP ban',
+            subtitle: what,
             label: 'Type your username to confirm',
-            value: '', placeholder: me || 'username', required: true,
+            value: '',
+            placeholder: me || 'username',
+            required: true,
             hint: 'Exact username, case does not matter',
-            confirmText: 'Continue', confirmClass: 'danger',
+            confirmText: 'Continue',
+            confirmClass: 'danger',
           });
           if (typed == null) return true;
           if (!me || typed.trim().toLowerCase() !== me.toLowerCase()) {
@@ -1585,17 +1990,33 @@
           isPermanent: duration.isPermanent,
           ...(isSelf ? { allowSelf: true } : {}),
         });
-        const target = mode === 'device' ? `device ${fingerprint.slice(0, 8)}…` : mode === 'both' ? `${ip} + device` : ip;
-        const acctNote = result && result.accountBan ? ` · @${result.accountBan.username} account also banned` : '';
+        const target =
+          mode === 'device'
+            ? `device ${fingerprint.slice(0, 8)}…`
+            : mode === 'both'
+              ? `${ip} + device`
+              : ip;
+        const acctNote =
+          result && result.accountBan
+            ? ` · @${result.accountBan.username} account also banned`
+            : '';
         notify({
           title: 'Ban applied',
-          msg: isSelf ? 'Clear ip_bans in the Neon database to undo this.' : `${target} · ${duration.label}${acctNote}`,
+          msg: isSelf
+            ? 'Clear ip_bans in the Neon database to undo this.'
+            : `${target} · ${duration.label}${acctNote}`,
           type: 'error',
           dur: isSelf ? 6000 : undefined,
         });
         if (isSelf) {
-          try { sessionStorage.setItem('sb26_banned_preview', me || ''); } catch (e) {}
-          setTimeout(() => { try { location.replace('/banned'); } catch (e) {} }, 1200);
+          try {
+            sessionStorage.setItem('sb26_banned_preview', me || '');
+          } catch (e) {}
+          setTimeout(() => {
+            try {
+              location.replace('/banned');
+            } catch (e) {}
+          }, 1200);
           await complete(onDone, result);
           return false;
         }
@@ -1619,7 +2040,7 @@
       modeBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.ipModeBtn === mode));
       card.querySelectorAll('[data-ip-field]').forEach(field => {
         const kind = field.dataset.ipField;
-        field.style.display = (kind === mode || mode === 'both') ? '' : 'none';
+        field.style.display = kind === mode || mode === 'both' ? '' : 'none';
       });
     }
     modeBtns.forEach(btn => {
@@ -1639,46 +2060,67 @@
     if (selfFpInput && !selfFpInput.value && selfFp) selfFpInput.value = selfFp;
 
     const useSelfBtn = card.querySelector('[data-ip-use-self]');
-    if (useSelfBtn) useSelfBtn.onclick = () => {
-      const input = card.querySelector('[name="mpIpAddress"]');
-      if (input) { input.value = selfIp; input.focus(); }
-    };
+    if (useSelfBtn)
+      useSelfBtn.onclick = () => {
+        const input = card.querySelector('[name="mpIpAddress"]');
+        if (input) {
+          input.value = selfIp;
+          input.focus();
+        }
+      };
 
     const loadDeviceBtn = card.querySelector('[data-ip-load-device]');
-    if (loadDeviceBtn) loadDeviceBtn.onclick = async () => {
-      const username = fieldValue(card, 'mpTargetUser').trim().replace(/^@/, '');
-      if (!username) { notify({ title: 'Target required', msg: 'Type a username to load their device.', type: 'warn' }); return; }
-      const lookup = apiMethod('getUserDevice');
-      if (!lookup) return;
-      loadDeviceBtn.disabled = true;
-      const original = loadDeviceBtn.textContent;
-      loadDeviceBtn.textContent = 'Loading…';
-      try {
-        const res = await lookup(username);
-        const device = res && res.device;
-        if (!device || (!device.last_ip && !device.last_fingerprint)) {
-          notify({ title: 'No device yet', msg: `@${username} has not signed in since device tracking started.`, type: 'warn' });
+    if (loadDeviceBtn)
+      loadDeviceBtn.onclick = async () => {
+        const username = fieldValue(card, 'mpTargetUser').trim().replace(/^@/, '');
+        if (!username) {
+          notify({
+            title: 'Target required',
+            msg: 'Type a username to load their device.',
+            type: 'warn',
+          });
           return;
         }
-        if (device.last_ip) {
-          const ipInput = card.querySelector('[name="mpIpAddress"]');
-          if (ipInput) ipInput.value = device.last_ip;
+        const lookup = apiMethod('getUserDevice');
+        if (!lookup) return;
+        loadDeviceBtn.disabled = true;
+        const original = loadDeviceBtn.textContent;
+        loadDeviceBtn.textContent = 'Loading…';
+        try {
+          const res = await lookup(username);
+          const device = res && res.device;
+          if (!device || (!device.last_ip && !device.last_fingerprint)) {
+            notify({
+              title: 'No device yet',
+              msg: `@${username} has not signed in since device tracking started.`,
+              type: 'warn',
+            });
+            return;
+          }
+          if (device.last_ip) {
+            const ipInput = card.querySelector('[name="mpIpAddress"]');
+            if (ipInput) ipInput.value = device.last_ip;
+          }
+          if (device.last_fingerprint) {
+            const fpInput = card.querySelector('[name="mpIpDevice"]');
+            if (fpInput) fpInput.value = device.last_fingerprint;
+          }
+          if (modeInput && device.last_ip && device.last_fingerprint) modeInput.value = 'both';
+          else if (modeInput && device.last_fingerprint && !device.last_ip)
+            modeInput.value = 'device';
+          syncFields();
+          notify({
+            title: 'Device loaded',
+            msg: `@${username} · ${device.last_fingerprint ? device.last_fingerprint.slice(0, 12) + '…' : device.last_ip}`,
+            type: 'success',
+          });
+        } catch (error) {
+          notify({ title: 'Device lookup failed', msg: errorText(error), type: 'error' });
+        } finally {
+          loadDeviceBtn.disabled = false;
+          loadDeviceBtn.textContent = original;
         }
-        if (device.last_fingerprint) {
-          const fpInput = card.querySelector('[name="mpIpDevice"]');
-          if (fpInput) fpInput.value = device.last_fingerprint;
-        }
-        if (modeInput && device.last_ip && device.last_fingerprint) modeInput.value = 'both';
-        else if (modeInput && device.last_fingerprint && !device.last_ip) modeInput.value = 'device';
-        syncFields();
-        notify({ title: 'Device loaded', msg: `@${username} · ${device.last_fingerprint ? device.last_fingerprint.slice(0, 12) + '…' : device.last_ip}`, type: 'success' });
-      } catch (error) {
-        notify({ title: 'Device lookup failed', msg: errorText(error), type: 'error' });
-      } finally {
-        loadDeviceBtn.disabled = false;
-        loadDeviceBtn.textContent = original;
-      }
-    };
+      };
 
     const listNode = card.querySelector('[data-ip-list]');
     const listError = card.querySelector('[data-ip-list-error]');
@@ -1711,18 +2153,20 @@
         listNode.innerHTML = `<div class="ipban-empty"><span class="ipban-empty-ico">🛡</span><div><strong>No active restrictions</strong><span>Network and device bans will appear here.</span></div></div>`;
         return;
       }
-      listNode.innerHTML = bans.map((ban, index) => {
-        const permanent = ban.is_permanent === true;
-        const scope = scopeMeta(ban);
-        const icon = scope.key === 'device' ? '📱' : scope.key === 'both' ? '🛡' : '🌐';
-        const target = scope.key === 'device' ? fpShort(ban.fingerprint) : ban.ip;
-        const copyBtn = ban.fingerprint
-          ? `<button type="button" class="ipban-copy" data-ip-copy="${index}" title="Copy device ID" aria-label="Copy device ID">⧉</button>`
-          : '';
-        const deviceLine = scope.key === 'both' && ban.fingerprint
-          ? `<div class="card-meta">Device ${esc(fpShort(ban.fingerprint))}</div>`
-          : '';
-        return `<div class="card card-body ipban-card is-${scope.key}" data-ip-row="${index}">
+      listNode.innerHTML = bans
+        .map((ban, index) => {
+          const permanent = ban.is_permanent === true;
+          const scope = scopeMeta(ban);
+          const icon = scope.key === 'device' ? '📱' : scope.key === 'both' ? '🛡' : '🌐';
+          const target = scope.key === 'device' ? fpShort(ban.fingerprint) : ban.ip;
+          const copyBtn = ban.fingerprint
+            ? `<button type="button" class="ipban-copy" data-ip-copy="${index}" title="Copy device ID" aria-label="Copy device ID">⧉</button>`
+            : '';
+          const deviceLine =
+            scope.key === 'both' && ban.fingerprint
+              ? `<div class="card-meta">Device ${esc(fpShort(ban.fingerprint))}</div>`
+              : '';
+          return `<div class="card card-body ipban-card is-${scope.key}" data-ip-row="${index}">
           <div class="ipban-main">
             <div class="ipban-title-row">
               <span class="ipban-target" title="${esc(ban.fingerprint || ban.ip || '')}">${esc(target || '—')}</span>
@@ -1738,7 +2182,8 @@
             <button type="button" class="btn btn-secondary btn-sm" data-ip-unban-index="${index}">Unban</button>
           </div>
         </div>`;
-      }).join('');
+        })
+        .join('');
       listNode.querySelectorAll('[data-ip-copy]').forEach(button => {
         button.onclick = async () => {
           const ban = bans[Number(button.dataset.ipCopy)];
@@ -1746,7 +2191,9 @@
           try {
             await navigator.clipboard.writeText(ban.fingerprint);
             button.textContent = '✓';
-            setTimeout(() => { button.textContent = '⧉'; }, 1200);
+            setTimeout(() => {
+              button.textContent = '⧉';
+            }, 1200);
           } catch (e) {
             notify({ title: 'Copy failed', msg: 'Clipboard is unavailable.', type: 'error' });
           }
@@ -1757,17 +2204,28 @@
           const ban = bans[Number(button.dataset.ipUnbanIndex)];
           if (!ban) return;
           const scope = scopeMeta(ban);
-          const target = scope.key === 'device' ? `device ${String(ban.fingerprint).slice(0, 10)}…` : ban.ip;
+          const target =
+            scope.key === 'device' ? `device ${String(ban.fingerprint).slice(0, 10)}…` : ban.ip;
           const confirmed = await confirmAction({
-            icon: '🌐', title: 'Lift ban', message: `Remove the ${scope.label.toLowerCase()} ban on ${target}?`,
-            confirmText: 'Unban', confirmClass: 'success',
+            icon: '🌐',
+            title: 'Lift ban',
+            message: `Remove the ${scope.label.toLowerCase()} ban on ${target}?`,
+            confirmText: 'Unban',
+            confirmClass: 'success',
           });
           if (!confirmed) return;
           button.disabled = true;
           try {
             const unban = apiMethod('ipUnban');
-            if (!unban) { button.disabled = false; return; }
-            const result = await unban({ id: ban.id, ip: ban.ip || undefined, fingerprint: ban.fingerprint || undefined });
+            if (!unban) {
+              button.disabled = false;
+              return;
+            }
+            const result = await unban({
+              id: ban.id,
+              ip: ban.ip || undefined,
+              fingerprint: ban.fingerprint || undefined,
+            });
             notify({ title: 'Ban lifted', msg: target, type: 'success' });
             await loadList();
             await complete(onDone, result);
@@ -1799,19 +2257,25 @@
           return;
         }
         showListError(errorText(error));
-        if (listNode) listNode.innerHTML = '<div class="card-desc">The ban list could not be loaded. You can still submit a new ban.</div>';
+        if (listNode)
+          listNode.innerHTML =
+            '<div class="card-desc">The ban list could not be loaded. You can still submit a new ban.</div>';
       }
     }
 
-    if (retryBtn) retryBtn.onclick = () => {
-      if (listError) listError.style.display = 'none';
-      if (listNode) listNode.innerHTML = '<div class="card-desc">Loading restrictions…</div>';
-      loadList();
-    };
-    if (refreshBtn) refreshBtn.onclick = () => {
-      refreshBtn.disabled = true;
-      loadList().finally(() => { refreshBtn.disabled = false; });
-    };
+    if (retryBtn)
+      retryBtn.onclick = () => {
+        if (listError) listError.style.display = 'none';
+        if (listNode) listNode.innerHTML = '<div class="card-desc">Loading restrictions…</div>';
+        loadList();
+      };
+    if (refreshBtn)
+      refreshBtn.onclick = () => {
+        refreshBtn.disabled = true;
+        loadList().finally(() => {
+          refreshBtn.disabled = false;
+        });
+      };
 
     loadList();
     return dlg;
@@ -1842,9 +2306,11 @@
     const bodyHtml = `
       <div class="alert alert-${enabled ? 'danger' : 'success'}" style="margin-top:0">
         <span class="alert-icon" aria-hidden="true">${enabled ? '🛠' : '✓'}</span>
-        <div>${enabled
-          ? `Maintenance is <strong>active</strong>${state.enabled_by ? ` — enabled by @${esc(state.enabled_by)}` : ''}. Non-moderators are redirected to the maintenance page.`
-          : 'The site is <strong>live</strong>. Enabling maintenance redirects non-moderators to the maintenance page.'}</div>
+        <div>${
+          enabled
+            ? `Maintenance is <strong>active</strong>${state.enabled_by ? ` — enabled by @${esc(state.enabled_by)}` : ''}. Non-moderators are redirected to the maintenance page.`
+            : 'The site is <strong>live</strong>. Enabling maintenance redirects non-moderators to the maintenance page.'
+        }</div>
       </div>
       <div class="pv2-group">
         <label class="label" for="mpMaintMessage">Message shown to users</label>
@@ -1853,8 +2319,11 @@
       ${selectField('mpMaintDuration', 'Auto-return', MAINTENANCE_DURATIONS, '3600000', 'Choose “Until I disable it” for manual control.')}
       ${enabled && state.until ? `<div class="hint">Currently scheduled to end ${esc(formatWhen(state.until))}.</div>` : ''}`;
     const dlg = mountFormDialog({
-      icon: '🛠', title: 'Maintenance mode', subtitle: enabled ? 'Currently active' : 'Site is live',
-      bodyHtml, confirmText: enabled ? 'Disable maintenance' : 'Enable maintenance',
+      icon: '🛠',
+      title: 'Maintenance mode',
+      subtitle: enabled ? 'Currently active' : 'Site is live',
+      bodyHtml,
+      confirmText: enabled ? 'Disable maintenance' : 'Enable maintenance',
       tone: enabled ? 'success' : 'danger',
       onConfirm: async ctx => {
         const set = apiMethod('setMaintenanceState');
@@ -1866,10 +2335,14 @@
         const message = fieldValue(ctx.card, 'mpMaintMessage').trim().slice(0, 1000);
         const duration = fieldValue(ctx.card, 'mpMaintDuration');
         const until = next && duration !== 'manual' ? Date.now() + Number(duration) : null;
-        const result = await set({ enabled: next, message: next ? (message || null) : null, until });
+        const result = await set({ enabled: next, message: next ? message || null : null, until });
         notify({
           title: next ? 'Maintenance enabled' : 'Maintenance disabled',
-          msg: next ? (until ? `Auto-return ${formatWhen(until)}` : 'Manual return — disable when ready') : 'Site is live again',
+          msg: next
+            ? until
+              ? `Auto-return ${formatWhen(until)}`
+              : 'Manual return — disable when ready'
+            : 'Site is live again',
           type: next ? 'warn' : 'success',
         });
         await complete(onDone, result);
@@ -1885,9 +2358,18 @@
     const message = `Module configuration for "${id}" is unavailable. This client does not provide API.getModuleConfig or API.saveModuleConfig, and the server has no module-configuration routes. No changes were made.`;
     if (typeof window.sbAlert === 'function') {
       try {
-        await window.sbAlert({ icon: '⚙', title: 'Module configuration unavailable', message, confirmText: 'Close' });
+        await window.sbAlert({
+          icon: '⚙',
+          title: 'Module configuration unavailable',
+          message,
+          confirmText: 'Close',
+        });
       } catch (error) {
-        notify({ title: 'Module configuration unavailable', msg: `${message} ${errorText(error)}`, type: 'error' });
+        notify({
+          title: 'Module configuration unavailable',
+          msg: `${message} ${errorText(error)}`,
+          type: 'error',
+        });
       }
     } else {
       notify({ title: 'Module configuration unavailable', msg: message, type: 'error' });
@@ -1898,6 +2380,8 @@
   // The main app calls window.openSettings(), while the moderation panel uses
   // openSettingsDialog(). Keep both entry points on the same implementation.
   if (typeof window.openSettings !== 'function') {
-    window.openSettings = function () { return window.openSettingsDialog(); };
+    window.openSettings = function () {
+      return window.openSettingsDialog();
+    };
   }
 })();
