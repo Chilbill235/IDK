@@ -297,12 +297,14 @@ async function migrate() {
         reported TEXT NOT NULL,
         reason TEXT,
         message_id TEXT,
+        ban_ref TEXT,
         status TEXT DEFAULT 'pending',
         handled_by TEXT,
         handled_at BIGINT,
         created_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000
       )
     `;
+    await sql`ALTER TABLE reports ADD COLUMN IF NOT EXISTS ban_ref TEXT`;
     await sql`CREATE INDEX IF NOT EXISTS idx_reports_reported ON reports(reported)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status)`;
 
@@ -340,6 +342,16 @@ async function migrate() {
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_vpn_blocks_ip ON vpn_blocks(ip)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_vpn_blocks_active ON vpn_blocks(is_active) WHERE is_active = true`;
+    // One active block per IP. Without this the manual block's ON CONFLICT (ip)
+    // had no arbiter constraint (threw 42P10) and auto-blocks duplicated rows.
+    await sql`
+      DELETE FROM vpn_blocks a USING vpn_blocks b
+      WHERE a.id < b.id AND a.ip = b.ip AND a.is_active = true AND b.is_active = true
+    `;
+    await sql`
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_vpn_blocks_active_ip
+      ON vpn_blocks (ip) WHERE is_active = true
+    `;
 
     // Ban event log — audits every ban-related action for evasion detection
     await sql`

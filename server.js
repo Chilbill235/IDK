@@ -312,9 +312,74 @@ function ensureAvatarColumn() {
   return avatarColumnReady;
 }
 
+// Appeals are stored as marked reports and keyed by the specific restriction
+// (ban_ref). Older databases predate that column, so add it on first use.
+let reportsBanRefReady = null;
+function ensureReportsBanRef() {
+  if (!reportsBanRefReady) {
+    reportsBanRefReady = neon
+      .query('ALTER TABLE reports ADD COLUMN IF NOT EXISTS ban_ref TEXT')
+      .catch(e => {
+        reportsBanRefReady = null;
+        console.warn('[schema] reports.ban_ref bootstrap failed:', e.message);
+      });
+  }
+  return reportsBanRefReady;
+}
+
 async function roleForNewAccount() {
   const row = await neon.queryOne('SELECT COUNT(*)::int AS count FROM users');
   return row && Number(row.count) > 0 ? 'user' : 'owner';
+}
+
+// Names that grant staff authority by legacy name check (see moderator()).
+// Nobody may self-register them — otherwise a new "admin" account would be
+// treated as a moderator while its role is still 'user'.
+const RESERVED_USERNAMES = new Set([
+  'owner',
+  'admin',
+  'mod',
+  'moderator',
+  'system',
+  'staff',
+  'support',
+  'safebeef',
+]);
+function isReservedUsername(name) {
+  return RESERVED_USERNAMES.has(
+    String(name || '')
+      .trim()
+      .toLowerCase(),
+  );
+}
+
+// Pick a free, non-reserved username for an account auto-provisioned on first
+// sign-in. Prevents failures when the provider's display name collides with an
+// existing username (or with a reserved staff name).
+async function deriveUniqueUsername(preferred, id) {
+  const cleaned = String(preferred || '');
+  const valid = /^[A-Za-z0-9_]{3,24}$/.test(cleaned) && !isReservedUsername(cleaned);
+  const base = valid
+    ? cleaned
+    : (
+        'user_' +
+        String(id || '')
+          .replace(/\W/g, '')
+          .slice(0, 12)
+      ).slice(0, 24);
+  let candidate = base;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const taken = await neon.queryOne('SELECT 1 FROM users WHERE lower(username) = lower($1)', [
+        candidate,
+      ]);
+      if (!taken) return candidate;
+    } catch (e) {
+      return candidate;
+    }
+    candidate = (base.slice(0, 16) + '_' + crypto.randomBytes(2).toString('hex')).slice(0, 24);
+  }
+  return ('user_' + crypto.randomBytes(6).toString('hex')).slice(0, 24);
 }
 
 // Existing deployments created before the bootstrap rule can also end up with
@@ -360,6 +425,9 @@ async function handleRegister(req, res) {
     return res
       .status(400)
       .json({ error: 'Username must be 3–24 letters, numbers, or underscores' });
+  }
+  if (isReservedUsername(normalizedUsername)) {
+    return res.status(400).json({ error: 'That username is reserved' });
   }
   try {
     const existing = await neon.queryOne(
@@ -416,12 +484,7 @@ async function handleLogin(req, res) {
       const fallbackName = String(payload.user.name || payload.user.email || value.split('@')[0])
         .replace(/[^A-Za-z0-9_]/g, '_')
         .slice(0, 24);
-      const username = /^[A-Za-z0-9_]{3,24}$/.test(fallbackName)
-        ? fallbackName
-        : 'user_' +
-          String(payload.user.id || '')
-            .replace(/\W/g, '')
-            .slice(0, 12);
+      const username = await deriveUniqueUsername(fallbackName, payload.user.id);
       profile = await neon.queryOne(
         `INSERT INTO users (username, display_name, email, password_hash, role)
          VALUES ($1, $1, $2, 'neon-auth', $3)
@@ -612,6 +675,15 @@ function ipBanExempt(req) {
   if (IP_BAN_ALLOW.has(req.path)) return true;
   if (req.method === 'GET' && req.path === '/auth/me') return true;
   if (req.method === 'GET' && req.path.startsWith('/auth/bans/')) return true;
+  return false;
+}
+
+// The minimal surface a banned-but-signed-in account still needs: read its own
+// profile, view the ban, submit/list appeals, and sign out.
+function banSelfServicePath(req) {
+  if (IP_BAN_ALLOW.has(req.path)) return true;
+  if (req.method === 'GET' && req.path === '/auth/me') return true;
+  if (req.method === 'GET' && req.path.startsWith('/auth/bans')) return true;
   return false;
 }
 
@@ -806,41 +878,43 @@ async function getRiskScore(entityType, entityId) {
   }
 }
 
-async function setRiskScore(entityType, entityId, score, signals) {
-  const level = score >= 90 ? 'critical' : score >= 70 ? 'high' : score >= 40 ? 'medium' : 'low';
+async function incrementRiskScore(entityType, entityId, delta, signal, signalValue) {
+  // Atomic increment. The previous read-modify-write lost concurrent updates
+  // (multiple requests scoring the same entity clobbered each other).
+  const add = Math.max(0, Math.floor(Number(delta) || 0));
+  const now = Date.now();
   try {
-    await neon.queryOne(
+    const row = await neon.queryOne(
       `INSERT INTO ai_risk_scores (entity_type, entity_id, score, level, signals, updated_at)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+       VALUES ($1, $2, LEAST(100, $3::int),
+         CASE WHEN LEAST(100, $3::int) >= 90 THEN 'critical'
+              WHEN LEAST(100, $3::int) >= 70 THEN 'high'
+              WHEN LEAST(100, $3::int) >= 40 THEN 'medium'
+              ELSE 'low' END,
+         jsonb_build_object($4::text, $5::jsonb, 'updated_at', $6::bigint), $6)
        ON CONFLICT (entity_type, entity_id) DO UPDATE SET
-         score = EXCLUDED.score,
-         level = EXCLUDED.level,
-         signals = EXCLUDED.signals,
-         updated_at = EXCLUDED.updated_at`,
+         score = LEAST(100, ai_risk_scores.score + $3::int),
+         level = CASE WHEN LEAST(100, ai_risk_scores.score + $3::int) >= 90 THEN 'critical'
+                      WHEN LEAST(100, ai_risk_scores.score + $3::int) >= 70 THEN 'high'
+                      WHEN LEAST(100, ai_risk_scores.score + $3::int) >= 40 THEN 'medium'
+                      ELSE 'low' END,
+         signals = COALESCE(ai_risk_scores.signals, '{}'::jsonb) || EXCLUDED.signals,
+         updated_at = EXCLUDED.updated_at
+       RETURNING score, level`,
       [
         entityType,
         entityId,
-        Math.max(0, Math.min(100, Math.floor(score))),
-        level,
-        JSON.stringify(signals || {}),
-        Date.now(),
+        add,
+        String(signal),
+        JSON.stringify(signalValue === undefined ? null : signalValue),
+        now,
       ],
     );
+    return { score: Number(row?.score || 0), level: String(row?.level || 'low') };
   } catch (e) {
-    console.warn('[risk] setRiskScore failed:', e.message);
+    console.warn('[risk] incrementRiskScore failed:', e.message);
+    return { score: 0, level: 'low' };
   }
-}
-
-async function incrementRiskScore(entityType, entityId, delta, signal, signalValue) {
-  const current = await getRiskScore(entityType, entityId);
-  const newScore = Math.min(100, current.score + delta);
-  const signals = { ...current.signals, [signal]: signalValue, updated_at: Date.now() };
-  await setRiskScore(entityType, entityId, newScore, signals);
-  return {
-    score: newScore,
-    level:
-      newScore >= 90 ? 'critical' : newScore >= 70 ? 'high' : newScore >= 40 ? 'medium' : 'low',
-  };
 }
 
 async function trackIpReputation(ip, info = {}) {
@@ -953,10 +1027,100 @@ const VPn_BLOCK_CACHE_TTL = 30 * 1000;
 let ipBanTableMissing = false;
 let vpnBlockTableMissing = false;
 
+// Account bans cannot be enforced in the pre-auth IP middleware (req.user is
+// not populated yet), so the authenticated middleware checks them separately.
+// A short cache keeps that to one query per account per few seconds.
+const accountBanCache = new Map();
+const ACCOUNT_BAN_CACHE_TTL = 5 * 1000;
+
+function invalidateAccountBan(username) {
+  const key = String(username || '')
+    .trim()
+    .toLowerCase();
+  if (key) accountBanCache.delete(key);
+}
+
+async function activeBanCached(username) {
+  const key = String(username || '')
+    .trim()
+    .toLowerCase();
+  if (!key) return null;
+  const cached = accountBanCache.get(key);
+  if (cached && Date.now() - cached.at < ACCOUNT_BAN_CACHE_TTL) return cached.ban;
+  const ban = await activeBan(key);
+  if (accountBanCache.size > 2000) accountBanCache.clear();
+  accountBanCache.set(key, { at: Date.now(), ban: ban || null });
+  return ban || null;
+}
+
+// Tracking writes (IP reputation, device history) are valuable but must not run
+// on every polled request — that inflates counters and hammers the database.
+const trackingSeenAt = new Map();
+function shouldTrack(key, ttl = 5 * 60 * 1000) {
+  const now = Date.now();
+  const last = trackingSeenAt.get(key);
+  if (last && now - last < ttl) return false;
+  if (trackingSeenAt.size > 5000) trackingSeenAt.clear();
+  trackingSeenAt.set(key, now);
+  return true;
+}
+
+// Blocked requests can arrive in a tight retry loop. Log and score the first
+// hit in a window, not every repeated attempt.
+const banHitSeenAt = new Map();
+function shouldLogBanHit(key, ttl = 60 * 1000) {
+  const now = Date.now();
+  const last = banHitSeenAt.get(key);
+  if (last && now - last < ttl) return false;
+  if (banHitSeenAt.size > 2000) banHitSeenAt.clear();
+  banHitSeenAt.set(key, now);
+  return true;
+}
+
+// vpn_blocks historically had no uniqueness constraint, which made the manual
+// block's "ON CONFLICT (ip)" fail outright and let auto-blocks duplicate. Add
+// the partial unique index lazily so fresh databases work without a migration.
+let vpnBlockIndexReady = null;
+function ensureVpnBlockIndex() {
+  if (vpnBlockIndexReady) return vpnBlockIndexReady;
+  vpnBlockIndexReady = (async () => {
+    try {
+      await neon.query(
+        `CREATE TABLE IF NOT EXISTS vpn_blocks (
+           id BIGSERIAL PRIMARY KEY,
+           ip TEXT NOT NULL,
+           network_cidr TEXT,
+           asn TEXT,
+           asn_name TEXT,
+           reason TEXT NOT NULL,
+           type TEXT NOT NULL DEFAULT 'vpn',
+           blocked_by TEXT DEFAULT 'system',
+           blocked_at BIGINT DEFAULT EXTRACT(EPOCH FROM NOW())::BIGINT * 1000,
+           expires_at BIGINT,
+           is_permanent BOOLEAN DEFAULT true,
+           is_active BOOLEAN DEFAULT true
+         )`,
+      );
+      await neon.query(
+        `DELETE FROM vpn_blocks a USING vpn_blocks b
+         WHERE a.id < b.id AND a.ip = b.ip AND a.is_active = true AND b.is_active = true`,
+      );
+      await neon.query(
+        'CREATE UNIQUE INDEX IF NOT EXISTS uq_vpn_blocks_active_ip ON vpn_blocks (ip) WHERE is_active = true',
+      );
+    } catch (e) {
+      vpnBlockIndexReady = null;
+      console.warn('[schema] vpn_blocks index bootstrap failed:', e.message);
+    }
+  })();
+  return vpnBlockIndexReady;
+}
+
 async function activeVpnBlock(ip) {
   if (!ip || ip === 'unknown' || vpnBlockTableMissing) return null;
   const cached = vpnBlockCache.get(ip);
   if (cached && Date.now() - cached.at < VPn_BLOCK_CACHE_TTL) return cached.ban;
+  await ensureVpnBlockIndex();
   try {
     const ban = await neon.queryOne(
       'SELECT * FROM vpn_blocks WHERE ip = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > $2) ORDER BY blocked_at DESC LIMIT 1',
@@ -1016,40 +1180,6 @@ async function activeHardwareBan(fingerprint) {
     if (neon.isTransientError && neon.isTransientError(e)) return null;
     throw e;
   }
-}
-
-async function checkAccountStickyBans(username, ip, fingerprint) {
-  // If the account itself is banned, block regardless of IP/device
-  const accountBan = await activeBan(username);
-  if (accountBan)
-    return { banned: true, scope: 'account', ban: accountBan, reason: 'Account is banned' };
-
-  // Check device history for IP hopping on same device
-  if (fingerprint && ip) {
-    const deviceRows = await neon.query(
-      'SELECT DISTINCT ip FROM device_history WHERE fingerprint = $1 AND ip <> $2',
-      [fingerprint, ip],
-    );
-    const knownIps = (deviceRows || []).map(r => r.ip);
-    if (knownIps.length > 0) {
-      // Device appeared on a different IP before — possible VPN/proxy hopping
-      const vpnInfo = isVpnOrDatacenterIp(ip);
-      if (vpnInfo.vpn) {
-        await incrementRiskScore('device', fingerprint, 30, 'vpn_ip_hop', {
-          from: knownIps,
-          to: ip,
-        });
-        await logBanEvent(username, ip, fingerprint, 'vpn_ip_hop', 'Device switched to VPN IP', {
-          knownIps,
-          newIp: ip,
-        });
-      }
-    }
-    // Track this device->IP mapping
-    await trackDeviceHistory(fingerprint, ip, username);
-  }
-
-  return { banned: false };
 }
 
 // ============================================================================
@@ -1346,6 +1476,7 @@ async function runAutoModChecks(username, ip, fingerprint, text) {
       );
       await incrementRiskScore('account', username, 50, 'auto_ban', { reason: action.reason });
       await logAutoModAction(username, ip, fingerprint, 'ban', action.reason, action.duration);
+      invalidateAccountBan(username);
     } else if (action.type === 'freeze') {
       await neon.queryOne(
         `INSERT INTO frozen_users (username, reason, frozen_by, created_at)
@@ -1404,18 +1535,20 @@ async function enforceStrictIpBan(req) {
             Date.now(),
           ],
         );
-        vpnBlockCache.delete(ip);
+        invalidateVpnBlock(ip);
       }
-      await logBanEvent(username, ip, fingerprint, 'vpn_ip_block', 'VPN/datacenter IP blocked', {
-        vpnInfo,
-      });
-      await trackIpReputation(ip, {
-        vpn: true,
-        datacenter: vpnInfo.datacenter,
-        reason: vpnInfo.reason,
-      });
-      if (username) await incrementRiskScore('account', username, 20, 'vpn_ip', ip);
-      if (fingerprint) await incrementRiskScore('device', fingerprint, 20, 'vpn_ip', ip);
+      if (shouldLogBanHit('vpn:' + ip)) {
+        await logBanEvent(username, ip, fingerprint, 'vpn_ip_block', 'VPN/datacenter IP blocked', {
+          vpnInfo,
+        });
+        await trackIpReputation(ip, {
+          vpn: true,
+          datacenter: vpnInfo.datacenter,
+          reason: vpnInfo.reason,
+        });
+        if (username) await incrementRiskScore('account', username, 20, 'vpn_ip', ip);
+        if (fingerprint) await incrementRiskScore('device', fingerprint, 20, 'vpn_ip', ip);
+      }
       return {
         blocked: true,
         scope: 'vpn_network',
@@ -1427,18 +1560,20 @@ async function enforceStrictIpBan(req) {
         fingerprint: fingerprint || null,
       };
     }
-    await trackIpReputation(ip, { vpn: false, datacenter: false });
+    if (shouldTrack('ip:' + ip)) await trackIpReputation(ip, { vpn: false, datacenter: false });
   }
 
   // 2. Direct IP ban
   const ipBan = await activeIpBan(ip);
   if (ipBan) {
-    await logBanEvent(username, ip, fingerprint, 'ip_ban_hit', 'Banned IP attempted access', {
-      banId: ipBan.id,
-    });
-    await trackIpReputation(ip, { abuse: 1 });
-    if (username) await incrementRiskScore('account', username, 40, 'ip_ban_hit', ip);
-    if (fingerprint) await incrementRiskScore('device', fingerprint, 40, 'ip_ban_hit', ip);
+    if (shouldLogBanHit('ipban:' + ip)) {
+      await logBanEvent(username, ip, fingerprint, 'ip_ban_hit', 'Banned IP attempted access', {
+        banId: ipBan.id,
+      });
+      await trackIpReputation(ip, { abuse: 1 });
+      if (username) await incrementRiskScore('account', username, 40, 'ip_ban_hit', ip);
+      if (fingerprint) await incrementRiskScore('device', fingerprint, 40, 'ip_ban_hit', ip);
+    }
     return {
       blocked: true,
       scope: 'network',
@@ -1455,16 +1590,18 @@ async function enforceStrictIpBan(req) {
   if (fingerprint) {
     const fpBan = await activeHardwareBan(fingerprint);
     if (fpBan) {
-      await logBanEvent(
-        username,
-        ip,
-        fingerprint,
-        'device_ban_hit',
-        'Banned device attempted access',
-        { banId: fpBan.id },
-      );
-      if (username)
-        await incrementRiskScore('account', username, 40, 'device_ban_hit', fingerprint);
+      if (shouldLogBanHit('devban:' + fingerprint)) {
+        await logBanEvent(
+          username,
+          ip,
+          fingerprint,
+          'device_ban_hit',
+          'Banned device attempted access',
+          { banId: fpBan.id },
+        );
+        if (username)
+          await incrementRiskScore('account', username, 40, 'device_ban_hit', fingerprint);
+      }
       return {
         blocked: true,
         scope: 'device',
@@ -1474,31 +1611,6 @@ async function enforceStrictIpBan(req) {
         ip,
         fingerprint: fingerprint || null,
         ban: fpBan,
-      };
-    }
-  }
-
-  // 4. Account-sticky ban (username banned -> block all their IPs/devices)
-  if (username) {
-    const sticky = await checkAccountStickyBans(username, ip, fingerprint);
-    if (sticky.banned) {
-      await logBanEvent(
-        username,
-        ip,
-        fingerprint,
-        'account_ban_hit',
-        'Banned account attempted access',
-        { banId: sticky.ban.id },
-      );
-      return {
-        blocked: true,
-        scope: sticky.scope,
-        code: 'banned',
-        error: sticky.reason || 'Your account is banned',
-        detail: sticky.ban.reason || '',
-        ip,
-        fingerprint: fingerprint || null,
-        ban: sticky.ban,
       };
     }
   }
@@ -1558,8 +1670,29 @@ app.use('/__sb__', async (req, res, next) => {
     req.user = profile;
     req.authToken = token;
     recordUserDevice(profile.username, req.clientIp, req.clientFp);
-    // Track IP reputation and risk score on each authenticated request
-    if (req.clientIp && req.clientIp !== 'unknown') {
+    // Account bans have to be enforced here — the IP middleware above runs
+    // before the session is resolved, so it cannot see the username.
+    let accountBan = null;
+    try {
+      accountBan = await activeBanCached(profile.username);
+    } catch (_) {}
+    if (accountBan && !banSelfServicePath(req)) {
+      res.set('Cache-Control', 'no-store');
+      return res.status(403).json({
+        error: 'Your account is banned',
+        code: 'banned',
+        scope: 'account',
+        detail: accountBan.reason || '',
+        ban: accountBan,
+      });
+    }
+    // Track IP reputation and device history, throttled so polling requests
+    // don't rewrite these rows on every call.
+    if (
+      req.clientIp &&
+      req.clientIp !== 'unknown' &&
+      shouldTrack('track:' + String(profile.username).toLowerCase() + ':' + req.clientIp)
+    ) {
       trackIpReputation(req.clientIp, { vpn: false, datacenter: false });
       if (req.clientFp) trackDeviceHistory(req.clientFp, req.clientIp, profile.username);
     }
@@ -1582,6 +1715,18 @@ function requireSelfOrModerator(req, res, next) {
   next();
 }
 
+const MOD_ROLE_RANK = { owner: 3, admin: 2, mod: 1, moderator: 1, user: 0 };
+
+function moderationRank(role, username) {
+  const name = String(username || '')
+    .trim()
+    .toLowerCase();
+  if (name === 'owner') return 3;
+  if (name === 'admin') return 2;
+  const ranked = MOD_ROLE_RANK[String(role || '').toLowerCase()];
+  return ranked === undefined ? 0 : ranked;
+}
+
 async function validateModerationTarget(req, res, username) {
   try {
     const target = await neon.queryOne('SELECT username, role FROM users WHERE username = $1', [
@@ -1593,7 +1738,6 @@ async function validateModerationTarget(req, res, username) {
     }
     const actor = String(req.user.username).toLowerCase();
     const targetName = String(target.username).toLowerCase();
-    const targetRole = String(target.role || '').toLowerCase();
     const allowSelf = req.body?.allowSelf === true;
     if (actor === targetName) {
       if (!allowSelf) {
@@ -1604,14 +1748,18 @@ async function validateModerationTarget(req, res, username) {
       // actor out until the row is cleared directly in the database.
       return target;
     }
-    if (
-      actor !== 'owner' &&
-      (targetRole === 'owner' ||
-        targetRole === 'admin' ||
-        targetName === 'owner' ||
-        targetName === 'admin')
-    ) {
-      res.status(403).json({ error: 'Only the owner can moderate this account' });
+    // Strict hierarchy: you may only act on accounts ranked below you. This
+    // stops moderators from banning each other and non-owners from touching
+    // owner/admin accounts (by role or by reserved username).
+    const actorRank = moderationRank(req.user.role, req.user.username);
+    const targetRank = moderationRank(target.role, target.username);
+    if (targetRank > 0 && targetRank >= actorRank) {
+      res.status(403).json({
+        error:
+          targetRank >= 3
+            ? 'Only the owner can moderate this account'
+            : 'You cannot moderate an equal or higher-ranked account',
+      });
       return null;
     }
     return target;
@@ -1622,18 +1770,14 @@ async function validateModerationTarget(req, res, username) {
 }
 
 async function activeBan(username) {
-  const ban = await neon.queryOne(
+  // Pure lookup. Risk scoring belongs to enforcement actions, not to the dozens
+  // of read-only "is this account banned?" checks made per session.
+  return neon.queryOne(
     `SELECT * FROM bans WHERE username = $1 AND is_active = true
      AND (expires_at IS NULL OR expires_at > $2)
      ORDER BY created_at DESC LIMIT 1`,
     [username, Date.now()],
   );
-  if (ban) {
-    incrementRiskScore('account', username, 10, 'active_ban_check', { banId: ban.id }).catch(
-      () => {},
-    );
-  }
-  return ban;
 }
 
 async function activeFrozen(username) {
@@ -1955,6 +2099,7 @@ app.post('/__sb__/auth/ban', express.json(), requireModerator, async (req, res) 
       reason: String(reason).trim().slice(0, 500),
       permanent,
     });
+    invalidateAccountBan(username);
     try {
       await sendPushToUser(username, {
         title: 'Account Banned',
@@ -1981,6 +2126,7 @@ app.post('/__sb__/auth/unban', express.json(), requireModerator, async (req, res
       [username],
     );
     await recordChange('bans', 'delete', username, req.user.username, { action: 'unban' });
+    invalidateAccountBan(username);
     try {
       await sendPushToUser(username, {
         title: 'Account Unbanned',
@@ -2597,6 +2743,7 @@ app.post('/__sb__/ip-ban/ban', express.json(), requireModerator, async (req, res
         permanent,
         via: 'ip-ban',
       });
+      invalidateAccountBan(stickyTarget.username);
     }
     res.json({
       ok: true,
@@ -2756,6 +2903,7 @@ app.get('/__sb__/ip-ban/check-self', async (req, res) => {
       datacenter: vpnInfo.datacenter,
       vpnReason: vpnInfo.reason,
       vpnBlocked: !!vpnBlock,
+      vpnEntry: vpnBlock || null,
       ban: ban || null,
       entry: ban || null,
       riskScore: ipRisk || fpRisk || { score: 0, level: 'low', signals: {} },
@@ -2891,16 +3039,16 @@ app.post('/__sb__/ban-intel/vpn-block', express.json(), requireModerator, async 
     return res.status(400).json({ error: 'Invalid duration' });
   }
   try {
+    await ensureVpnBlockIndex();
     await neon.execute(
       `INSERT INTO vpn_blocks (ip, reason, type, blocked_by, is_permanent, expires_at, is_active, blocked_at)
        VALUES ($1, $2, 'manual_vpn', $3, $4, $5, true, $6)
-       ON CONFLICT (ip) DO UPDATE SET
+       ON CONFLICT (ip) WHERE is_active = true DO UPDATE SET
          reason = EXCLUDED.reason,
          type = EXCLUDED.type,
          blocked_by = EXCLUDED.blocked_by,
          is_permanent = EXCLUDED.is_permanent,
          expires_at = EXCLUDED.expires_at,
-         is_active = true,
          blocked_at = EXCLUDED.blocked_at`,
       [
         cleanIp,
@@ -3518,6 +3666,7 @@ app.get('/__sb__/appeals', async (req, res) => {
   if (status && !REPORT_STATUSES.has(status))
     return res.status(400).json({ error: 'Invalid appeal status' });
   try {
+    await ensureReportsBanRef();
     const reports = moderator(req.user)
       ? await neon.query(
           "SELECT * FROM reports WHERE message_id = 'appeal' OR reason LIKE $1 ORDER BY created_at DESC",
@@ -3548,6 +3697,7 @@ app.post('/__sb__/appeals', express.json(), async (req, res) => {
     return res.status(400).json({ error: 'Appeal must be 10–1,000 characters' });
   }
   try {
+    await ensureReportsBanRef();
     let ban;
     if (cleanTarget.startsWith('ip:')) {
       const ip = normalizeIp(cleanTarget.slice(3));
@@ -3696,6 +3846,7 @@ app.post('/__sb__/reports/:id/resolve', express.json(), requireModerator, async 
           'UPDATE bans SET is_active = false WHERE username = $1 AND is_active = true',
           [existing.reported],
         );
+        invalidateAccountBan(existing.reported);
       }
     }
     res.json({ ok: true, report });
@@ -3923,8 +4074,9 @@ function canAccessStorage(req, key) {
   return moderator(req.user) && key.startsWith('users/');
 }
 
-app.get('/__sb__/storage/test', (req, res) => {
-  res.json({ ok: true, message: 'Storage endpoint working' });
+app.get('/__sb__/storage/test', async (req, res) => {
+  const ok = await neon.ensureS3Bucket();
+  res.json({ ok, message: ok ? 'Storage ready' : 'Storage bucket unavailable' });
 });
 
 app.post('/__sb__/storage/upload', express.json(), async (req, res) => {

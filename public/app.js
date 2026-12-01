@@ -148,6 +148,18 @@ async function isFrozen(username) {
   return !!map[username];
 }
 
+// A write rejected because the account is frozen (403 code:'frozen') should
+// immediately surface the freeze overlay instead of failing silently.
+window.addEventListener('sb26:frozen', e => {
+  try {
+    sessionStorage.setItem('sb26_frozen', '1');
+  } catch (_) {}
+  _frozenCache = null;
+  _frozenCacheTime = 0;
+  const reason = e?.detail?.detail || e?.detail?.error;
+  if (!document.querySelector('.sb-freeze-overlay')) showFreezeOverlay(reason);
+});
+
 function showFreezeOverlay(reason) {
   document.querySelectorAll('.sb-freeze-overlay').forEach(el => el.remove());
   getFrozenMap().then(map => {

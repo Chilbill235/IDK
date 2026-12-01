@@ -21,7 +21,8 @@
   async function checkSelf(_fingerprint) {
     try {
       const res = await API.checkSelfIP();
-      return res.entry;
+      // `entry` covers IP/device bans; `vpnEntry` covers VPN/datacenter blocks.
+      return res.entry || res.vpnEntry || res.ban || null;
     } catch (e) {
       return null;
     }

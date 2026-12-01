@@ -42,6 +42,7 @@
 
   let authToken = readStore(TOKEN_KEY);
   let currentUsername = null;
+  let redirectingToBanned = false;
   try {
     const raw = readStore(SESSION_KEY);
     if (raw) {
@@ -123,13 +124,30 @@
       const err = new Error(data.error || 'Request failed');
       err.status = res.status;
       err.data = data;
-      if (res.status === 403 && data.code === 'ip_banned') {
-        try {
-          sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(data.ban || data));
-        } catch (e) {}
-        if (location.pathname !== '/banned') location.replace('/banned');
-      }
       const isCredentialAttempt = /\/(login|signin|register|signup)$/.test(path);
+      const onBannedPage = location.pathname === '/banned';
+      const toBanned = () => {
+        if (onBannedPage || redirectingToBanned) return;
+        redirectingToBanned = true;
+        location.replace('/banned');
+      };
+      if (res.status === 403) {
+        if (data.code === 'ip_banned' || data.code === 'vpn_blocked') {
+          try {
+            sessionStorage.setItem('sb26_ip_banned_info', JSON.stringify(data.ban || data));
+          } catch (e) {}
+          toBanned();
+        } else if (data.code === 'banned' && !isCredentialAttempt) {
+          // The auth page handles a banned *login*; an already signed-in
+          // session that is banned needs to land on the appeal page.
+          try {
+            sessionStorage.setItem('sb26_had_ban', '1');
+          } catch (e) {}
+          toBanned();
+        } else if (data.code === 'frozen') {
+          window.dispatchEvent(new CustomEvent('sb26:frozen', { detail: data }));
+        }
+      }
       const tokenAtRequest = opts.headers.Authorization;
       if (res.status === 401 && tokenAtRequest && !isCredentialAttempt) {
         // Confirm with the session endpoint before wiping a valid login. A

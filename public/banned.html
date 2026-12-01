@@ -190,8 +190,8 @@
             ip: row.ip || null,
             fingerprint: row.fingerprint || null,
             reason: row.reason || 'Violation of community guidelines',
-            bannedBy: row.banned_by || row.bannedBy || 'system',
-            bannedAt: Number(row.created_at ?? row.bannedAt ?? Date.now()),
+            bannedBy: row.banned_by || row.blocked_by || row.bannedBy || 'system',
+            bannedAt: Number(row.created_at ?? row.blocked_at ?? row.bannedAt ?? Date.now()),
             expiresAt: row.expires_at == null ? null : Number(row.expires_at),
             permanent:
               row.is_permanent === true || row.isPermanent === true || row.expires_at == null,
@@ -539,7 +539,7 @@
             }
             // IP / device ban.
             const ipResult = await API.checkSelfIP();
-            const ipEntry = normalizeBan(ipResult.entry || ipResult.ban);
+            const ipEntry = normalizeBan(ipResult.entry || ipResult.vpnEntry || ipResult.ban);
             if (isActive(ipEntry)) {
               const changed =
                 state.mode !== 'ip' ||
@@ -584,7 +584,7 @@
           }
           try {
             const result = await API.checkSelfIP();
-            ipEntry = normalizeBan(result.entry || result.ban);
+            ipEntry = normalizeBan(result.entry || result.vpnEntry || result.ban);
           } catch (_) {}
           if (isActive(accountEntry)) {
             renderRestriction('account', accountEntry, user);
